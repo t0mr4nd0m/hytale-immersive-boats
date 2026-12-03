@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.1
+## 1.0.0
 
 Initial release for Hytale **0.8.0-pre.8**.
 

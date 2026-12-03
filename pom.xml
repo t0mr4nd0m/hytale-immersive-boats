@@ -6,7 +6,7 @@
 
     <groupId>T0mR4nD0m</groupId>
     <artifactId>immersive-boats</artifactId>
-    <version>0.0.1</version>
+    <version>1.0.0</version>
     <name>Immersive Boats</name>
     <description>Configurable foam wakes and shoreline boat interactions for Hytale.</description>
 
