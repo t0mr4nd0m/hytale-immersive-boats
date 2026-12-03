@@ -11,34 +11,30 @@ public final class BoatShorelineChecks {
 
     static void main() {
         var waterSide = new Vector3d(0.5, 0, 1.5);
-        check("bow over shore", waterSide, BOW_TOWARD_LAND, true, false, false, true, false);
-        check("stern short of shore", waterSide, BOW_TOWARD_WATER, true, false, true, true, false);
+        check("bow over shore", waterSide, BOW_TOWARD_LAND, true, false, false);
+        check("stern short of shore", waterSide, BOW_TOWARD_WATER, true, false, false);
 
         var landSide = new Vector3d(0.5, 0, -1.5);
-        check("dry hull, bow toward land", landSide, BOW_TOWARD_LAND, true, true, false, false, true);
-        check("wet bow, grounded and idle", landSide, BOW_TOWARD_WATER, true, true, false, false, true);
-        check("dry hull, not idle", landSide, BOW_TOWARD_LAND, false, true, false, false, true);
-        check("wet bow, not idle", landSide, BOW_TOWARD_WATER, false, true, false, false, false);
-        check("dry hull, no support", landSide, BOW_TOWARD_LAND, true, false, false, false, true);
-        check("wet bow, no support", landSide, BOW_TOWARD_WATER, true, false, false, true, false);
+        check("dry hull, bow toward land", landSide, BOW_TOWARD_LAND, true, true, true);
+        check("wet bow, grounded and idle", landSide, BOW_TOWARD_WATER, true, true, true);
+        check("dry hull, not idle", landSide, BOW_TOWARD_LAND, false, true, true);
+        check("wet bow, not idle", landSide, BOW_TOWARD_WATER, false, true, false);
+        check("dry hull, no support", landSide, BOW_TOWARD_LAND, true, false, true);
+        check("wet bow, no support", landSide, BOW_TOWARD_WATER, true, false, false);
         System.out.println("Passed 8 bow/stern shoreline regression cases.");
     }
 
     private static void check(String scenario, Vector3d position, double yaw, boolean idle, boolean supported,
-                              boolean rocking, boolean navigable, boolean collectible) {
+                              boolean collectible) {
         var hull = BoatHull.forBoat(BOUNDS, yaw);
-        expect(scenario, "idle-rock eligibility", rocking,
-                BoatWakeSystem.hullOverWater(position, hull, (_, z) -> z >= 0));
-        expect(scenario, "navigation", navigable, BoatInertiaSystem.navigable(position, hull,
-                (_, _, z) -> z >= 0 ? 0 : Double.NaN, () -> supported));
-        expect(scenario, "pickup", collectible, !BoatPickupSystem.isPickupBlocked(position, hull, idle,
+        expect(scenario, collectible, !BoatPickupSystem.isPickupBlocked(position, hull, idle,
                 (_, z, minY, maxY, keel) -> z < 0 || minY > -1 || maxY <= -1 || keel > 0,
                 () -> supported));
     }
 
-    private static void expect(String scenario, String rule, boolean expected, boolean actual) {
+    private static void expect(String scenario, boolean expected, boolean actual) {
         if (actual != expected) {
-            throw new AssertionError(scenario + ", " + rule + ": expected " + expected + ", got " + actual);
+            throw new AssertionError(scenario + ", " + "pickup" + ": expected " + expected + ", got " + actual);
         }
     }
 }

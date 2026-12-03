@@ -1,6 +1,7 @@
 {
   "RenderMode": "BlendLinear",
-  "LightInfluence": 0.35,
+  "LightInfluence": 0.75,
+  "LinearFiltering": false,
   "SpawnBurst": true,
   "TotalParticles": { "Min": 1, "Max": 1 },
   "MaxConcurrentParticles": 1,
@@ -10,7 +11,7 @@
     "Z": { "Min": -0.16, "Max": 0.16 }
   },
   "Particle": {
-    "Texture": "Particles/Textures/Circles/Water_Circle.png",
+    "Texture": "Particles/Textures/Splash/Water_Circle2.png",
     "FrameSize": { "Width": 128, "Height": 128 },
     "ScaleRatioConstraint": "OneToOne",
     "InitialAnimationFrame": {
@@ -20,10 +21,10 @@
         "X": { "Min": 90, "Max": 90 },
         "Z": { "Min": 90, "Max": 90 }
       },
-      "FrameIndex": { "Min": 0, "Max": 0 }
+      "FrameIndex": { "Min": 0, "Max": 3 }
     },
     "Animation": {
-      "0": { "Opacity": 0.48 },
+      "0": { "Opacity": 0.32 },
       "100": {
         "Opacity": 0,
         "Scale": { "X": { "Min": 1.8, "Max": 1.8 } }

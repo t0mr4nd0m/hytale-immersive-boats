@@ -8,12 +8,12 @@
     <artifactId>immersive-boats</artifactId>
     <version>0.0.1</version>
     <name>Immersive Boats</name>
-    <description>Foam wakes, rowing sounds, and gentle boat motion for Hytale.</description>
+    <description>Configurable foam wakes and shoreline boat interactions for Hytale.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
-        <hytale.version>0.8.0-pre.6</hytale.version>
+        <hytale.version>0.8.0-pre.8</hytale.version>
         <maven.test.skip>false</maven.test.skip>
         <skipTests>${maven.test.skip}</skipTests>
     </properties>
@@ -79,43 +79,13 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>validate-and-generate-rowing-animations</id>
-                        <phase>compile</phase>
-                        <goals>
-                            <goal>exec</goal>
-                        </goals>
-                        <configuration>
-                            <executable>${java.home}/bin/java</executable>
-                            <classpathScope>compile</classpathScope>
-                            <arguments>
-                                <argument>--class-path</argument>
-                                <classpath/>
-                                <argument>${project.basedir}/build/GenerateRowingPhases.java</argument>
-                                <argument>${project.basedir}/src/main/resources</argument>
-                                <argument>${project.build.outputDirectory}</argument>
-                            </arguments>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>test-rowing</id>
+                        <id>test-boat-inertia</id>
                         <phase>test</phase>
                         <goals>
                             <goal>java</goal>
                         </goals>
                         <configuration>
-                            <mainClass>org.immersiveboats.boat.BoatRowingChecks</mainClass>
-                            <classpathScope>test</classpathScope>
-                            <skip>${skipTests}</skip>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>test-boat-collisions</id>
-                        <phase>test</phase>
-                        <goals>
-                            <goal>java</goal>
-                        </goals>
-                        <configuration>
-                            <mainClass>org.immersiveboats.boat.BoatCollisionChecks</mainClass>
+                            <mainClass>org.immersiveboats.boat.BoatInertiaChecks</mainClass>
                             <classpathScope>test</classpathScope>
                             <skip>${skipTests}</skip>
                         </configuration>

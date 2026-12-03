@@ -153,8 +153,8 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         int minY = (int) Math.ceil(keel) - 1;
         int maxY = (int) Math.ceil(position.y + hull.top());
         BoatHull.ColumnCheck isDry = (x, z) -> dry.test(x, z, minY, maxY, keel);
-        return !hull.allColumns(position, isDry)
-                && (!idle || !hull.centerSection().allColumns(position, isDry) || !supportedByLand.getAsBoolean());
+        return hull.allColumns(position, isDry)
+                && (!idle || hull.centerSection().allColumns(position, isDry) || !supportedByLand.getAsBoolean());
     }
 
     private static boolean isDry(ChunkStore chunks, int x, int z, int minY, int maxY, double keel) {

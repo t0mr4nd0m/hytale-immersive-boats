@@ -38,9 +38,10 @@ public class ImmersiveBoatsPlugin extends JavaPlugin {
         var registry = getEntityStoreRegistry();
         var wakeState = registry.registerComponent(BoatWakeSystem.WakeState.class, BoatWakeSystem.WakeState::new);
         var inertia = registry.registerComponent(BoatInertiaSystem.Inertia.class, BoatInertiaSystem.Inertia::new);
-        registry.registerSystem(new BoatWakeSystem(wakeState, playerSettings));
-        registry.registerSystem(new BoatInertiaSystem(inertia, physics));
-        registry.registerSystem(new BoatInertiaSystem.CaptureContactVelocity(inertia));
+        // Hytale resolves the inertia system's dependency on the wake system at registration time.
+        var wake = new BoatWakeSystem(wakeState, playerSettings);
+        registry.registerSystem(wake);
+        registry.registerSystem(new BoatInertiaSystem(inertia, physics, wake));
         getCommandRegistry().registerCommand(new BoatSettingsCommand(playerSettings, physics));
         registry.registerSystem(new BoatPickupSystem(playerSettings));
     }

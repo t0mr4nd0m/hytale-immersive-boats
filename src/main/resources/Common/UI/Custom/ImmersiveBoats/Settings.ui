@@ -24,7 +24,7 @@ $C = "../Common.ui";
 
 $C.@PageOverlay {
   $C.@DecoratedContainer {
-    Anchor: (Width: 620, Height: 568);
+    Anchor: (Width: 620, Height: 320);
 
     #Title {
       $C.@Title #Heading {
@@ -37,11 +37,6 @@ $C.@PageOverlay {
       Padding: (Full: 16);
 
       @SettingRow {
-        @SettingLabel #VolumeLabel {}
-        @Percentage #Volume {}
-      }
-
-      @SettingRow {
         @SettingLabel #OpacityLabel {}
         @Percentage #Opacity {}
       }
@@ -49,21 +44,6 @@ $C.@PageOverlay {
       @SettingRow {
         @SettingLabel #InteractionLabel {}
         $C.@DropdownBox #Mode { Anchor: (Width: 180, Height: 34, Right: 12); }
-      }
-
-      @SettingRow {
-        @SettingLabel #IdleRollLabel {}
-        $C.@CheckBox #IdleRoll { Anchor: (Width: 22, Height: 22, Right: 12); }
-      }
-
-      @SettingRow {
-        @SettingLabel #RowingPitchLabel {}
-        $C.@CheckBox #RowingPitch { Anchor: (Width: 22, Height: 22, Right: 12); }
-      }
-
-      @SettingRow {
-        @SettingLabel #ShowOarsLabel {}
-        $C.@CheckBox #ShowOars { Anchor: (Width: 22, Height: 22, Right: 12); }
       }
 
       @SettingRow {

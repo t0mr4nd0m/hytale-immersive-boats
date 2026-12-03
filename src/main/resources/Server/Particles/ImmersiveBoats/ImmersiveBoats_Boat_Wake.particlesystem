@@ -1,5 +1,6 @@
 {
   "Spawners": [
-    { "SpawnerId": "ImmersiveBoats_Boat_Foam" }
+    { "SpawnerId": "ImmersiveBoats_Boat_Foam" },
+    { "SpawnerId": "ImmersiveBoats_Boat_Wake_Splash" }
   ]
 }

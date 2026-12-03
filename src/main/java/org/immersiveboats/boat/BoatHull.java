@@ -27,10 +27,6 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
                 box.min.y, box.max.y, Math.cos(yaw), Math.sin(yaw));
     }
 
-    Vector3d center(Vector3d position) {
-        return new Vector3d(worldX(position, x, z), position.y, worldZ(position, x, z));
-    }
-
     BoatHull centerSection() {
         return new BoatHull(0, 0, 0.05, 0.05, bottom, top, cos, sin);
     }
@@ -60,11 +56,11 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
                 if (Math.abs(dx * cos - dz * sin) < halfWidth + blockRadius
                         && Math.abs(dx * sin + dz * cos) < halfLength + blockRadius
                         && !check.test(blockX, blockZ)) {
-                    return false;
+                    return true;
                 }
             }
         }
-        return true;
+        return false;
     }
 
     @FunctionalInterface
@@ -109,36 +105,7 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
         return minDepth;
     }
 
-    double impactLever(BoatHull target, Vector3d delta, Vector3d normal) {
-        // Estimate the contact point from the overlap along the tangent of the struck face.
-        double tx = -normal.z;
-        double tz = normal.x;
-        double sourceCenter = -(delta.x * tx + delta.z * tz);
-        double sourceRadius = radius(tx, tz);
-        double targetRadius = target.radius(tx, tz);
-        double start = Math.max(-targetRadius, sourceCenter - sourceRadius);
-        double end = Math.min(targetRadius, sourceCenter + sourceRadius);
-        return Math.clamp((start + end) * 0.5, -targetRadius, targetRadius);
-    }
-
     private double radius(double ax, double az) {
         return halfWidth * Math.abs(ax * cos - az * sin) + halfLength * Math.abs(ax * sin + az * cos);
-    }
-
-    Box[] blockBoxes() {
-        // Match the inset hull used by SpawnBoatInteraction for terrain collisions.
-        double inset = 0.2;
-        double width = Math.max(0, halfWidth - inset);
-        double stern = z - halfLength + inset + width;
-        double bow = z + halfLength - inset - width * 0.6;
-        var boxes = new Box[4];
-        for (int i = 0; i < boxes.length; i++) {
-            double size = i == boxes.length - 1 ? width * 0.6 : width;
-            double localZ = stern + (bow - stern) * i / (boxes.length - 1);
-            double cx = x * cos + localZ * sin;
-            double cz = localZ * cos - x * sin;
-            boxes[i] = new Box(cx - size, bottom, cz - size, cx + size, top, cz + size);
-        }
-        return boxes;
     }
 }

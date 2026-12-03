@@ -14,15 +14,10 @@ import java.util.logging.Level;
 
 public final class BoatPlayerSettings {
     public static final int MAX_PERCENT = 100;
-    private static final Values DEFAULTS = new Values(MAX_PERCENT, MAX_PERCENT, LandInteraction.PICK_UP,
-            true, true, true);
+    private static final Values DEFAULTS = new Values(MAX_PERCENT, LandInteraction.PICK_UP);
     private static final HytaleLogger LOGGER = HytaleLogger.forEnclosingClass();
-    private static final String VOLUME = "rowing-volume";
     private static final String OPACITY = "foam-opacity";
     private static final String LAND_INTERACTION = "land-interaction";
-    private static final String IDLE_ROLL = "idle-roll";
-    private static final String ROWING_PITCH = "rowing-pitch";
-    private static final String SHOW_OARS = "show-oars";
     private static final String SUFFIX = ".properties";
 
     private final Path playersDirectory;
@@ -90,9 +85,8 @@ public final class BoatPlayerSettings {
 
     private static Values decode(Properties properties) {
         var interaction = LandInteraction.parse(properties.getProperty(LAND_INTERACTION));
-        return new Values(percent(properties.getProperty(VOLUME)), percent(properties.getProperty(OPACITY)),
-                interaction == null ? DEFAULTS.interaction() : interaction,
-                enabled(properties, IDLE_ROLL), enabled(properties, ROWING_PITCH), enabled(properties, SHOW_OARS));
+        return new Values(percent(properties.getProperty(OPACITY)),
+                interaction == null ? DEFAULTS.interaction() : interaction);
     }
 
     private static int percent(String value) {
@@ -104,18 +98,10 @@ public final class BoatPlayerSettings {
         }
     }
 
-    private static boolean enabled(Properties properties, String key) {
-        return !"false".equalsIgnoreCase(properties.getProperty(key));
-    }
-
     private void write(Path file, Values updated) throws IOException {
         var properties = new Properties();
-        properties.setProperty(VOLUME, Integer.toString(updated.volume()));
         properties.setProperty(OPACITY, Integer.toString(updated.opacity()));
         properties.setProperty(LAND_INTERACTION, updated.interaction().argument());
-        properties.setProperty(IDLE_ROLL, Boolean.toString(updated.idleRoll()));
-        properties.setProperty(ROWING_PITCH, Boolean.toString(updated.rowingPitch()));
-        properties.setProperty(SHOW_OARS, Boolean.toString(updated.showOars()));
         Files.createDirectories(playersDirectory);
         var temporary = Files.createTempFile(playersDirectory, file.getFileName() + "-", ".tmp");
         try {
@@ -128,7 +114,6 @@ public final class BoatPlayerSettings {
         }
     }
 
-    public record Values(int volume, int opacity, LandInteraction interaction, boolean idleRoll, boolean rowingPitch,
-                  boolean showOars) {
+    public record Values(int opacity, LandInteraction interaction) {
     }
 }
