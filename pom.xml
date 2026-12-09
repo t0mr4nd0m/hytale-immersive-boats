@@ -8,7 +8,7 @@
     <artifactId>immersive-boats</artifactId>
     <version>1.0.0</version>
     <name>Immersive Boats</name>
-    <description>Configurable foam wakes and shoreline boat interactions for Hytale.</description>
+    <description>More natural boat physics, additional water effects, and configurable interactions with grounded boats.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
