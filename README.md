@@ -1,8 +1,6 @@
 <img src="assets/header.png" alt="Immersive Boats"/>
 
-Immersive Boats builds on Hytale's rowing animations and water effects with boat inertia, configurable foam wakes, and steerable boats on ice.
-
-Immersive Boats **1.0.0** targets Hytale **0.8.1** and supports English and Spanish.
+Immersive Boats makes Hytale’s boats feel more natural to ride and interact with, from rowing across a lake to sliding over ice and bringing your boat ashore.
 
 By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
@@ -21,28 +19,27 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ## ⭐ Features
 
-### Boats on ice
-
-- Boats now can move on ice faster than on water.
-- Ramming an NPC while sprinting in a boat can deal damage and knock the NPC down.
-
-### Enhanced physics
-
-- Collisions with entities can push empty boats on water and ice.
-- Boats keep gliding and gradually slow down after the driver dismounts.
-- Player riders automatically dismount when a boat falls far enough.
-
 ### VFX & Animations
 
-- Moving boats leave foam wakes, including when drifting without a driver.
-- Items held in driver's hands are hidden while riding.
-- Added rowing animation to stranded boats.
-- Riding on ice keeps the same rowing animation that on water.
+- Moving boats on water leave a foamy wake, even when drifting without a driver.
+- Rowing takes both hands, so whatever you’re holding gets tucked away in your pockets.
+- The rowing animation now plays even when your boat is stranded. At least everyone can now see how hard you’re trying!
 
 ### Boat interactions
 
-- If the boat is navigable, you can board it as usual.
-- If the boat is ashore or stranded at the shoreline, your interaction preference determines whether you board it, pick it up, or drop it as an item.
+- When interacting with a non-navigable boat, your interaction preference determines whether you board, pick up, or drop it on ground as an item.
+
+### Boats out of water
+
+- Boats can now travel across ice, where they move much faster and are much harder to control.
+- Boats can now be moved on land, though it takes considerable effort, and they move very slowly.
+
+### Enhanced physics
+
+- Boats respond naturally to collisions, whether they’re floating on water or sliding on ice.
+- Boats keep gliding and gradually slow down after the driver dismounts.
+- When a boat falls from a great height, everyone aboard is thrown out.
+- Hitting a creature with a boat at high speed can damage it and knock it down.
 
 ### Language Support
 
@@ -89,23 +86,35 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 ## ⚙️ Configuration
 
 Run `/boat_settings` in-game to adjust
-- foam opacity.
-- choose what happens when you interact with a grounded boat.
-- hide/show objects on hands when driving a boat.
+- Foam opacity.
+- Choose what happens when you interact with a non-navigable boat.
+- Hide/Show objects on hands when driving a boat.
+- You can also check the status of the main features on the server settings.
 
-<img src="assets/config.png" alt="Immersive Boats Config UI"/>
+<img src="assets/config_client.png" alt="Immersive Boats Config UI"/>
 
 **Apply** saves your changes and closes the menu.
 **Cancel** closes the menu and discards pending edits.
 
 ### Server settings
 
-Players with the `immersiveboats.settings.admin` permission can configure enhanced boat physics for the whole server. Enhanced physics are enabled by default.
+Players with the `immersiveboats.settings.admin` permission can configure: 
 
-- **Boats on ice** controls whether boats can be steered on ice and lets you tune acceleration, top speed, coasting, rebound strength, and spin from glancing impacts. Each slider runs from 0% to 100%, with 50% representing its factory default.
-- **Boats on land** controls whether the driver can move a boat on solid ground by holding sprint. Both sliders run from 0% to 100%, with 50% representing the defaults of 0.65 blocks per second and 1 stamina point per second.
-- **NPC collisions** controls collisions with NPCs and lets you enable and tune damage from sprint impacts.
-- **Dismount when the boat falls** controls whether the driver and passengers automatically dismount during a fall. Enabled by default.
+#### Physics
+- Enhanced boat physics for the whole server. Enabled by default.
+- Enable collisions with NPCs and lets you tune damage from sprint impacts.
+- Enable if everybody aboard whether the driver and passengers automatically dismount during a fall. Enabled by default.
+  <img src="assets/config_server_physics.png" alt="Immersive Boats Config UI"/>
+
+#### Boats on ice 
+- whether boats can be steered on ice
+- lets you tune acceleration, top speed, coasting, rebound strength and spin from glancing impacts.
+  <img src="assets/config_server_on-ice.png" alt="Immersive Boats Config UI"/>
+
+#### Boats on land 
+- whether the driver can move a boat on solid ground by holding sprint.
+- lets you tune velocity and stamina cost.
+<img src="assets/config_server_on-land.png" alt="Immersive Boats Config UI"/>
 
 ---
 

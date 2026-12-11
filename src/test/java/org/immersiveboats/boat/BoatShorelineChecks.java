@@ -1,6 +1,7 @@
 package org.immersiveboats.boat;
 
 import com.hypixel.hytale.math.shape.Box;
+import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.joml.Vector3d;
 
 public final class BoatShorelineChecks {
@@ -21,7 +22,38 @@ public final class BoatShorelineChecks {
         check("wet bow, not idle", landSide, BOW_TOWARD_WATER, false, true, false);
         check("dry hull, no support", landSide, BOW_TOWARD_LAND, true, false, true);
         check("wet bow, no support", landSide, BOW_TOWARD_WATER, true, false, false);
-        System.out.println("Passed 8 bow/stern shoreline regression cases.");
+        for (boolean ice : new boolean[]{false, true}) {
+            for (boolean land : new boolean[]{false, true}) {
+                checkSurfaceSettings(ice, land);
+            }
+        }
+        System.out.println("Passed 8 shoreline and 16 surface interaction cases.");
+    }
+
+    private static void checkSurfaceSettings(boolean ice, boolean land) {
+        var defaults = BoatPhysicsSettings.IceTuning.DEFAULT;
+        var settings = new BoatPhysicsSettings.State(true,
+                new BoatPhysicsSettings.IceTuning(ice, defaults.acceleration(), defaults.maxSpeed(),
+                        defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
+                BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
+                new BoatPhysicsSettings.LandTuning(land, 100, 100));
+        String scenario = "Ice enabled=" + ice + ", land enabled=" + land;
+        expect(scenario + ", on ice", !ice,
+                !BoatPickupSystem.isPickupBlocked(false, settings, () -> BoatHull.Support.ICE));
+        expect(scenario + ", on land", !land,
+                !BoatPickupSystem.isPickupBlocked(false, settings, () -> BoatHull.Support.SOLID));
+        checkUnsupportedPickup(scenario, settings, false);
+        checkUnsupportedPickup(scenario, settings, true);
+    }
+
+    private static void checkUnsupportedPickup(String scenario, BoatPhysicsSettings.State settings, boolean afloat) {
+        expect(scenario + ", afloat=" + afloat, !afloat,
+                !BoatPickupSystem.isPickupBlocked(afloat, settings, () -> {
+                    if (afloat) {
+                        throw new AssertionError("Pickup should skip the support check for a floating boat");
+                    }
+                    return BoatHull.Support.NONE;
+                }));
     }
 
     private static void check(String scenario, Vector3d position, double yaw, boolean idle, boolean supported,

@@ -195,7 +195,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
 
         state.splashCooldown = Math.max(0, state.splashCooldown - dt);
         state.npcImpactCooldown = Math.max(0, state.npcImpactCooldown - dt);
-        boolean iceEnabled = settings.ice().enabled();
+        boolean iceEnabled = settings.canDriveOnIce();
         boolean npcCollisions = settings.npc().collisions();
         state.trackDriver(piloted ? driver : null);
         if (!iceEnabled) {
@@ -299,7 +299,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         boolean onLand = !afloat && !onIce && support != BoatHull.Support.NONE;
         boolean hasDriveInput = throttle != 0 || turn != 0;
-        boolean landDriveBlocked = onLand && !(settings.land().enabled() && piloted && !dismountDriver && !nativeNpcHit
+        boolean landDriveBlocked = onLand && !(support == BoatHull.Support.SOLID && settings.canDriveOnLand()
+                && piloted && !dismountDriver && !nativeNpcHit
                 && state.controls.contains(BoatControl.SPRINT) && hasDriveInput
                 && spendLandStamina(commands, driver, dt, settings.land().staminaPercent()));
         if (onLand) {

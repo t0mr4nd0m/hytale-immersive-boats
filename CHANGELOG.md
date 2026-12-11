@@ -4,28 +4,27 @@
 
 - Initial release for Hytale **0.8.1**.
 
-### Boats on ice
-
-- Boats now can move on ice faster than on water.
-- Ramming an NPC while sprinting in a boat can deal damage and knock the NPC down.
-
-### Enhanced physics
-
-- Collisions with entities can push empty boats on water and ice.
-- Boats keep gliding and gradually slow down after the driver dismounts.
-- Player riders automatically dismount when a boat falls far enough.
-
 ### VFX & Animations
 
-- Moving boats leave foam wakes, including when drifting without a driver.
-- Items held in driver's hands are hidden while riding.
-- Added rowing animation to stranded boats.
-- Riding on ice keeps the same rowing animation that on water.
+- Moving boats on water leave a foamy wake, even when drifting without a driver.
+- Rowing takes both hands, so whatever you’re holding gets tucked away in your pockets.
+- The rowing animation now plays even when your boat is stranded. At least everyone can now see how hard you’re trying!
 
 ### Boat interactions
 
-- If the boat is navigable, you can board it as usual.
-- If the boat is ashore or stranded at the shoreline, your interaction preference determines whether you board it, pick it up, or drop it as an item.
+- When interacting with a non-navigable boat, your interaction preference determines whether you board, pick up, or drop it on ground as an item.
+
+### Boats out of water
+
+- Boats can now travel across ice, where they move much faster and are much harder to control.
+- Boats can now be moved on land, though it takes considerable effort, and they move very slowly.
+
+### Enhanced physics
+
+- Boats respond naturally to collisions, whether they’re floating on water or sliding on ice.
+- Boats keep gliding and gradually slow down after the driver dismounts.
+- When a boat falls from a great height, everyone aboard is thrown out.
+- Hitting a creature with a boat at high speed can damage it and knock it down.
 
 ### Language Support
 

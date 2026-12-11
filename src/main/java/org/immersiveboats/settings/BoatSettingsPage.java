@@ -58,17 +58,22 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#HideDriverHeldItemsLabel.Text", Message.translation(TRANSLATIONS + "hideDriverHeldItems"));
         initialPhysics = physics.state();
         editingPhysics = canEditPhysics();
-        commands.set("#PhysicsLabel.Text", Message.translation(TRANSLATIONS + "physics"));
-        commands.set("#EnhancedPhysics.Visible", editingPhysics);
-        commands.set("#PhysicsStatus.Visible", !editingPhysics);
-        commands.set("#PhysicsStatus.Text", Message.translation(TRANSLATIONS + (initialPhysics.enabled() ? "enabled" : "disabled")));
         commands.set("#ServerStatus.Visible", !editingPhysics);
         if (!editingPhysics) {
+            setReadOnlyStatus(commands, "Physics", "physics", initialPhysics.enabled());
             setReadOnlyStatus(commands, "DismountOnFall", "dismountOnFall", initialPhysics.fall().enabled());
             setReadOnlyStatus(commands, "IceEnabled", "iceEnabled", initialPhysics.ice().enabled());
             setReadOnlyStatus(commands, "NpcCollisions", "npcCollisions", initialPhysics.npc().collisions());
             setReadOnlyStatus(commands, "LandEnabled", "landEnabled", initialPhysics.land().enabled());
         }
+        commands.set("#PhysicsTuning.Visible", editingPhysics);
+        commands.set("#PhysicsHeading.Text", Message.translation(TRANSLATIONS + "physicsHeading"));
+        commands.set("#PhysicsLabel.Text", Message.translation(TRANSLATIONS + "physics"));
+        commands.set("#DismountOnFallLabel.Text", Message.translation(TRANSLATIONS + "dismountOnFall"));
+        commands.set("#FallHeightLabel.Text", Message.translation(TRANSLATIONS + "fallHeight"));
+        commands.set("#NpcCollisionsLabel.Text", Message.translation(TRANSLATIONS + "npcCollisions"));
+        commands.set("#NpcDamageEnabledLabel.Text", Message.translation(TRANSLATIONS + "npcDamageEnabled"));
+        commands.set("#NpcDamageLabel.Text", Message.translation(TRANSLATIONS + "npcDamage"));
         commands.set("#IceTuning.Visible", editingPhysics);
         commands.set("#IceHeading.Text", Message.translation(TRANSLATIONS + "iceHeading"));
         commands.set("#IceEnabledLabel.Text", Message.translation(TRANSLATIONS + "iceEnabled"));
@@ -77,15 +82,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#IceInertiaLabel.Text", Message.translation(TRANSLATIONS + "iceInertia"));
         commands.set("#IceReboundLabel.Text", Message.translation(TRANSLATIONS + "iceRebound"));
         commands.set("#IceImpactSpinLabel.Text", Message.translation(TRANSLATIONS + "iceImpactSpin"));
-        commands.set("#NpcTuning.Visible", editingPhysics);
-        commands.set("#NpcHeading.Text", Message.translation(TRANSLATIONS + "npcHeading"));
-        commands.set("#NpcCollisionsLabel.Text", Message.translation(TRANSLATIONS + "npcCollisions"));
-        commands.set("#NpcDamageEnabledLabel.Text", Message.translation(TRANSLATIONS + "npcDamageEnabled"));
-        commands.set("#NpcDamageLabel.Text", Message.translation(TRANSLATIONS + "npcDamage"));
-        commands.set("#FallTuning.Visible", editingPhysics);
-        commands.set("#FallHeading.Text", Message.translation(TRANSLATIONS + "fallHeading"));
-        commands.set("#DismountOnFallLabel.Text", Message.translation(TRANSLATIONS + "dismountOnFall"));
-        commands.set("#FallHeightLabel.Text", Message.translation(TRANSLATIONS + "fallHeight"));
         commands.set("#LandTuning.Visible", editingPhysics);
         commands.set("#LandHeading.Text", Message.translation(TRANSLATIONS + "landHeading"));
         commands.set("#LandEnabledLabel.Text", Message.translation(TRANSLATIONS + "landEnabled"));

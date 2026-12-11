@@ -37,6 +37,7 @@ import org.immersiveboats.settings.LandInteraction;
 import org.joml.Vector3d;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 
 public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEntityEvent.Pre> {
@@ -123,6 +124,7 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
     }
 
     private boolean isPickupBlocked(ComponentAccessor<EntityStore> accessor, Ref<EntityStore> target, World world) {
+        var settings = physics.state();
         var movement = accessor.getComponent(target, MovementStatesComponent.getComponentType());
         var states = movement == null ? null : movement.getMovementStates();
         var transform = accessor.getComponent(target, TransformComponent.getComponentType());
@@ -134,13 +136,10 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         var chunks = world.getChunkStore();
         var position = transform.getPosition();
         float yaw = transform.getRotation().yaw();
-        if (physics.state().ice().enabled() && BoatHull.restsOnIce(accessor, position, bounds, yaw)) {
-            return true;
-        }
         var hull = BoatHull.forBoat(bounds, yaw);
         // Hytale marks the mount idle when its driver dismounts, even if a tip still touches water.
         boolean idle = states != null && states.idle && states.horizontalIdle;
-        return isPickupBlocked(position, hull, idle, (x, z, minY, maxY, keel) -> isDry(chunks, x, z, minY, maxY, keel),
+        boolean afloat = isPickupBlocked(position, hull, idle, (x, z, minY, maxY, keel) -> isDry(chunks, x, z, minY, maxY, keel),
                 () -> {
                     var support = new Box(-0.05, hull.bottom() - BOAT_DRAFT, -0.05, 0.05, hull.bottom(), 0.05);
                     return CollisionModule.get().validatePosition(world, support, position,
@@ -149,6 +148,16 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
                                 return block != null && (block.getGathering() == null || !block.getGathering().isSoft());
                             }, new CollisionResult()) == CollisionModule.VALIDATE_INVALID;
                 });
+        return isPickupBlocked(afloat, settings, () -> BoatHull.supportBelow(accessor, position, bounds, yaw));
+    }
+
+    static boolean isPickupBlocked(boolean afloat, BoatPhysicsSettings.State settings,
+                                   Supplier<BoatHull.Support> support) {
+        return afloat || switch (support.get()) {
+            case ICE -> settings.canDriveOnIce();
+            case SOLID -> settings.canDriveOnLand();
+            case NONE -> false;
+        };
     }
 
     static boolean isPickupBlocked(Vector3d position, BoatHull hull, boolean idle, DryColumn dry,

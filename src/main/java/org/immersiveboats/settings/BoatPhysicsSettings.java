@@ -168,5 +168,12 @@ public final class BoatPhysicsSettings {
     }
 
     public record State(boolean enabled, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land) {
+        public boolean canDriveOnIce() {
+            return enabled && ice.enabled();
+        }
+
+        public boolean canDriveOnLand() {
+            return enabled && land.enabled();
+        }
     }
 }

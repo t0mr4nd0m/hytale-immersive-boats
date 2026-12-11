@@ -70,14 +70,13 @@ $C.@PageOverlay {
 
         @SettingsHeading #ServerHeading {}
 
-        @SettingRow {
-          @SettingLabel #PhysicsLabel {}
-          @SettingStatus #PhysicsStatus {}
-          $C.@CheckBox #EnhancedPhysics { Anchor: (Width: 22, Height: 22, Right: 12); }
-        }
-
         Group #ServerStatus {
           LayoutMode: Top;
+
+          @SettingRow {
+            @SettingLabel #PhysicsStatusLabel {}
+            @SettingStatus #PhysicsStatus {}
+          }
 
           @SettingRow {
             @SettingLabel #DismountOnFallStatusLabel {}
@@ -100,12 +99,17 @@ $C.@PageOverlay {
           }
         }
 
-        Group #FallTuning {
+        Group #PhysicsTuning {
           LayoutMode: Top;
 
-          Label #FallHeading {
+          Label #PhysicsHeading {
             Anchor: (Height: 28, Left: 12, Bottom: 6);
             Style: (...$C.@DefaultLabelStyle, FontSize: 17, VerticalAlignment: Center);
+          }
+
+          @SettingRow {
+            @SettingLabel #PhysicsLabel {}
+            $C.@CheckBox #EnhancedPhysics { Anchor: (Width: 22, Height: 22, Right: 12); }
           }
 
           @SettingRow {
@@ -116,6 +120,21 @@ $C.@PageOverlay {
           @SettingRow {
             @SettingLabel #FallHeightLabel {}
             @Percentage #FallHeight { Max: 8; }
+          }
+
+          @SettingRow {
+            @SettingLabel #NpcCollisionsLabel {}
+            $C.@CheckBox #NpcCollisions { Anchor: (Width: 22, Height: 22, Right: 12); }
+          }
+
+          @SettingRow {
+            @SettingLabel #NpcDamageEnabledLabel {}
+            $C.@CheckBox #NpcDamageEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
+          }
+
+          @SettingRow {
+            @SettingLabel #NpcDamageLabel {}
+            @Percentage #NpcDamage { Min: 1; Max: 40; }
           }
         }
 
@@ -179,30 +198,6 @@ $C.@PageOverlay {
           @SettingRow {
             @SettingLabel #LandStaminaLabel {}
             @Percentage #LandStamina {}
-          }
-        }
-
-        Group #NpcTuning {
-          LayoutMode: Top;
-
-          Label #NpcHeading {
-            Anchor: (Height: 28, Left: 12, Bottom: 6);
-            Style: (...$C.@DefaultLabelStyle, FontSize: 17, VerticalAlignment: Center);
-          }
-
-          @SettingRow {
-            @SettingLabel #NpcCollisionsLabel {}
-            $C.@CheckBox #NpcCollisions { Anchor: (Width: 22, Height: 22, Right: 12); }
-          }
-
-          @SettingRow {
-            @SettingLabel #NpcDamageEnabledLabel {}
-            $C.@CheckBox #NpcDamageEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
-          }
-
-          @SettingRow {
-            @SettingLabel #NpcDamageLabel {}
-            @Percentage #NpcDamage { Min: 1; Max: 40; }
           }
         }
       }
