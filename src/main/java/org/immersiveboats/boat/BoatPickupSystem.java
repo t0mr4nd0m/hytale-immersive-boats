@@ -32,6 +32,7 @@ import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.immersiveboats.settings.BoatPlayerSettings;
+import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.immersiveboats.settings.LandInteraction;
 import org.joml.Vector3d;
 
@@ -43,10 +44,12 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
     private static final double BOAT_DRAFT = 0.09;
 
     private final BoatPlayerSettings playerSettings;
+    private final BoatPhysicsSettings physics;
 
-    public BoatPickupSystem(BoatPlayerSettings playerSettings) {
+    public BoatPickupSystem(BoatPlayerSettings playerSettings, BoatPhysicsSettings physics) {
         super(UseEntityEvent.Pre.class);
         this.playerSettings = playerSettings;
+        this.physics = physics;
     }
 
     @Override
@@ -84,8 +87,8 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         commands.run(currentStore -> collectBoat(currentStore, player, target, interaction));
     }
 
-    private static void collectBoat(Store<EntityStore> store, Ref<EntityStore> player, Ref<EntityStore> target,
-                                    LandInteraction interaction) {
+    private void collectBoat(Store<EntityStore> store, Ref<EntityStore> player, Ref<EntityStore> target,
+                             LandInteraction interaction) {
         if (!player.isValid() || !target.isValid()) {
             return;
         }
@@ -119,8 +122,7 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         store.removeEntity(target, RemoveReason.REMOVE);
     }
 
-    private static boolean isPickupBlocked(ComponentAccessor<EntityStore> accessor, Ref<EntityStore> target,
-                                           World world) {
+    private boolean isPickupBlocked(ComponentAccessor<EntityStore> accessor, Ref<EntityStore> target, World world) {
         var movement = accessor.getComponent(target, MovementStatesComponent.getComponentType());
         var states = movement == null ? null : movement.getMovementStates();
         var transform = accessor.getComponent(target, TransformComponent.getComponentType());
@@ -131,7 +133,10 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         }
         var chunks = world.getChunkStore();
         var position = transform.getPosition();
-        double yaw = transform.getRotation().yaw();
+        float yaw = transform.getRotation().yaw();
+        if (physics.state().ice().enabled() && BoatHull.restsOnIce(accessor, position, bounds, yaw)) {
+            return true;
+        }
         var hull = BoatHull.forBoat(bounds, yaw);
         // Hytale marks the mount idle when its driver dismounts, even if a tip still touches water.
         boolean idle = states != null && states.idle && states.horizontalIdle;

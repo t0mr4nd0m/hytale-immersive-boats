@@ -1,6 +1,12 @@
 package org.immersiveboats.boat;
 
+import com.google.gson.JsonParser;
 import com.hypixel.hytale.math.shape.Box;
+import com.hypixel.hytale.protocol.InputActionConfig;
+import com.hypixel.hytale.protocol.InputKey;
+import com.hypixel.hytale.server.core.modules.collision.MovingBoxBoxCollisionEvaluator;
+import org.immersiveboats.settings.BoatPhysicsSettings.IceTuning;
+import org.immersiveboats.settings.BoatPhysicsSettings.LandTuning;
 import org.joml.Vector3d;
 
 public final class BoatInertiaChecks {
@@ -26,7 +32,234 @@ public final class BoatInertiaChecks {
         BoatInertiaSystem.impact(boat, new Vector3d(0, 0, -2.3), new Vector3d(0, 0, -2.1), boat, origin,
                 origin, 0.1, true, result);
         expect("boat-to-boat impact transfers momentum", new Vector3d(0, 0, 1.6), result);
-        System.out.println("Passed 6 boat inertia and impact cases.");
+        expectYaw("turning right is rate limited even after a long tick",
+                -0.22, BoatInertiaSystem.steerOnIce(0, -1, 0.5));
+        expectYaw("turning left changes the heading",
+                0.22, BoatInertiaSystem.steerOnIce(0, 1, 0.1));
+        expectYaw("steering crosses the angle boundary by the shortest route",
+                3.1f + 0.22 - Math.TAU, BoatInertiaSystem.steerOnIce(3.1f, 1, 0.1));
+        expectYaw("no steering input keeps the current heading",
+                1.0, BoatInertiaSystem.steerOnIce(1, 0, 0.1));
+
+        var binding = new InputActionConfig();
+        binding.scancode = InputKey.W;
+        LocalBoatControls.applyKeyboardBinding(binding, JsonParser.parseString("""
+                {"Bindings":[{"SourceType":3,"GamepadAxis":1,"AxisNegative":true},{"SourceType":0,"Scancode":82}]}
+                """).getAsJsonObject());
+        if (binding.scancode != InputKey.Up || binding.keycode != null) {
+            throw new AssertionError("The saved forward key should change from W to Up.");
+        }
+        LocalBoatControls.applyKeyboardBinding(binding, JsonParser.parseString("""
+                {"Bindings":[{"SourceType":0,"Keycode":122,"RequiredModifiers":1}]}
+                """).getAsJsonObject());
+        if (binding.keycode != InputKey.Z || binding.scancode != null || binding.modifiers != 1) {
+            throw new AssertionError("Logical keys and modifiers should replace the previous physical key.");
+        }
+        LocalBoatControls.applyKeyboardBinding(binding, JsonParser.parseString("""
+                {"Bindings":[]}
+                """).getAsJsonObject());
+        if (binding.keycode != null || binding.scancode != null || binding.modifiers != 0) {
+            throw new AssertionError("An explicitly cleared native binding should clear the boat binding.");
+        }
+        expectServerControl(true, false, BoatHull.Support.NONE, true);
+        expectServerControl(true, false, BoatHull.Support.ICE, true);
+        expectServerControl(true, true, BoatHull.Support.NONE, false);
+        expectServerControl(true, false, BoatHull.Support.SOLID, true);
+        expectServerControl(false, false, BoatHull.Support.SOLID, true);
+        expectServerControl(false, true, BoatHull.Support.SOLID, false);
+        expectServerControl(false, false, BoatHull.Support.NONE, false);
+        var approach = new Vector3d(0, 0, -4);
+        expect("a stalled water update preserves the approach speed on ice", approach,
+                BoatInertiaSystem.iceEntryVelocity(origin, approach, 0.1, 0, 1));
+        expect("a shortened water update preserves the approach speed on ice", approach,
+                BoatInertiaSystem.iceEntryVelocity(new Vector3d(0, 0, -1), approach, 0.1, 0, 1));
+        expect("an old approach cannot move a stopped boat", origin,
+                BoatInertiaSystem.iceEntryVelocity(origin, approach, 0, 0, 1));
+        expect("reverse input prevents restoring forward momentum", origin,
+                BoatInertiaSystem.iceEntryVelocity(origin, approach, 0.1, 0, -1));
+        expect("a backwards correction must not reverse the boat at the ice edge", approach,
+                BoatInertiaSystem.iceEntryVelocity(new Vector3d(0, 0, 6), approach, 0.1, 0, 1));
+        expect("a backwards correction cannot supply momentum without a valid approach", origin,
+                BoatInertiaSystem.iceEntryVelocity(new Vector3d(0, 0, 6), approach, 0, 0, 1));
+        expect("deliberate reverse motion retains its own velocity", new Vector3d(0, 0, 2),
+                BoatInertiaSystem.iceEntryVelocity(new Vector3d(0, 0, 2), approach, 0.1, 0, -1));
+        String[][] rowing = {
+                {"RowBackwardTurnRight", "RowBackward", "RowBackwardTurnLeft"},
+                {"RowTurnRight", "Idle", "RowTurnLeft"},
+                {"RowForwardTurnRight", "RowForward", "RowForwardTurnLeft"}
+        };
+        for (int throttle = -1; throttle <= 1; throttle++) {
+            for (int turn = -1; turn <= 1; turn++) {
+                var actual = BoatInertiaSystem.rowingAnimation(throttle, turn, false);
+                var expected = rowing[throttle + 1][turn + 1];
+                if (!expected.equals(actual)) {
+                    throw new AssertionError("Expected rowing animation " + expected + ", got " + actual);
+                }
+                String rider = BoatInertiaSystem.riderRowingAnimation(actual);
+                if (!("Idle".equals(expected) ? "RowIdleGround" : expected).equals(rider)) {
+                    throw new AssertionError("The rider should follow the boat's rowing animation, got " + rider);
+                }
+            }
+        }
+        if (!"RowIdle".equals(BoatInertiaSystem.riderRowingAnimation("FloatIdle"))) {
+            throw new AssertionError("The rider should use the floating rest pose while coasting in water.");
+        }
+        double handoff = BoatInertiaSystem.advanceWaterHandoff(0, 0.125, true, false, origin);
+        if (handoff != 0.125
+                || BoatInertiaSystem.advanceWaterHandoff(handoff, 0.125, false, false, origin) != 0
+                || BoatInertiaSystem.advanceWaterHandoff(handoff, 0.125, true, true, origin) != 0
+                || BoatInertiaSystem.advanceWaterHandoff(handoff, 0.125, true, false, approach) != 0
+                || BoatInertiaSystem.advanceWaterHandoff(handoff, 0.125, true, false, origin) != 0.25) {
+            throw new AssertionError("Hand back control only after the boat settles in water without drive input.");
+        }
+        var ice = BoatInertiaSystem.GlideSurface.ICE;
+        var water = BoatInertiaSystem.GlideSurface.WATER;
+        var defaults = IceTuning.DEFAULT;
+        var land = BoatInertiaSystem.GlideSurface.LAND;
+        var landSpeed = new Vector3d(0, 0, -12);
+        var landDefaults = LandTuning.DEFAULT;
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 0, 0.05, landDefaults);
+        expect("entering land caps incoming speed immediately", new Vector3d(0, 0, -0.65), landSpeed);
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 0, 0.05, new LandTuning(true, 50, 100));
+        expect("land speed uses the configured multiplier", new Vector3d(0, 0, -0.325), landSpeed);
+        landSpeed.zero();
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, -1, 0.1, landDefaults);
+        expect("the boat can reverse on land", new Vector3d(0, 0, 0.25), landSpeed);
+        land.applyDrag(landSpeed, 0.1, false, defaults);
+        expect("land friction slows a coasting boat", new Vector3d(0, 0, 0.25 * Math.exp(-0.3)), landSpeed);
+        var iceSpeed = new Vector3d();
+        var waterSpeed = new Vector3d();
+        ice.accelerate(iceSpeed, 0, 1, 0.05, defaults);
+        water.accelerate(waterSpeed, 0, 1, 0.05, defaults);
+        if (iceSpeed.length() >= waterSpeed.length()) {
+            throw new AssertionError("Ice acceleration from rest should be lower.");
+        }
+        for (int tick = 0; tick < 600; tick++) {
+            ice.accelerate(iceSpeed, 0, 1, 0.05, defaults);
+            water.accelerate(waterSpeed, 0, 1, 0.05, defaults);
+            ice.applyDrag(iceSpeed, 0.05, true, defaults);
+            water.applyDrag(waterSpeed, 0.05, true, defaults);
+        }
+        if (iceSpeed.length() <= waterSpeed.length()) {
+            throw new AssertionError("Steady speed under throttle should be higher on ice.");
+        }
+        iceSpeed.set(0, 0, -13);
+        waterSpeed.set(iceSpeed);
+        water.accelerate(waterSpeed, 0, 1, 0.05, defaults);
+        expect("water entry preserves incoming speed before drag", iceSpeed, waterSpeed);
+        ice.applyDrag(iceSpeed, 1, false, defaults);
+        water.applyDrag(waterSpeed, 1, false, defaults);
+        if (iceSpeed.length() <= waterSpeed.length()) {
+            throw new AssertionError("A coasting boat should retain more momentum on ice.");
+        }
+        var custom = new IceTuning(true, 12, 4, 400, 55, 100);
+        iceSpeed.zero();
+        ice.accelerate(iceSpeed, 0, 1, 0.1, custom);
+        expect("the ice acceleration uses the slider value", new Vector3d(0, 0, -1.2), iceSpeed);
+        iceSpeed.set(0, 0, -4);
+        ice.accelerate(iceSpeed, 0, 1, 0.1, custom);
+        expect("the ice speed is capped at the slider value", new Vector3d(0, 0, -4), iceSpeed);
+        ice.applyDrag(iceSpeed, 1, false, custom);
+        expect("higher inertia reduces coasting drag", new Vector3d(0, 0, -4 * Math.exp(-0.055)), iceSpeed);
+        if (Math.abs(BoatInertiaSystem.iceStepFraction(0.025, 0.1) - 0.25) > 1e-9
+                || BoatInertiaSystem.iceStepFraction(0.05, 0.025) != 1) {
+            throw new AssertionError("The ice step should spread movement over its duration without overshooting.");
+        }
+        var rebound = new Vector3d(0, 0, -10);
+        double spin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.3, -1, defaults);
+        expect("a frontal collision reverses the normal velocity", new Vector3d(0, 0, 2.5), rebound);
+        expectYaw("a frontal collision produces no spin", 0, (float) spin);
+        rebound.set(3, 0, -10);
+        double rightSpin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.25, -1, defaults);
+        expect("a glancing collision retains most of its tangential speed", new Vector3d(2.7, 0, 2.5), rebound);
+        rebound.set(-3, 0, -10);
+        double leftSpin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, -0.25, -1, defaults);
+        if (rightSpin == 0 || Math.abs(rightSpin + leftSpin) > 1e-9) {
+            throw new AssertionError("Mirrored glancing collisions should spin in opposite directions.");
+        }
+        rebound.set(2, 0, -0.1);
+        BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0, -1, defaults);
+        expect("a slow scrape slides without repeatedly rebounding", new Vector3d(1.8, 0, 0), rebound);
+        var noRebound = new IceTuning(true, 4, 20, 200, 0, 75);
+        rebound.set(3, 0, -10);
+        spin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.25, -1, noRebound);
+        expect("zero rebound still allows spin", new Vector3d(2.7, 0, 0), rebound);
+        expectYaw("the rebound slider does not change spin", rightSpin, (float) spin);
+        var noSpin = new IceTuning(true, 4, 20, 200, 25, 0);
+        rebound.set(3, 0, -10);
+        spin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.25, -1, noSpin);
+        expect("zero spin still allows rebound", new Vector3d(2.7, 0, 2.5), rebound);
+        expectYaw("zero spin suppresses rotation", 0, (float) spin);
+        var sweep = new MovingBoxBoxCollisionEvaluator();
+        sweep.setCheckForOnGround(false);
+        var hullBox = new Box(-0.9, 0, -1, 0.9, 0.5, 1);
+        var npcBox = new Box(-0.3, 0, -0.3, 0.3, 1.8, 0.3);
+        var fastTravel = new Vector3d(0, 0, 4);
+        double npcContact = BoatNpcCollisions.contactFraction(sweep, hullBox, origin, fastTravel,
+                npcBox, new Vector3d(0, 0, 3));
+        if (Math.abs(npcContact - 0.425) > 1e-9) {
+            throw new AssertionError("A fast boat should stop at the first contact even if its final box clears the NPC.");
+        }
+        double besideNpc = BoatNpcCollisions.contactFraction(sweep, hullBox, origin, fastTravel,
+                npcBox, new Vector3d(2, 0, 3));
+        double backingAway = BoatNpcCollisions.contactFraction(sweep, hullBox, origin, new Vector3d(0, 0, -1),
+                npcBox, new Vector3d(0, 0, 0.8));
+        if (besideNpc != 1 || backingAway != 1) {
+            throw new AssertionError("An NPC beside the path or an overlap that the boat leaves should not stop it.");
+        }
+        expectNpcDamage(true, 0, 2, true);
+        expectNpcDamage(false, 0, 30, false);
+        expectNpcDamage(true, 0.1, 2, false);
+        if (!"RowForwardFastTurnLeft".equals(BoatInertiaSystem.rowingAnimation(1, 1, true))) {
+            throw new AssertionError("Sprinting while turning left should play the fast left rowing animation.");
+        }
+        double launchRise = BoatKnockdownSystem.verticalTravel(5.2, 0.1);
+        double landingTravel = BoatKnockdownSystem.verticalTravel(5.2, 5.2 / 16);
+        if (Math.abs(launchRise - 0.36) > 1e-9 || Math.abs(landingTravel) > 1e-9) {
+            throw new AssertionError("The impact should lift an NPC before returning it to its original height.");
+        }
+        var floor = new Box(-0.5, -1, -0.5, 0.5, 0, 0.5);
+        sweep.setComputeOverlaps(true);
+        sweep.setCollider(npcBox).setMove(new Vector3d(0, 0.1, 0), new Vector3d(0, -0.4, 0));
+        if (!sweep.isBoundingBoxColliding(floor, 0, 0, 0)
+                || Math.abs(sweep.getCollisionStart() - 0.25) > 1e-9) {
+            throw new AssertionError("A falling NPC must meet the floor before a step that crosses it.");
+        }
+        sweep.setCollider(npcBox).setMove(new Vector3d(0, -0.001, 0), new Vector3d(0, -0.4, 0));
+        if (!sweep.isBoundingBoxColliding(floor, 0, 0, 0) || sweep.getCollisionStart() != 0) {
+            throw new AssertionError("A slight floor overlap must not allow the fall to continue.");
+        }
+        expect("an oblique impact launches the NPC away from the contact face",
+                new Vector3d(6.5, 5.2, 0), BoatNpcCollisions.launchVelocity(new Vector3d(3, 0, 5), -1, 0));
+        expect("a missing normal falls back to the direction of impact",
+                new Vector3d(0, 5.2, -6.5), BoatNpcCollisions.launchVelocity(new Vector3d(0, 0, -5), 0, 0));
+        var shove = new Vector3d(1, 0, 0);
+        if (BoatKnockdownSystem.blocksHorizontalLaunch(new Vector3d(0, 1, 0), shove)
+                || !BoatKnockdownSystem.blocksHorizontalLaunch(new Vector3d(-1, 0, 0), shove)) {
+            throw new AssertionError("The launch should continue over the floor and stop at a wall.");
+        }
+        System.out.println("Passed 75 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+    }
+
+    private static void expectServerControl(boolean previouslyControlled, boolean inWater, BoatHull.Support support,
+                                            boolean expected) {
+        if (BoatInertiaSystem.keepsServerControl(previouslyControlled, inWater, support) != expected) {
+            throw new AssertionError("Expected server control " + expected + " with previous control "
+                    + previouslyControlled + ", in water " + inWater + ", and support " + support);
+        }
+    }
+
+    private static void expectNpcDamage(boolean sprinting, double cooldown, double speed, boolean expected) {
+        if (BoatInertiaSystem.canDamageNpc(sprinting, cooldown, new Vector3d(0, 0, speed)) != expected) {
+            throw new AssertionError("Expected NPC damage " + expected + " with sprinting " + sprinting
+                    + ", cooldown " + cooldown + ", and speed " + speed);
+        }
+    }
+
+    private static void expectYaw(String scenario, double expected, float actual) {
+        if (!(Math.abs(expected - actual) < 1e-6)) {
+            throw new AssertionError(scenario + ": expected " + expected + ", got " + actual);
+        }
     }
 
     private static void expect(String scenario, Vector3d expected, Vector3d actual) {

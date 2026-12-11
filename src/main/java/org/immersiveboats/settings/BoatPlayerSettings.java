@@ -14,10 +14,11 @@ import java.util.logging.Level;
 
 public final class BoatPlayerSettings {
     public static final int MAX_PERCENT = 100;
-    private static final Values DEFAULTS = new Values(MAX_PERCENT, LandInteraction.PICK_UP);
+    static final Values DEFAULTS = new Values(MAX_PERCENT, LandInteraction.PICK_UP, true);
     private static final HytaleLogger LOGGER = HytaleLogger.forEnclosingClass();
     private static final String OPACITY = "foam-opacity";
     private static final String LAND_INTERACTION = "land-interaction";
+    private static final String HIDE_DRIVER_HELD_ITEMS = "hide-driver-held-items";
     private static final String SUFFIX = ".properties";
 
     private final Path playersDirectory;
@@ -86,7 +87,8 @@ public final class BoatPlayerSettings {
     private static Values decode(Properties properties) {
         var interaction = LandInteraction.parse(properties.getProperty(LAND_INTERACTION));
         return new Values(percent(properties.getProperty(OPACITY)),
-                interaction == null ? DEFAULTS.interaction() : interaction);
+                interaction == null ? DEFAULTS.interaction() : interaction,
+                !"false".equalsIgnoreCase(properties.getProperty(HIDE_DRIVER_HELD_ITEMS)));
     }
 
     private static int percent(String value) {
@@ -102,6 +104,7 @@ public final class BoatPlayerSettings {
         var properties = new Properties();
         properties.setProperty(OPACITY, Integer.toString(updated.opacity()));
         properties.setProperty(LAND_INTERACTION, updated.interaction().argument());
+        properties.setProperty(HIDE_DRIVER_HELD_ITEMS, Boolean.toString(updated.hideDriverHeldItems()));
         Files.createDirectories(playersDirectory);
         var temporary = Files.createTempFile(playersDirectory, file.getFileName() + "-", ".tmp");
         try {
@@ -114,6 +117,6 @@ public final class BoatPlayerSettings {
         }
     }
 
-    public record Values(int opacity, LandInteraction interaction) {
+    public record Values(int opacity, LandInteraction interaction, boolean hideDriverHeldItems) {
     }
 }

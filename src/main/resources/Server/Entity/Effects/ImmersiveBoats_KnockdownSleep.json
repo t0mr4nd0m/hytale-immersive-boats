@@ -1,0 +1,6 @@
+{
+  "Parent": "ImmersiveBoats_ImpactStun",
+  "ApplicationEffects": {
+    "EntityAnimationId": "Sleep"
+  }
+}

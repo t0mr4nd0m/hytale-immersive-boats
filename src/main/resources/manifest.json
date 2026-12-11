@@ -2,8 +2,8 @@
   "Group": "${project.groupId}",
   "Name": "${project.name}",
   "Version": "${project.version}",
-  "Main": "org.immersiveboats.ImmersiveBoatsPlugin",
-  "ServerVersion": "${hytale.version}",
+  "Main": "org.immersiveboats.Plugin",
+  "ServerVersion": "${hytale.build.supported}",
   "Description": "${project.description}",
   "IncludesAssetPack": true,
   "Dependencies": {

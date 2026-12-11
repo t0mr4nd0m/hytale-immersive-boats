@@ -1,0 +1,145 @@
+package org.immersiveboats.boat;
+
+import com.hypixel.hytale.builtin.mounts.MountedComponent;
+import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.ComponentType;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.spatial.SpatialResource;
+import com.hypixel.hytale.math.shape.Box;
+import com.hypixel.hytale.server.core.entity.knockback.KnockbackComponent;
+import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
+import com.hypixel.hytale.server.core.modules.collision.MovingBoxBoxCollisionEvaluator;
+import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageCause;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageSystems;
+import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
+import org.joml.Vector3d;
+
+import java.util.function.Predicate;
+
+final class BoatNpcCollisions {
+    private static final double PUSH_SPEED = 6.5;
+    private static final double PUSH_LIFT = 5.2;
+
+    private BoatNpcCollisions() {}
+
+    static Hit firstHit(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Box[] boxes,
+                        Vector3d position, Vector3d travel) {
+        return firstHit(commands, boat, boxes, position, travel, _ -> false);
+    }
+
+    static Hit firstHit(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Box[] boxes,
+                        Vector3d position, Vector3d travel, Predicate<Ref<EntityStore>> skip) {
+        var npcType = NPCComponent.getComponentType();
+        if (npcType == null || travel.lengthSquared() < 1e-10) {
+            return null;
+        }
+        var candidates = SpatialResource.<EntityStore>getThreadLocalReferenceList();
+        var midpoint = position.fma(0.5, travel, new Vector3d());
+        commands.getResource(CollisionModule.get().getTangibleEntitySpatialResourceType())
+                .getSpatialStructure().collect(midpoint, 6 + travel.length() * 0.5, candidates);
+        var sweep = new MovingBoxBoxCollisionEvaluator();
+        sweep.setCheckForOnGround(false);
+        Hit first = null;
+        double closest = 1;
+        for (var npc : candidates) {
+            if (!npc.isValid() || commands.getComponent(npc, npcType) == null
+                    || commands.getComponent(npc, DeathComponent.getComponentType()) != null || skip.test(npc)) {
+                continue;
+            }
+            var mounted = commands.getComponent(npc, MountedComponent.getComponentType());
+            if (mounted != null && boat.equals(mounted.getMountedToEntity())) {
+                continue;
+            }
+            var transform = commands.getComponent(npc, TransformComponent.getComponentType());
+            var bounds = commands.getComponent(npc, BoundingBox.getComponentType());
+            if (transform == null || bounds == null) {
+                continue;
+            }
+            for (var box : boxes) {
+                var targetBox = bounds.getBoundingBox();
+                var targetPosition = transform.getPosition();
+                double contact = contactFraction(sweep, box, position, travel, targetBox, targetPosition);
+                if (contact < closest) {
+                    closest = contact;
+                    double targetX = targetPosition.x + (targetBox.min.x + targetBox.max.x) * 0.5
+                            - position.x - contact * travel.x;
+                    double targetZ = targetPosition.z + (targetBox.min.z + targetBox.max.z) * 0.5
+                            - position.z - contact * travel.z;
+                    var normal = sweep.getCollisionNormal();
+                    double nx = sweep.isOverlapping() ? (box.min.x + box.max.x) * 0.5 - targetX : normal.x;
+                    double nz = sweep.isOverlapping() ? (box.min.z + box.max.z) * 0.5 - targetZ : normal.z;
+                    double contactX = nx == 0 ? Math.clamp(targetX, box.min.x, box.max.x)
+                            : nx > 0 ? box.min.x : box.max.x;
+                    double contactZ = nz == 0 ? Math.clamp(targetZ, box.min.z, box.max.z)
+                            : nz > 0 ? box.min.z : box.max.z;
+                    first = new Hit(npc, contact, nx, nz, contactX, contactZ);
+                }
+            }
+        }
+        return first;
+    }
+
+    static double contactFraction(MovingBoxBoxCollisionEvaluator sweep, Box hull, Vector3d position, Vector3d travel,
+                                  Box npc, Vector3d npcPosition) {
+        sweep.setCollider(hull).setMove(position, travel);
+        if (sweep.isBoundingBoxColliding(npc, npcPosition.x, npcPosition.y, npcPosition.z)) {
+            return Math.clamp(sweep.getCollisionStart(), 0, 1);
+        }
+        if (sweep.isOverlapping()) {
+            // NPCs can walk into the hull. Let the boat back out of an overlap.
+            double dx = npcPosition.x - position.x + (npc.min.x + npc.max.x - hull.min.x - hull.max.x) * 0.5;
+            double dy = npcPosition.y - position.y + (npc.min.y + npc.max.y - hull.min.y - hull.max.y) * 0.5;
+            double dz = npcPosition.z - position.z + (npc.min.z + npc.max.z - hull.min.z - hull.max.z) * 0.5;
+            if (travel.x * dx + travel.y * dy + travel.z * dz > 0) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+
+    static boolean strike(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Ref<EntityStore> driver, Hit hit,
+                          Vector3d velocity, ComponentType<EntityStore, BoatKnockdownSystem.Pending> pending,
+                          int amount) {
+        var cause = DamageCause.getAssetMap().getAsset("Physical");
+        if (cause == null) {
+            return false;
+        }
+        var push = launchVelocity(velocity, hit.nx(), hit.nz());
+        var knockback = new KnockbackComponent();
+        knockback.setVelocity(push);
+        var damage = new Damage(new Damage.EntitySource(driver), cause, amount);
+        damage.putMetaObject(Damage.KNOCKBACK_COMPONENT, knockback);
+        DamageSystems.executeDamage(hit.npc(), commands, damage);
+        if (damage.isCancelled() || damage.getAmount() <= 0) {
+            return false;
+        }
+        knockback.applyModifiers();
+        var launch = knockback.getVelocity();
+        boolean launched = launch.lengthSquared() > 0;
+        var transform = commands.getComponent(hit.npc(), TransformComponent.getComponentType());
+        var position = transform == null ? null : transform.getPosition();
+        commands.putComponent(hit.npc(), pending,
+                new BoatKnockdownSystem.Pending(launch, launched ? boat : null, position));
+        return launched;
+    }
+
+    static Vector3d launchVelocity(Vector3d velocity, double normalX, double normalZ) {
+        // The collision normal points back at the boat. Launch the NPC in the opposite direction.
+        var push = new Vector3d(-normalX, 0, -normalZ);
+        if (push.dot(velocity) <= 0) {
+            push.set(velocity.x, 0, velocity.z);
+        }
+        return push.normalize(PUSH_SPEED).setComponent(1, PUSH_LIFT);
+    }
+
+    record Hit(Ref<EntityStore> npc, double fraction, double nx, double nz, double contactX, double contactZ) {
+        double safeFraction() {
+            return Math.max(0, fraction - 0.001);
+        }
+    }
+}

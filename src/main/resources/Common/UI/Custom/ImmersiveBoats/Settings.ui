@@ -5,17 +5,27 @@ $C = "../Common.ui";
   Style: (...$C.@DefaultLabelStyle, FontSize: 16, VerticalAlignment: Center);
 };
 
+@SettingsHeading = Label {
+  Anchor: (Height: 28, Left: 12, Bottom: 6);
+  Style: (...$C.@DefaultLabelStyle, FontSize: 17, RenderBold: true, VerticalAlignment: Center);
+};
+
 @SettingRow = Group {
-  Anchor: (Height: 54, Bottom: 8);
+  Anchor: (Height: 42, Bottom: 8);
   LayoutMode: Left;
   Padding: (Horizontal: 12);
   Background: #1e2b42;
 };
 
+@SettingStatus = Label {
+  Anchor: (Width: 115, Right: 12);
+  Style: (...$C.@DefaultLabelStyle, FontSize: 16, HorizontalAlignment: End, VerticalAlignment: Center);
+};
+
 @Percentage = SliderNumberField {
   Anchor: (Width: 180, Height: 6, Right: 12);
   SliderStyle: $C.@DefaultSliderStyle;
-  NumberFieldContainerAnchor: (Left: 12, Width: 40, Height: 22);
+  NumberFieldContainerAnchor: (Left: 12, Width: 48, Height: 22);
   NumberFieldStyle: (...$C.@DefaultInputFieldStyle, FontSize: 15, TextColor: #e8f1ff);
   Min: 0;
   Max: 100;
@@ -24,7 +34,7 @@ $C = "../Common.ui";
 
 $C.@PageOverlay {
   $C.@DecoratedContainer {
-    Anchor: (Width: 620, Height: 320);
+    Anchor: (Width: 620, Height: 620);
 
     #Title {
       $C.@Title #Heading {
@@ -36,44 +46,192 @@ $C.@PageOverlay {
       LayoutMode: Top;
       Padding: (Full: 16);
 
-      @SettingRow {
-        @SettingLabel #OpacityLabel {}
-        @Percentage #Opacity {}
-      }
+      Group {
+        FlexWeight: 1;
+        LayoutMode: TopScrolling;
+        ScrollbarStyle: $C.@DefaultScrollbarStyle;
 
-      @SettingRow {
-        @SettingLabel #InteractionLabel {}
-        $C.@DropdownBox #Mode { Anchor: (Width: 180, Height: 34, Right: 12); }
-      }
+        @SettingsHeading #PlayerHeading {}
 
-      @SettingRow {
-        @SettingLabel #PhysicsLabel {}
-        Label #PhysicsStatus {
-          Anchor: (Width: 115, Right: 12);
-          Style: (...$C.@DefaultLabelStyle, FontSize: 16, HorizontalAlignment: End, VerticalAlignment: Center);
+        @SettingRow {
+          @SettingLabel #OpacityLabel {}
+          @Percentage #Opacity {}
         }
-        $C.@CheckBox #EnhancedPhysics { Anchor: (Width: 22, Height: 22, Right: 12); }
+
+        @SettingRow {
+          @SettingLabel #InteractionLabel {}
+          $C.@DropdownBox #Mode { Anchor: (Width: 224, Height: 34, Right: 12); }
+        }
+
+        @SettingRow {
+          @SettingLabel #HideDriverHeldItemsLabel {}
+          $C.@CheckBox #HideDriverHeldItems { Anchor: (Width: 22, Height: 22, Right: 12); }
+        }
+
+        @SettingsHeading #ServerHeading {}
+
+        @SettingRow {
+          @SettingLabel #PhysicsLabel {}
+          @SettingStatus #PhysicsStatus {}
+          $C.@CheckBox #EnhancedPhysics { Anchor: (Width: 22, Height: 22, Right: 12); }
+        }
+
+        Group #ServerStatus {
+          LayoutMode: Top;
+
+          @SettingRow {
+            @SettingLabel #DismountOnFallStatusLabel {}
+            @SettingStatus #DismountOnFallStatus {}
+          }
+
+          @SettingRow {
+            @SettingLabel #IceEnabledStatusLabel {}
+            @SettingStatus #IceEnabledStatus {}
+          }
+
+          @SettingRow {
+            @SettingLabel #NpcCollisionsStatusLabel {}
+            @SettingStatus #NpcCollisionsStatus {}
+          }
+
+          @SettingRow {
+            @SettingLabel #LandEnabledStatusLabel {}
+            @SettingStatus #LandEnabledStatus {}
+          }
+        }
+
+        Group #FallTuning {
+          LayoutMode: Top;
+
+          Label #FallHeading {
+            Anchor: (Height: 28, Left: 12, Bottom: 6);
+            Style: (...$C.@DefaultLabelStyle, FontSize: 17, VerticalAlignment: Center);
+          }
+
+          @SettingRow {
+            @SettingLabel #DismountOnFallLabel {}
+            $C.@CheckBox #DismountOnFall { Anchor: (Width: 22, Height: 22, Right: 12); }
+          }
+
+          @SettingRow {
+            @SettingLabel #FallHeightLabel {}
+            @Percentage #FallHeight { Max: 8; }
+          }
+        }
+
+        Group #IceTuning {
+          LayoutMode: Top;
+
+          Label #IceHeading {
+            Anchor: (Height: 28, Left: 12, Bottom: 6);
+            Style: (...$C.@DefaultLabelStyle, FontSize: 17, VerticalAlignment: Center);
+          }
+
+          @SettingRow {
+            @SettingLabel #IceEnabledLabel {}
+            $C.@CheckBox #IceEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
+          }
+
+          @SettingRow {
+            @SettingLabel #IceAccelerationLabel {}
+            @Percentage #IceAcceleration {}
+          }
+
+          @SettingRow {
+            @SettingLabel #IceMaxSpeedLabel {}
+            @Percentage #IceMaxSpeed {}
+          }
+
+          @SettingRow {
+            @SettingLabel #IceInertiaLabel {}
+            @Percentage #IceInertia {}
+          }
+
+          @SettingRow {
+            @SettingLabel #IceReboundLabel {}
+            @Percentage #IceRebound {}
+          }
+
+          @SettingRow {
+            @SettingLabel #IceImpactSpinLabel {}
+            @Percentage #IceImpactSpin {}
+          }
+        }
+
+        Group #LandTuning {
+          LayoutMode: Top;
+
+          Label #LandHeading {
+            Anchor: (Height: 28, Left: 12, Bottom: 6);
+            Style: (...$C.@DefaultLabelStyle, FontSize: 17, VerticalAlignment: Center);
+          }
+
+          @SettingRow {
+            @SettingLabel #LandEnabledLabel {}
+            $C.@CheckBox #LandEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
+          }
+
+          @SettingRow {
+            @SettingLabel #LandSpeedLabel {}
+            @Percentage #LandSpeed {}
+          }
+
+          @SettingRow {
+            @SettingLabel #LandStaminaLabel {}
+            @Percentage #LandStamina {}
+          }
+        }
+
+        Group #NpcTuning {
+          LayoutMode: Top;
+
+          Label #NpcHeading {
+            Anchor: (Height: 28, Left: 12, Bottom: 6);
+            Style: (...$C.@DefaultLabelStyle, FontSize: 17, VerticalAlignment: Center);
+          }
+
+          @SettingRow {
+            @SettingLabel #NpcCollisionsLabel {}
+            $C.@CheckBox #NpcCollisions { Anchor: (Width: 22, Height: 22, Right: 12); }
+          }
+
+          @SettingRow {
+            @SettingLabel #NpcDamageEnabledLabel {}
+            $C.@CheckBox #NpcDamageEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
+          }
+
+          @SettingRow {
+            @SettingLabel #NpcDamageLabel {}
+            @Percentage #NpcDamage { Min: 1; Max: 40; }
+          }
+        }
+      }
+
+      Label #Status {
+        Visible: false;
+        Anchor: (Height: 28);
+        Style: (...$C.@DefaultLabelStyle, FontSize: 14, VerticalAlignment: Center, Wrap: true);
       }
 
       Group {
         LayoutMode: Left;
-        Anchor: (Height: 36);
+        Anchor: (Height: 36, Top: 10);
 
-        Label #Status {
-          FlexWeight: 1;
-          Style: (...$C.@DefaultLabelStyle, FontSize: 14, VerticalAlignment: Center);
+        $C.@SecondaryTextButton #Reset {
+          @Text = "RESTORE DEFAULT VALUES";
+          Anchor: (Height: 34, Right: 8);
+          Padding: (Horizontal: 12);
         }
+
+        Group { FlexWeight: 1; }
 
         $C.@TextButton #Apply {
-          @Text = "APPLY";
-          Anchor: (Width: 112, Height: 34, Right: 8);
-        }
-
-        $C.@SecondaryTextButton #Cancel {
-          @Text = "CANCEL";
-          Anchor: (Width: 112, Height: 34);
+          @Text = "SAVE CHANGES";
+          Anchor: (Height: 34, MinWidth: 172);
         }
       }
     }
   }
+
+  $C.@BackButton {}
 }

@@ -1,8 +1,8 @@
 <img src="assets/header.png" alt="Immersive Boats"/>
 
-Hytale's recent boat update brought oars, smoother animations, and better water effects. But I still wanted boats to feel more natural on the water.
+Immersive Boats builds on Hytale's rowing animations and water effects with boat inertia, configurable foam wakes, and steerable boats on ice.
 
-Immersive Boats builds on those changes with more natural boat physics, additional water effects, and configurable interactions with grounded boats.
+Immersive Boats **1.0.0** targets Hytale **0.8.1** and supports English and Spanish.
 
 By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
@@ -16,21 +16,41 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ---
 
+> [!WARNING]
+> This mod has yet to be tested in multiplayer. If you use it on a server, you may encounter bugs or unexpected behaviour.
+
 ## ⭐ Features
+
+### Boats on ice
+
+- Boats now can move on ice faster than on water.
+- Ramming an NPC while sprinting in a boat can deal damage and knock the NPC down.
 
 ### Enhanced physics
 
-- Collisions with entities can push empty boats on the water.
-- Boats coast to a stop when the driver dismounts while moving.
+- Collisions with entities can push empty boats on water and ice.
+- Boats keep gliding and gradually slow down after the driver dismounts.
+- Player riders automatically dismount when a boat falls far enough.
 
-### Water effects
+### VFX & Animations
 
-- Moving boats leave foam wakes, including when drifting without a pilot.
+- Moving boats leave foam wakes, including when drifting without a driver.
+- Items held in driver's hands are hidden while riding.
+- Added rowing animation to stranded boats.
+- Riding on ice keeps the same rowing animation that on water.
 
 ### Boat interactions
 
 - If the boat is navigable, you can board it as usual.
 - If the boat is ashore or stranded at the shoreline, your interaction preference determines whether you board it, pick it up, or drop it as an item.
+
+### Language Support
+
+- The mod supports English and Spanish.
+
+---
+
+💡 Tip: Use `/boat_settings` to customize your experience.
 
 ---
 
@@ -68,18 +88,24 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ## ⚙️ Configuration
 
-To configure Immersive Boats behaviour you can edit manually the player config file or even better use in-game **Config UI**
-
-### Config UI
-
-Run `/boat_settings` in game to open configuration UI and then adjust foam opacity and choose how you interact with boats ashore.
+Run `/boat_settings` in-game to adjust
+- foam opacity.
+- choose what happens when you interact with a grounded boat.
+- hide/show objects on hands when driving a boat.
 
 <img src="assets/config.png" alt="Immersive Boats Config UI"/>
 
 **Apply** saves your changes and closes the menu.
 **Cancel** closes the menu and discards pending edits.
 
-Players with the `immersiveboats.settings.physics` permission can enable or disable dismount inertia and empty boat collisions together for the whole server. They are enabled by default.
+### Server settings
+
+Players with the `immersiveboats.settings.admin` permission can configure enhanced boat physics for the whole server. Enhanced physics are enabled by default.
+
+- **Boats on ice** controls whether boats can be steered on ice and lets you tune acceleration, top speed, coasting, rebound strength, and spin from glancing impacts. Each slider runs from 0% to 100%, with 50% representing its factory default.
+- **Boats on land** controls whether the driver can move a boat on solid ground by holding sprint. Both sliders run from 0% to 100%, with 50% representing the defaults of 0.65 blocks per second and 1 stamina point per second.
+- **NPC collisions** controls collisions with NPCs and lets you enable and tune damage from sprint impacts.
+- **Dismount when the boat falls** controls whether the driver and passengers automatically dismount during a fall. Enabled by default.
 
 ---
 
@@ -93,12 +119,12 @@ Players with the `immersiveboats.settings.physics` permission can enable or disa
 ├── src/
 │   ├── main/
 │   │   ├── java/org/immersiveboats/
-│   │   │   ├── ImmersiveBoatsPlugin.java         # Plugin entry point
-│   │   │   ├── boat/                             # Hull checks, inertia, pickups, and foam wakes
+│   │   │   ├── Plugin.java                       # Plugin entry point
+│   │   │   ├── boat/                             # Boat physics, controls, rider visuals, pickups, and wakes
 │   │   │   └── settings/                         # Player and server settings, command, and UI logic
 │   │   └── resources/
 │   │       ├── Common/UI/Custom/ImmersiveBoats/  # In-game settings page layout
-│   │       ├── Server/Languages/                 # Language translations
+│   │       ├── Server/Languages/                 # English and Spanish translations
 │   │       ├── Server/Particles/ImmersiveBoats/  # Wake, foam, and splash particle definitions
 │   │       ├── icon-256.png                      # Mod icon
 │   │       └── manifest.json                     # Hytale plugin metadata
@@ -121,7 +147,7 @@ mvn clean verify
 
 The build produces `target/immersive-boats-1.0.0.jar`.
 
-Maven resolves the API from the Hytale pre-release repository. The server provides the API when it loads the plugin.
+Maven resolves the API from the Hytale release repository. The server provides the API when it loads the plugin.
 
 ---
 

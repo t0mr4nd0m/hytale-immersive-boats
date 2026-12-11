@@ -4,8 +4,11 @@ import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 
 import org.immersiveboats.boat.BoatInertiaSystem;
+import org.immersiveboats.boat.BoatKnockdownSystem;
 import org.immersiveboats.boat.BoatPickupSystem;
+import org.immersiveboats.boat.BoatRiderEquipmentSystem;
 import org.immersiveboats.boat.BoatWakeSystem;
+import org.immersiveboats.boat.LocalBoatControls;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.immersiveboats.settings.BoatPlayerSettings;
 import org.immersiveboats.settings.BoatSettingsCommand;
@@ -15,9 +18,10 @@ import java.util.logging.Level;
 import javax.annotation.Nonnull;
 
 @SuppressWarnings("unused")
-public class ImmersiveBoatsPlugin extends JavaPlugin {
+public class Plugin extends JavaPlugin {
+    private BoatPhysicsSettings physics;
 
-    public ImmersiveBoatsPlugin(@Nonnull JavaPluginInit init) {
+    public Plugin(@Nonnull JavaPluginInit init) {
         super(init);
     }
 
@@ -29,7 +33,7 @@ public class ImmersiveBoatsPlugin extends JavaPlugin {
         } catch (IOException | IllegalArgumentException e) {
             getLogger().at(Level.WARNING).withCause(e).log("Could not load all player boat settings");
         }
-        var physics = new BoatPhysicsSettings(getDataDirectory().resolve("server.properties"));
+        physics = new BoatPhysicsSettings(getDataDirectory().resolve("server.properties"));
         try {
             physics.load();
         } catch (IOException | IllegalArgumentException e) {
@@ -38,16 +42,25 @@ public class ImmersiveBoatsPlugin extends JavaPlugin {
         var registry = getEntityStoreRegistry();
         var wakeState = registry.registerComponent(BoatWakeSystem.WakeState.class, BoatWakeSystem.WakeState::new);
         var inertia = registry.registerComponent(BoatInertiaSystem.Inertia.class, BoatInertiaSystem.Inertia::new);
+        var pendingKnockdown = registry.registerComponent(BoatKnockdownSystem.Pending.class,
+                BoatKnockdownSystem.Pending::new);
         // Hytale resolves the inertia system's dependency on the wake system at registration time.
         var wake = new BoatWakeSystem(wakeState, playerSettings);
         registry.registerSystem(wake);
-        registry.registerSystem(new BoatInertiaSystem(inertia, physics, wake));
+        var inertiaSystem = new BoatInertiaSystem(inertia, pendingKnockdown, physics, wake);
+        registry.registerSystem(inertiaSystem);
+        inertiaSystem.registerControls(this);
+        registry.registerSystem(new BoatKnockdownSystem(pendingKnockdown));
         getCommandRegistry().registerCommand(new BoatSettingsCommand(playerSettings, physics));
-        registry.registerSystem(new BoatPickupSystem(playerSettings));
+        registry.registerSystem(new BoatPickupSystem(playerSettings, physics));
+        var hiddenHeldItems = registry.registerComponent(BoatRiderEquipmentSystem.HiddenHeldItems.class,
+                BoatRiderEquipmentSystem.HiddenHeldItems::new);
+        registry.registerSystem(new BoatRiderEquipmentSystem(hiddenHeldItems, playerSettings));
     }
 
     @Override
     protected void start() {
+        LocalBoatControls.start(this, physics);
         getLogger().at(Level.INFO).log("Immersive Boats started");
     }
 

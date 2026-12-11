@@ -26,10 +26,17 @@ import javax.annotation.Nullable;
 
 final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.Input> {
     private static final String TRANSLATIONS = "immersive_boats.settings.";
+    private static final PercentageScale ICE_ACCELERATION = new PercentageScale(1, BoatPhysicsSettings.IceTuning.DEFAULT.acceleration(), 15);
+    private static final PercentageScale ICE_MAX_SPEED = new PercentageScale(3, BoatPhysicsSettings.IceTuning.DEFAULT.maxSpeed(), 30);
+    private static final PercentageScale ICE_INERTIA = new PercentageScale(25, BoatPhysicsSettings.IceTuning.DEFAULT.inertia(), 400);
+    private static final PercentageScale ICE_REBOUND = new PercentageScale(0, BoatPhysicsSettings.IceTuning.DEFAULT.rebound(), 100);
+    private static final PercentageScale ICE_IMPACT_SPIN = new PercentageScale(0, BoatPhysicsSettings.IceTuning.DEFAULT.impactSpin(), 300);
+    private static final PercentageScale LAND_TUNING = new PercentageScale(BoatPhysicsSettings.LandTuning.MIN_PERCENT,
+            BoatPhysicsSettings.LandTuning.DEFAULT_PERCENT, BoatPhysicsSettings.LandTuning.MAX_PERCENT);
     private final BoatPlayerSettings playerSettings;
     private final BoatPhysicsSettings physics;
     private boolean editingPhysics;
-    private boolean initialPhysics;
+    private BoatPhysicsSettings.State initialPhysics;
 
     BoatSettingsPage(PlayerRef player, BoatPlayerSettings playerSettings, BoatPhysicsSettings physics) {
         super(player, CustomPageLifetime.CanDismiss, Input.CODEC);
@@ -44,39 +51,116 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         var preferences = playerSettings.get(player);
         commands.append("ImmersiveBoats/Settings.ui");
         commands.set("#Heading.Text", Message.translation(TRANSLATIONS + "title"));
+        commands.set("#PlayerHeading.Text", Message.translation(TRANSLATIONS + "playerHeading"));
+        commands.set("#ServerHeading.Text", Message.translation(TRANSLATIONS + "serverHeading"));
         commands.set("#OpacityLabel.Text", Message.translation(TRANSLATIONS + "opacity"));
         commands.set("#InteractionLabel.Text", Message.translation(TRANSLATIONS + "interaction"));
-        initialPhysics = physics.state().enabled();
+        commands.set("#HideDriverHeldItemsLabel.Text", Message.translation(TRANSLATIONS + "hideDriverHeldItems"));
+        initialPhysics = physics.state();
         editingPhysics = canEditPhysics();
         commands.set("#PhysicsLabel.Text", Message.translation(TRANSLATIONS + "physics"));
-        commands.set("#EnhancedPhysics.Value", initialPhysics);
         commands.set("#EnhancedPhysics.Visible", editingPhysics);
         commands.set("#PhysicsStatus.Visible", !editingPhysics);
-        commands.set("#PhysicsStatus.Text", Message.translation(TRANSLATIONS + (initialPhysics ? "enabled" : "disabled")));
+        commands.set("#PhysicsStatus.Text", Message.translation(TRANSLATIONS + (initialPhysics.enabled() ? "enabled" : "disabled")));
+        commands.set("#ServerStatus.Visible", !editingPhysics);
+        if (!editingPhysics) {
+            setReadOnlyStatus(commands, "DismountOnFall", "dismountOnFall", initialPhysics.fall().enabled());
+            setReadOnlyStatus(commands, "IceEnabled", "iceEnabled", initialPhysics.ice().enabled());
+            setReadOnlyStatus(commands, "NpcCollisions", "npcCollisions", initialPhysics.npc().collisions());
+            setReadOnlyStatus(commands, "LandEnabled", "landEnabled", initialPhysics.land().enabled());
+        }
+        commands.set("#IceTuning.Visible", editingPhysics);
+        commands.set("#IceHeading.Text", Message.translation(TRANSLATIONS + "iceHeading"));
+        commands.set("#IceEnabledLabel.Text", Message.translation(TRANSLATIONS + "iceEnabled"));
+        commands.set("#IceAccelerationLabel.Text", Message.translation(TRANSLATIONS + "iceAcceleration"));
+        commands.set("#IceMaxSpeedLabel.Text", Message.translation(TRANSLATIONS + "iceMaxSpeed"));
+        commands.set("#IceInertiaLabel.Text", Message.translation(TRANSLATIONS + "iceInertia"));
+        commands.set("#IceReboundLabel.Text", Message.translation(TRANSLATIONS + "iceRebound"));
+        commands.set("#IceImpactSpinLabel.Text", Message.translation(TRANSLATIONS + "iceImpactSpin"));
+        commands.set("#NpcTuning.Visible", editingPhysics);
+        commands.set("#NpcHeading.Text", Message.translation(TRANSLATIONS + "npcHeading"));
+        commands.set("#NpcCollisionsLabel.Text", Message.translation(TRANSLATIONS + "npcCollisions"));
+        commands.set("#NpcDamageEnabledLabel.Text", Message.translation(TRANSLATIONS + "npcDamageEnabled"));
+        commands.set("#NpcDamageLabel.Text", Message.translation(TRANSLATIONS + "npcDamage"));
+        commands.set("#FallTuning.Visible", editingPhysics);
+        commands.set("#FallHeading.Text", Message.translation(TRANSLATIONS + "fallHeading"));
+        commands.set("#DismountOnFallLabel.Text", Message.translation(TRANSLATIONS + "dismountOnFall"));
+        commands.set("#FallHeightLabel.Text", Message.translation(TRANSLATIONS + "fallHeight"));
+        commands.set("#LandTuning.Visible", editingPhysics);
+        commands.set("#LandHeading.Text", Message.translation(TRANSLATIONS + "landHeading"));
+        commands.set("#LandEnabledLabel.Text", Message.translation(TRANSLATIONS + "landEnabled"));
+        commands.set("#LandSpeedLabel.Text", Message.translation(TRANSLATIONS + "landSpeed"));
+        commands.set("#LandStaminaLabel.Text", Message.translation(TRANSLATIONS + "landStamina"));
+        commands.set("#Reset.Text", Message.translation(TRANSLATIONS + "reset"));
         commands.set("#Apply.Text", Message.translation(TRANSLATIONS + "apply"));
-        commands.set("#Cancel.Text", Message.translation(TRANSLATIONS + "cancel"));
-        commands.set("#Opacity.Value", preferences.opacity());
         commands.set("#Mode.Entries", Arrays.stream(LandInteraction.values())
                 .map(mode -> new DropdownEntryInfo(
                         LocalizableString.fromMessageId(TRANSLATIONS + "mode." + mode.argument()), mode.argument()))
                 .toList());
-        commands.set("#Mode.Value", preferences.interaction().argument());
+
+        setValues(commands, preferences, initialPhysics);
 
         var apply = EventData.of("Action", "apply")
                 .append("@Opacity", "#Opacity.Value")
-                .append("@Mode", "#Mode.Value");
+                .append("@Mode", "#Mode.Value")
+                .append("@HideDriverHeldItems", "#HideDriverHeldItems.Value");
         if (editingPhysics) {
-            apply.append("@EnhancedPhysics", "#EnhancedPhysics.Value");
+            apply.append("@EnhancedPhysics", "#EnhancedPhysics.Value")
+                    .append("@IceEnabled", "#IceEnabled.Value")
+                    .append("@IceAcceleration", "#IceAcceleration.Value")
+                    .append("@IceMaxSpeed", "#IceMaxSpeed.Value")
+                    .append("@IceInertia", "#IceInertia.Value")
+                    .append("@IceRebound", "#IceRebound.Value")
+                    .append("@IceImpactSpin", "#IceImpactSpin.Value")
+                    .append("@NpcCollisions", "#NpcCollisions.Value")
+                    .append("@NpcDamageEnabled", "#NpcDamageEnabled.Value")
+                    .append("@NpcDamage", "#NpcDamage.Value")
+                    .append("@DismountOnFall", "#DismountOnFall.Value")
+                    .append("@FallHeight", "#FallHeight.Value")
+                    .append("@LandEnabled", "#LandEnabled.Value")
+                    .append("@LandSpeed", "#LandSpeed.Value")
+                    .append("@LandStamina", "#LandStamina.Value");
         }
+        events.addEventBinding(CustomUIEventBindingType.Activating, "#Reset", EventData.of("Action", "reset"));
         events.addEventBinding(CustomUIEventBindingType.Activating, "#Apply", apply);
-        events.addEventBinding(CustomUIEventBindingType.Activating, "#Cancel", EventData.of("Action", "cancel"));
+    }
+
+    private static void setReadOnlyStatus(UICommandBuilder commands, String control, String label, boolean enabled) {
+        commands.set("#" + control + "StatusLabel.Text", Message.translation(TRANSLATIONS + label));
+        commands.set("#" + control + "Status.Text", Message.translation(TRANSLATIONS + (enabled ? "enabled" : "disabled")));
+    }
+
+    private void setValues(UICommandBuilder commands, BoatPlayerSettings.Values preferences,
+                           BoatPhysicsSettings.State physicsValues) {
+        commands.set("#HideDriverHeldItems.Value", preferences.hideDriverHeldItems());
+        commands.set("#Opacity.Value", preferences.opacity());
+        commands.set("#Mode.Value", preferences.interaction().argument());
+        if (editingPhysics) {
+            commands.set("#EnhancedPhysics.Value", physicsValues.enabled());
+            commands.set("#IceEnabled.Value", physicsValues.ice().enabled());
+            commands.set("#IceAcceleration.Value", ICE_ACCELERATION.toPercent(physicsValues.ice().acceleration()));
+            commands.set("#IceMaxSpeed.Value", ICE_MAX_SPEED.toPercent(physicsValues.ice().maxSpeed()));
+            commands.set("#IceInertia.Value", ICE_INERTIA.toPercent(physicsValues.ice().inertia()));
+            commands.set("#IceRebound.Value", ICE_REBOUND.toPercent(physicsValues.ice().rebound()));
+            commands.set("#IceImpactSpin.Value", ICE_IMPACT_SPIN.toPercent(physicsValues.ice().impactSpin()));
+            commands.set("#NpcCollisions.Value", physicsValues.npc().collisions());
+            commands.set("#NpcDamageEnabled.Value", physicsValues.npc().damageEnabled());
+            commands.set("#NpcDamage.Value", physicsValues.npc().damage());
+            commands.set("#DismountOnFall.Value", physicsValues.fall().enabled());
+            commands.set("#FallHeight.Value", physicsValues.fall().height());
+            commands.set("#LandEnabled.Value", physicsValues.land().enabled());
+            commands.set("#LandSpeed.Value", LAND_TUNING.toPercent(physicsValues.land().speedPercent()));
+            commands.set("#LandStamina.Value", LAND_TUNING.toPercent(physicsValues.land().staminaPercent()));
+        }
     }
 
     @Override
     public void handleDataEvent(@Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store,
                                 @Nonnull Input input) {
-        if ("cancel".equals(input.action)) {
-            close();
+        if ("reset".equals(input.action)) {
+            var commands = new UICommandBuilder();
+            setValues(commands, BoatPlayerSettings.DEFAULTS, BoatPhysicsSettings.DEFAULTS);
+            sendUpdate(commands.set("#Status.Visible", false));
             return;
         }
         String error = "apply".equals(input.action) ? apply(input) : "invalidAction";
@@ -84,7 +168,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             close();
             return;
         }
-        sendUpdate(new UICommandBuilder().set("#Status.Text", Message.translation(TRANSLATIONS + error)));
+        sendUpdate(new UICommandBuilder().set("#Status.Text", Message.translation(TRANSLATIONS + error))
+                .set("#Status.Visible", true));
     }
 
     @Nullable
@@ -96,17 +181,51 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         if (mode == null) {
             return "invalidMode";
         }
-        if (editingPhysics && input.enhancedPhysics == null) {
+        if (input.hideDriverHeldItems == null) {
             return "invalidAction";
         }
-        boolean changePhysics = editingPhysics && input.enhancedPhysics != initialPhysics;
+        var submittedPhysics = initialPhysics;
+        if (editingPhysics) {
+            if (input.enhancedPhysics == null || input.iceEnabled == null || isInvalidPercentage(input.iceAcceleration)
+                    || isInvalidPercentage(input.iceMaxSpeed) || isInvalidPercentage(input.iceInertia)
+                    || isInvalidPercentage(input.iceRebound) || isInvalidPercentage(input.iceImpactSpin)) {
+                return "invalidIceTuning";
+            }
+            if (input.npcCollisions == null || input.npcDamageEnabled == null
+                    || isOutsideRange(input.npcDamage, 1, BoatPhysicsSettings.NpcTuning.MAX_DAMAGE)) {
+                return "invalidNpcTuning";
+            }
+            if (input.dismountOnFall == null || isOutsideRange(input.fallHeight, 0, BoatPhysicsSettings.FallTuning.MAX_HEIGHT)) {
+                return "invalidFallTuning";
+            }
+            if (input.landEnabled == null || isInvalidPercentage(input.landSpeed)
+                    || isInvalidPercentage(input.landStamina)) {
+                return "invalidLandTuning";
+            }
+            var initialIce = initialPhysics.ice();
+            var initialLand = initialPhysics.land();
+            submittedPhysics = new BoatPhysicsSettings.State(input.enhancedPhysics,
+                    new BoatPhysicsSettings.IceTuning(input.iceEnabled,
+                            ICE_ACCELERATION.fromPercent(input.iceAcceleration, initialIce.acceleration()),
+                            ICE_MAX_SPEED.fromPercent(input.iceMaxSpeed, initialIce.maxSpeed()),
+                            ICE_INERTIA.fromPercent(input.iceInertia, initialIce.inertia()),
+                            ICE_REBOUND.fromPercent(input.iceRebound, initialIce.rebound()),
+                            ICE_IMPACT_SPIN.fromPercent(input.iceImpactSpin, initialIce.impactSpin())),
+                    new BoatPhysicsSettings.NpcTuning(input.npcCollisions, input.npcDamageEnabled, input.npcDamage),
+                    new BoatPhysicsSettings.FallTuning(input.dismountOnFall, input.fallHeight),
+                    new BoatPhysicsSettings.LandTuning(input.landEnabled,
+                            LAND_TUNING.fromPercent(input.landSpeed, initialLand.speedPercent()),
+                            LAND_TUNING.fromPercent(input.landStamina, initialLand.staminaPercent())));
+        }
+        boolean changePhysics = !submittedPhysics.equals(initialPhysics);
         if (changePhysics && !canEditPhysics()) {
             return "physicsPermission";
         }
         try {
-            playerSettings.save(playerRef.getUuid(), new BoatPlayerSettings.Values(input.opacity, mode));
+            playerSettings.save(playerRef.getUuid(),
+                    new BoatPlayerSettings.Values(input.opacity, mode, input.hideDriverHeldItems));
             if (changePhysics) {
-                physics.setEnabled(input.enhancedPhysics);
+                physics.saveChanges(initialPhysics, submittedPhysics);
             }
         } catch (IOException e) {
             return "saveFailed";
@@ -115,11 +234,43 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     }
 
     private static boolean isInvalidPercentage(Integer value) {
-        return value == null || value < 0 || value > BoatPlayerSettings.MAX_PERCENT;
+        return isOutsideRange(value, 0, BoatPlayerSettings.MAX_PERCENT);
+    }
+
+    private static boolean isOutsideRange(Integer value, int min, int max) {
+        return value == null || value < min || value > max;
     }
 
     private boolean canEditPhysics() {
         return PermissionsModule.get().hasPermission(playerRef.getUuid(), BoatPhysicsSettings.EDIT_PERMISSION);
+    }
+
+    private record PercentageScale(int min, int defaultValue, int max) {
+        private static final int MIDPOINT = 50;
+
+        int toPercent(int value) {
+            if (value == defaultValue) {
+                return MIDPOINT;
+            }
+            // Reserve the endpoints and midpoint so they always select their exact physical values.
+            if (value < defaultValue) {
+                return Math.clamp(Math.round(MIDPOINT * (value - min) / (double) (defaultValue - min)),
+                        value == min ? 0 : 1, MIDPOINT - 1);
+            }
+            return Math.clamp(MIDPOINT + Math.round(MIDPOINT * (value - defaultValue) / (double) (max - defaultValue)),
+                    MIDPOINT + 1, value == max ? 100 : 99);
+        }
+
+        int fromPercent(int percent, int initialValue) {
+            // Several saved values may share one displayed percentage. Preserve unchanged fields.
+            if (percent == toPercent(initialValue)) {
+                return initialValue;
+            }
+            if (percent <= MIDPOINT) {
+                return min + (int) Math.round((defaultValue - min) * percent / (double) MIDPOINT);
+            }
+            return defaultValue + (int) Math.round((max - defaultValue) * (percent - MIDPOINT) / (double) MIDPOINT);
+        }
     }
 
     static final class Input {
@@ -130,13 +281,58 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                         data -> data.opacity).add()
                 .append(new KeyedCodec<>("@Mode", Codec.STRING), (data, value) -> data.mode = value,
                         data -> data.mode).add()
+                .append(new KeyedCodec<>("@HideDriverHeldItems", Codec.BOOLEAN),
+                        (data, value) -> data.hideDriverHeldItems = value, data -> data.hideDriverHeldItems).add()
                 .append(new KeyedCodec<>("@EnhancedPhysics", Codec.BOOLEAN),
                         (data, value) -> data.enhancedPhysics = value, data -> data.enhancedPhysics).add()
+                .append(new KeyedCodec<>("@IceEnabled", Codec.BOOLEAN),
+                        (data, value) -> data.iceEnabled = value, data -> data.iceEnabled).add()
+                .append(new KeyedCodec<>("@IceAcceleration", Codec.INTEGER),
+                        (data, value) -> data.iceAcceleration = value, data -> data.iceAcceleration).add()
+                .append(new KeyedCodec<>("@IceMaxSpeed", Codec.INTEGER),
+                        (data, value) -> data.iceMaxSpeed = value, data -> data.iceMaxSpeed).add()
+                .append(new KeyedCodec<>("@IceInertia", Codec.INTEGER),
+                        (data, value) -> data.iceInertia = value, data -> data.iceInertia).add()
+                .append(new KeyedCodec<>("@IceRebound", Codec.INTEGER),
+                        (data, value) -> data.iceRebound = value, data -> data.iceRebound).add()
+                .append(new KeyedCodec<>("@IceImpactSpin", Codec.INTEGER),
+                        (data, value) -> data.iceImpactSpin = value, data -> data.iceImpactSpin).add()
+                .append(new KeyedCodec<>("@NpcCollisions", Codec.BOOLEAN),
+                        (data, value) -> data.npcCollisions = value, data -> data.npcCollisions).add()
+                .append(new KeyedCodec<>("@NpcDamageEnabled", Codec.BOOLEAN),
+                        (data, value) -> data.npcDamageEnabled = value, data -> data.npcDamageEnabled).add()
+                .append(new KeyedCodec<>("@NpcDamage", Codec.INTEGER),
+                        (data, value) -> data.npcDamage = value, data -> data.npcDamage).add()
+                .append(new KeyedCodec<>("@DismountOnFall", Codec.BOOLEAN),
+                        (data, value) -> data.dismountOnFall = value, data -> data.dismountOnFall).add()
+                .append(new KeyedCodec<>("@FallHeight", Codec.INTEGER),
+                        (data, value) -> data.fallHeight = value, data -> data.fallHeight).add()
+                .append(new KeyedCodec<>("@LandEnabled", Codec.BOOLEAN),
+                        (data, value) -> data.landEnabled = value, data -> data.landEnabled).add()
+                .append(new KeyedCodec<>("@LandSpeed", Codec.INTEGER),
+                        (data, value) -> data.landSpeed = value, data -> data.landSpeed).add()
+                .append(new KeyedCodec<>("@LandStamina", Codec.INTEGER),
+                        (data, value) -> data.landStamina = value, data -> data.landStamina).add()
                 .build();
 
         private String action = "";
         private Integer opacity;
         private String mode;
+        private Boolean hideDriverHeldItems;
         private Boolean enhancedPhysics;
+        private Boolean iceEnabled;
+        private Integer iceAcceleration;
+        private Integer iceMaxSpeed;
+        private Integer iceInertia;
+        private Integer iceRebound;
+        private Integer iceImpactSpin;
+        private Boolean npcCollisions;
+        private Boolean npcDamageEnabled;
+        private Integer npcDamage;
+        private Boolean dismountOnFall;
+        private Integer fallHeight;
+        private Boolean landEnabled;
+        private Integer landSpeed;
+        private Integer landStamina;
     }
 }

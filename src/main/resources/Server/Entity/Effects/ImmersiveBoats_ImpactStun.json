@@ -1,0 +1,9 @@
+{
+  "Duration": 1.25,
+  "ApplicationEffects": {
+    "HorizontalSpeedMultiplier": 0,
+    "MovementEffects": {
+      "DisableAll": true
+    }
+  }
+}

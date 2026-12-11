@@ -1,14 +1,51 @@
 package org.immersiveboats.boat;
 
+import com.hypixel.hytale.builtin.mounts.interactions.SpawnBoatInteraction;
+import com.hypixel.hytale.component.ComponentAccessor;
 import com.hypixel.hytale.math.shape.Box;
+import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
+import com.hypixel.hytale.server.core.modules.collision.CollisionResult;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.joml.Vector3d;
 
 import javax.annotation.Nullable;
 
 record BoatHull(double x, double z, double halfWidth, double halfLength,
                     double bottom, double top, double cos, double sin) {
+    static final double ICE_CONTACT_TOLERANCE = 0.01;
+    private static final double SUPPORT_PROBE_DEPTH = 0.06;
+
+    static boolean restsOnIce(ComponentAccessor<EntityStore> accessor, Vector3d position, Box bounds, float yaw) {
+        return supportBelow(accessor, position, bounds, yaw) == Support.ICE;
+    }
+
+    static Support supportBelow(ComponentAccessor<EntityStore> accessor, Vector3d position, Box bounds, float yaw) {
+        // Start slightly above the resting position to account for rounding in the client position.
+        var start = new Vector3d(position).add(0, ICE_CONTACT_TOLERANCE, 0);
+        var down = new Vector3d(0, -SUPPORT_PROBE_DEPTH, 0);
+        var result = new CollisionResult();
+        result.getConfig().setCollideWithDamageBlocks(false);
+        result.getConfig().extraBlockCollisionFilter = config -> SpawnBoatInteraction.isHardBlock(config.blockType);
+        var surface = Support.NONE;
+        for (var box : SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw)) {
+            CollisionModule.findCollisions(box, start, down, false, result, accessor);
+            var support = result.getFirstBlockCollision();
+            if (support != null && support.blockType != null) {
+                if ("Ice".equals(support.blockType.getGroup())) {
+                    return Support.ICE;
+                }
+                surface = Support.SOLID;
+            }
+        }
+        return surface;
+    }
+
+    enum Support {
+        NONE, ICE, SOLID
+    }
+
     @Nullable
     static Box bounds(@Nullable ModelComponent model, @Nullable BoundingBox collisionBounds) {
         // The model bounds already include the model scale.

@@ -153,6 +153,10 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
     }
 
     static double waterSurface(ChunkStore chunks, double x, double hullY, double z) {
+        return waterSurface(chunks, x, hullY, z, false);
+    }
+
+    static double waterSurface(ChunkStore chunks, double x, double hullY, double z, boolean buoyantOnly) {
         int blockX = (int) Math.floor(x);
         int blockZ = (int) Math.floor(z);
         int hullBlockY = (int) Math.floor(hullY);
@@ -171,6 +175,10 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
             }
             var fluid = section.getFluid(blockX, y, blockZ);
             if (fluid != null && "Water".equals(fluid.getFluidFXId())) {
+                // IdlePhysics treats full-flow water as falling fluid, with no buoyancy.
+                if (buoyantOnly && fluid.getMaxFluidLevel() > 1 && level >= fluid.getMaxFluidLevel()) {
+                    continue;
+                }
                 double surface = y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel());
                 return Math.abs(surface - hullY) <= 0.65 ? surface : Double.NaN;
             }

@@ -7,11 +7,27 @@ import java.nio.file.StandardCopyOption;
 import java.util.Properties;
 
 public final class BoatPhysicsSettings {
-    static final String EDIT_PERMISSION = "immersiveboats.settings.physics";
+    static final String EDIT_PERMISSION = "immersiveboats.settings.admin";
     private static final String ENABLED = "enhanced-physics";
+    private static final String ICE_ENABLED = "boats-on-ice";
+    private static final String ICE_ACCELERATION = "ice-acceleration";
+    private static final String ICE_MAX_SPEED = "ice-max-speed";
+    private static final String ICE_INERTIA = "ice-inertia";
+    private static final String ICE_REBOUND = "ice-rebound";
+    private static final String ICE_IMPACT_SPIN = "ice-impact-spin";
+    private static final String NPC_COLLISIONS = "npc-collisions";
+    private static final String NPC_DAMAGE_ENABLED = "npc-damage-enabled";
+    private static final String NPC_DAMAGE = "npc-damage";
+    private static final String DISMOUNT_ON_FALL = "dismount-on-fall";
+    private static final String FALL_HEIGHT = "dismount-fall-height";
+    private static final String LAND_ENABLED = "boats-on-land";
+    private static final String LAND_SPEED = "land-speed-percent";
+    private static final String LAND_STAMINA = "land-stamina-percent";
+
+    static final State DEFAULTS = new State(true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT, LandTuning.DEFAULT);
 
     private final Path file;
-    private volatile State state = new State(true);
+    private volatile State state = DEFAULTS;
 
     public BoatPhysicsSettings(Path file) {
         this.file = file;
@@ -29,15 +45,45 @@ public final class BoatPhysicsSettings {
         try (var input = Files.newInputStream(file)) {
             properties.load(input);
         }
-        state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)));
+        var defaults = IceTuning.DEFAULT;
+        state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)), new IceTuning(
+                !"false".equalsIgnoreCase(properties.getProperty(ICE_ENABLED)),
+                readNumber(properties, ICE_ACCELERATION, defaults.acceleration(), 1, 15),
+                readNumber(properties, ICE_MAX_SPEED, defaults.maxSpeed(), 3, 30),
+                readNumber(properties, ICE_INERTIA, defaults.inertia(), 25, 400),
+                readNumber(properties, ICE_REBOUND, defaults.rebound(), 0, 100),
+                readNumber(properties, ICE_IMPACT_SPIN, defaults.impactSpin(), 0, 300)),
+                new NpcTuning(!"false".equalsIgnoreCase(properties.getProperty(NPC_COLLISIONS)),
+                        !"false".equalsIgnoreCase(properties.getProperty(NPC_DAMAGE_ENABLED)),
+                        readNumber(properties, NPC_DAMAGE, NpcTuning.DEFAULT.damage(), 1, NpcTuning.MAX_DAMAGE)),
+                new FallTuning(!"false".equalsIgnoreCase(properties.getProperty(DISMOUNT_ON_FALL)),
+                        readNumber(properties, FALL_HEIGHT, FallTuning.DEFAULT.height(), 0, FallTuning.MAX_HEIGHT)),
+                new LandTuning(!"false".equalsIgnoreCase(properties.getProperty(LAND_ENABLED)),
+                        readNumber(properties, LAND_SPEED, LandTuning.DEFAULT.speedPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT),
+                        readNumber(properties, LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)));
     }
 
-    synchronized void setEnabled(boolean enabled) throws IOException {
-        if (state.enabled() == enabled) {
+    synchronized void saveChanges(State initial, State submitted) throws IOException {
+        var updated = mergeChanges(state, initial, submitted);
+        if (state.equals(updated)) {
             return;
         }
         var properties = new Properties();
-        properties.setProperty(ENABLED, Boolean.toString(enabled));
+        properties.setProperty(ENABLED, Boolean.toString(updated.enabled()));
+        properties.setProperty(ICE_ENABLED, Boolean.toString(updated.ice().enabled()));
+        properties.setProperty(ICE_ACCELERATION, Integer.toString(updated.ice().acceleration()));
+        properties.setProperty(ICE_MAX_SPEED, Integer.toString(updated.ice().maxSpeed()));
+        properties.setProperty(ICE_INERTIA, Integer.toString(updated.ice().inertia()));
+        properties.setProperty(ICE_REBOUND, Integer.toString(updated.ice().rebound()));
+        properties.setProperty(ICE_IMPACT_SPIN, Integer.toString(updated.ice().impactSpin()));
+        properties.setProperty(NPC_COLLISIONS, Boolean.toString(updated.npc().collisions()));
+        properties.setProperty(NPC_DAMAGE_ENABLED, Boolean.toString(updated.npc().damageEnabled()));
+        properties.setProperty(NPC_DAMAGE, Integer.toString(updated.npc().damage()));
+        properties.setProperty(DISMOUNT_ON_FALL, Boolean.toString(updated.fall().enabled()));
+        properties.setProperty(FALL_HEIGHT, Integer.toString(updated.fall().height()));
+        properties.setProperty(LAND_ENABLED, Boolean.toString(updated.land().enabled()));
+        properties.setProperty(LAND_SPEED, Integer.toString(updated.land().speedPercent()));
+        properties.setProperty(LAND_STAMINA, Integer.toString(updated.land().staminaPercent()));
         Files.createDirectories(file.getParent());
         Path temporary = Files.createTempFile(file.getParent(), file.getFileName() + "-", ".tmp");
         try {
@@ -45,12 +91,82 @@ public final class BoatPhysicsSettings {
                 properties.store(output, "Immersive Boats server settings");
             }
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            state = new State(enabled);
+            state = updated;
         } finally {
             Files.deleteIfExists(temporary);
         }
     }
 
-    public record State(boolean enabled) {
+    private static State mergeChanges(State currentState, State initial, State submitted) {
+        var before = initial.ice();
+        var after = submitted.ice();
+        var current = currentState.ice();
+        var oldNpc = initial.npc();
+        var newNpc = submitted.npc();
+        var currentNpc = currentState.npc();
+        var oldFall = initial.fall();
+        var newFall = submitted.fall();
+        var currentFall = currentState.fall();
+        var oldLand = initial.land();
+        var newLand = submitted.land();
+        var currentLand = currentState.land();
+        return new State(initial.enabled() == submitted.enabled() ? currentState.enabled() : submitted.enabled(),
+                new IceTuning(
+                        before.enabled() == after.enabled() ? current.enabled() : after.enabled(),
+                        before.acceleration() == after.acceleration() ? current.acceleration() : after.acceleration(),
+                        before.maxSpeed() == after.maxSpeed() ? current.maxSpeed() : after.maxSpeed(),
+                        before.inertia() == after.inertia() ? current.inertia() : after.inertia(),
+                        before.rebound() == after.rebound() ? current.rebound() : after.rebound(),
+                        before.impactSpin() == after.impactSpin() ? current.impactSpin() : after.impactSpin()),
+                new NpcTuning(
+                        oldNpc.collisions() == newNpc.collisions() ? currentNpc.collisions() : newNpc.collisions(),
+                        oldNpc.damageEnabled() == newNpc.damageEnabled() ? currentNpc.damageEnabled() : newNpc.damageEnabled(),
+                        oldNpc.damage() == newNpc.damage() ? currentNpc.damage() : newNpc.damage()),
+                new FallTuning(
+                        oldFall.enabled() == newFall.enabled() ? currentFall.enabled() : newFall.enabled(),
+                        oldFall.height() == newFall.height() ? currentFall.height() : newFall.height()),
+                new LandTuning(
+                        oldLand.enabled() == newLand.enabled() ? currentLand.enabled() : newLand.enabled(),
+                        oldLand.speedPercent() == newLand.speedPercent() ? currentLand.speedPercent() : newLand.speedPercent(),
+                        oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()));
+    }
+
+    private static int readNumber(Properties properties, String key, int fallback, int min, int max) {
+        String value = properties.getProperty(key);
+        if (value != null) {
+            try {
+                int number = Integer.parseInt(value.strip());
+                if (number >= min && number <= max) {
+                    return number;
+                }
+            } catch (NumberFormatException ignored) {
+                // Use the default if the saved value could not be read.
+            }
+        }
+        return fallback;
+    }
+
+    public record IceTuning(boolean enabled, int acceleration, int maxSpeed, int inertia, int rebound, int impactSpin) {
+        public static final IceTuning DEFAULT = new IceTuning(true, 4, 20, 200, 25, 75);
+    }
+
+    public record NpcTuning(boolean collisions, boolean damageEnabled, int damage) {
+        static final int MAX_DAMAGE = 40;
+        public static final NpcTuning DEFAULT = new NpcTuning(true, true, 8);
+    }
+
+    public record FallTuning(boolean enabled, int height) {
+        static final int MAX_HEIGHT = 8;
+        public static final FallTuning DEFAULT = new FallTuning(true, MAX_HEIGHT);
+    }
+
+    public record LandTuning(boolean enabled, int speedPercent, int staminaPercent) {
+        static final int MIN_PERCENT = 10;
+        static final int MAX_PERCENT = 200;
+        static final int DEFAULT_PERCENT = 100;
+        public static final LandTuning DEFAULT = new LandTuning(true, DEFAULT_PERCENT, DEFAULT_PERCENT);
+    }
+
+    public record State(boolean enabled, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land) {
     }
 }
