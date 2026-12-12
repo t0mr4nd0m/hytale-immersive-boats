@@ -61,6 +61,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#ServerStatus.Visible", !editingPhysics);
         if (!editingPhysics) {
             setReadOnlyStatus(commands, "Physics", "physics", initialPhysics.enabled());
+            setReadOnlyStatus(commands, "BurnOnLava", "burnOnLava", initialPhysics.burnOnLava());
             setReadOnlyStatus(commands, "DismountOnFall", "dismountOnFall", initialPhysics.fall().enabled());
             setReadOnlyStatus(commands, "IceEnabled", "iceEnabled", initialPhysics.ice().enabled());
             setReadOnlyStatus(commands, "NpcCollisions", "npcCollisions", initialPhysics.npc().collisions());
@@ -69,6 +70,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#PhysicsTuning.Visible", editingPhysics);
         commands.set("#PhysicsHeading.Text", Message.translation(TRANSLATIONS + "physicsHeading"));
         commands.set("#PhysicsLabel.Text", Message.translation(TRANSLATIONS + "physics"));
+        commands.set("#BurnOnLavaLabel.Text", Message.translation(TRANSLATIONS + "burnOnLava"));
         commands.set("#DismountOnFallLabel.Text", Message.translation(TRANSLATIONS + "dismountOnFall"));
         commands.set("#FallHeightLabel.Text", Message.translation(TRANSLATIONS + "fallHeight"));
         commands.set("#NpcCollisionsLabel.Text", Message.translation(TRANSLATIONS + "npcCollisions"));
@@ -102,6 +104,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                 .append("@HideDriverHeldItems", "#HideDriverHeldItems.Value");
         if (editingPhysics) {
             apply.append("@EnhancedPhysics", "#EnhancedPhysics.Value")
+                    .append("@BurnOnLava", "#BurnOnLava.Value")
                     .append("@IceEnabled", "#IceEnabled.Value")
                     .append("@IceAcceleration", "#IceAcceleration.Value")
                     .append("@IceMaxSpeed", "#IceMaxSpeed.Value")
@@ -133,6 +136,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#Mode.Value", preferences.interaction().argument());
         if (editingPhysics) {
             commands.set("#EnhancedPhysics.Value", physicsValues.enabled());
+            commands.set("#BurnOnLava.Value", physicsValues.burnOnLava());
             commands.set("#IceEnabled.Value", physicsValues.ice().enabled());
             commands.set("#IceAcceleration.Value", ICE_ACCELERATION.toPercent(physicsValues.ice().acceleration()));
             commands.set("#IceMaxSpeed.Value", ICE_MAX_SPEED.toPercent(physicsValues.ice().maxSpeed()));
@@ -182,6 +186,9 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         }
         var submittedPhysics = initialPhysics;
         if (editingPhysics) {
+            if (input.burnOnLava == null) {
+                return "invalidAction";
+            }
             if (input.enhancedPhysics == null || input.iceEnabled == null || isInvalidPercentage(input.iceAcceleration)
                     || isInvalidPercentage(input.iceMaxSpeed) || isInvalidPercentage(input.iceInertia)
                     || isInvalidPercentage(input.iceRebound) || isInvalidPercentage(input.iceImpactSpin)) {
@@ -211,7 +218,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     new BoatPhysicsSettings.FallTuning(input.dismountOnFall, input.fallHeight),
                     new BoatPhysicsSettings.LandTuning(input.landEnabled,
                             LAND_TUNING.fromPercent(input.landSpeed, initialLand.speedPercent()),
-                            LAND_TUNING.fromPercent(input.landStamina, initialLand.staminaPercent())));
+                            LAND_TUNING.fromPercent(input.landStamina, initialLand.staminaPercent())),
+                    input.burnOnLava);
         }
         boolean changePhysics = !submittedPhysics.equals(initialPhysics);
         if (changePhysics && !canEditPhysics()) {
@@ -299,6 +307,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                         (data, value) -> data.npcDamageEnabled = value, data -> data.npcDamageEnabled).add()
                 .append(new KeyedCodec<>("@NpcDamage", Codec.INTEGER),
                         (data, value) -> data.npcDamage = value, data -> data.npcDamage).add()
+                .append(new KeyedCodec<>("@BurnOnLava", Codec.BOOLEAN),
+                        (data, value) -> data.burnOnLava = value, data -> data.burnOnLava).add()
                 .append(new KeyedCodec<>("@DismountOnFall", Codec.BOOLEAN),
                         (data, value) -> data.dismountOnFall = value, data -> data.dismountOnFall).add()
                 .append(new KeyedCodec<>("@FallHeight", Codec.INTEGER),
@@ -325,6 +335,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         private Boolean npcCollisions;
         private Boolean npcDamageEnabled;
         private Integer npcDamage;
+        private Boolean burnOnLava;
         private Boolean dismountOnFall;
         private Integer fallHeight;
         private Boolean landEnabled;

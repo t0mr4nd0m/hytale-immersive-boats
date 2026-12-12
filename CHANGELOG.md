@@ -25,6 +25,7 @@
 - Boats keep gliding and gradually slow down after the driver dismounts.
 - When a boat falls from a great height, everyone aboard is thrown out.
 - Hitting a creature with a boat at high speed can damage it and knock it down.
+- Lava is hot and boats are made of wood. Do the math.
 
 ### Language Support
 

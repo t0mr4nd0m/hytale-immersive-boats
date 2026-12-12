@@ -15,6 +15,7 @@ import javax.annotation.Nullable;
 record BoatHull(double x, double z, double halfWidth, double halfLength,
                     double bottom, double top, double cos, double sin) {
     static final double ICE_CONTACT_TOLERANCE = 0.01;
+    static final double FLUID_CONTACT_DEPTH = 0.09;
     private static final double SUPPORT_PROBE_DEPTH = 0.06;
 
     static boolean restsOnIce(ComponentAccessor<EntityStore> accessor, Vector3d position, Box bounds, float yaw) {
@@ -76,7 +77,7 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
         return position.z + (localZ * cos - localX * sin);
     }
 
-    boolean allColumns(Vector3d position, ColumnCheck check) {
+    boolean anyColumn(Vector3d position, ColumnCheck check) {
         double centerX = worldX(position, x, z);
         double centerZ = worldZ(position, x, z);
         double absCos = Math.abs(cos);
@@ -92,7 +93,7 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
                 double dz = blockZ + 0.5 - centerZ;
                 if (Math.abs(dx * cos - dz * sin) < halfWidth + blockRadius
                         && Math.abs(dx * sin + dz * cos) < halfLength + blockRadius
-                        && !check.test(blockX, blockZ)) {
+                        && check.test(blockX, blockZ)) {
                     return true;
                 }
             }

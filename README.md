@@ -40,6 +40,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 - Boats keep gliding and gradually slow down after the driver dismounts.
 - When a boat falls from a great height, everyone aboard is thrown out.
 - Hitting a creature with a boat at high speed can damage it and knock it down.
+- Lava is hot and boats are made of wood. Do the math.
 
 ### Language Support
 
@@ -102,6 +103,7 @@ Players with the `immersiveboats.settings.admin` permission can configure:
 
 #### Physics
 - Enhanced boat physics for the whole server. Enabled by default.
+- **Boats burn on lava** is enabled by default. Uncheck it to prevent boats from catching fire in lava.
 - Enable collisions with NPCs and lets you tune damage from sprint impacts.
 - Enable if everybody aboard whether the driver and passengers automatically dismount during a fall. Enabled by default.
   <img src="assets/config_server_physics.png" alt="Immersive Boats Config UI"/>

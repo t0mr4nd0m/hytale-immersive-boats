@@ -9,6 +9,7 @@ import java.util.Properties;
 public final class BoatPhysicsSettings {
     static final String EDIT_PERMISSION = "immersiveboats.settings.admin";
     private static final String ENABLED = "enhanced-physics";
+    private static final String BURN_ON_LAVA = "boats-burn-on-lava";
     private static final String ICE_ENABLED = "boats-on-ice";
     private static final String ICE_ACCELERATION = "ice-acceleration";
     private static final String ICE_MAX_SPEED = "ice-max-speed";
@@ -24,7 +25,8 @@ public final class BoatPhysicsSettings {
     private static final String LAND_SPEED = "land-speed-percent";
     private static final String LAND_STAMINA = "land-stamina-percent";
 
-    static final State DEFAULTS = new State(true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT, LandTuning.DEFAULT);
+    static final State DEFAULTS = new State(true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
+            LandTuning.DEFAULT, true);
 
     private final Path file;
     private volatile State state = DEFAULTS;
@@ -60,7 +62,8 @@ public final class BoatPhysicsSettings {
                         readNumber(properties, FALL_HEIGHT, FallTuning.DEFAULT.height(), 0, FallTuning.MAX_HEIGHT)),
                 new LandTuning(!"false".equalsIgnoreCase(properties.getProperty(LAND_ENABLED)),
                         readNumber(properties, LAND_SPEED, LandTuning.DEFAULT.speedPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT),
-                        readNumber(properties, LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)));
+                        readNumber(properties, LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
+                !"false".equalsIgnoreCase(properties.getProperty(BURN_ON_LAVA)));
     }
 
     synchronized void saveChanges(State initial, State submitted) throws IOException {
@@ -70,6 +73,7 @@ public final class BoatPhysicsSettings {
         }
         var properties = new Properties();
         properties.setProperty(ENABLED, Boolean.toString(updated.enabled()));
+        properties.setProperty(BURN_ON_LAVA, Boolean.toString(updated.burnOnLava()));
         properties.setProperty(ICE_ENABLED, Boolean.toString(updated.ice().enabled()));
         properties.setProperty(ICE_ACCELERATION, Integer.toString(updated.ice().acceleration()));
         properties.setProperty(ICE_MAX_SPEED, Integer.toString(updated.ice().maxSpeed()));
@@ -128,7 +132,8 @@ public final class BoatPhysicsSettings {
                 new LandTuning(
                         oldLand.enabled() == newLand.enabled() ? currentLand.enabled() : newLand.enabled(),
                         oldLand.speedPercent() == newLand.speedPercent() ? currentLand.speedPercent() : newLand.speedPercent(),
-                        oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()));
+                        oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()),
+                initial.burnOnLava() == submitted.burnOnLava() ? currentState.burnOnLava() : submitted.burnOnLava());
     }
 
     private static int readNumber(Properties properties, String key, int fallback, int min, int max) {
@@ -167,7 +172,8 @@ public final class BoatPhysicsSettings {
         public static final LandTuning DEFAULT = new LandTuning(true, DEFAULT_PERCENT, DEFAULT_PERCENT);
     }
 
-    public record State(boolean enabled, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land) {
+    public record State(boolean enabled, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,
+                        boolean burnOnLava) {
         public boolean canDriveOnIce() {
             return enabled && ice.enabled();
         }

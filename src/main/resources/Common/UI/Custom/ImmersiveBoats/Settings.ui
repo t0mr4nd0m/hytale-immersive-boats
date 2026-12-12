@@ -79,6 +79,11 @@ $C.@PageOverlay {
           }
 
           @SettingRow {
+            @SettingLabel #BurnOnLavaStatusLabel {}
+            @SettingStatus #BurnOnLavaStatus {}
+          }
+
+          @SettingRow {
             @SettingLabel #DismountOnFallStatusLabel {}
             @SettingStatus #DismountOnFallStatus {}
           }
@@ -110,6 +115,11 @@ $C.@PageOverlay {
           @SettingRow {
             @SettingLabel #PhysicsLabel {}
             $C.@CheckBox #EnhancedPhysics { Anchor: (Width: 22, Height: 22, Right: 12); }
+          }
+
+          @SettingRow {
+            @SettingLabel #BurnOnLavaLabel {}
+            $C.@CheckBox #BurnOnLava { Anchor: (Width: 22, Height: 22, Right: 12); }
           }
 
           @SettingRow {

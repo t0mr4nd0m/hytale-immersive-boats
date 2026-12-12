@@ -1,0 +1,7 @@
+{
+  "Duration": 4,
+  "ApplicationEffects": {
+    "ModelVFXId": "Burn",
+    "WorldSoundEventId": "SFX_Effect_Burn_World"
+  }
+}

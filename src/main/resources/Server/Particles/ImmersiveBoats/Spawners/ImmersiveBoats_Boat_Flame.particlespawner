@@ -1,0 +1,36 @@
+{
+  "RenderMode": "BlendAdd",
+  "ParticleRotationInfluence": "BillboardY",
+  "LightInfluence": 0,
+  "SpawnBurst": true,
+  "LifeSpan": 0.45,
+  "TotalParticles": { "Min": 2, "Max": 2 },
+  "MaxConcurrentParticles": 2,
+  "ParticleLifeSpan": { "Min": 0.3, "Max": 0.45 },
+  "EmitOffset": {
+    "X": { "Min": -0.25, "Max": 0.25 },
+    "Z": { "Min": -0.25, "Max": 0.25 }
+  },
+  "InitialVelocity": {
+    "Pitch": { "Min": 90, "Max": 90 },
+    "Speed": { "Min": 0.4, "Max": 0.8 }
+  },
+  "Particle": {
+    "Texture": "Particles/Textures/Fire/Fire_Small.png",
+    "FrameSize": { "Width": 32, "Height": 32 },
+    "InitialAnimationFrame": {
+      "Color": "#ffaf40",
+      "Opacity": 1,
+      "FrameIndex": { "Min": 0, "Max": 3 },
+      "Scale": {
+        "X": { "Min": 0.55, "Max": 0.75 },
+        "Y": { "Min": 0.85, "Max": 1.15 }
+      }
+    },
+    "Animation": {
+      "0": { "Opacity": 1, "Color": "#ffcc58" },
+      "55": { "Opacity": 0.85, "Color": "#ff8520" },
+      "100": { "Opacity": 0, "Color": "#eb3b13" }
+    }
+  }
+}

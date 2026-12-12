@@ -27,7 +27,22 @@ public final class BoatShorelineChecks {
                 checkSurfaceSettings(ice, land);
             }
         }
-        System.out.println("Passed 8 shoreline and 16 surface interaction cases.");
+        checkLava("full lava at the bow", 1.05, 1, true);
+        checkLava("full lava below the hull", 1.15, 1, false);
+        checkLava("flowing lava at the bow", 0.52, 0.5, true);
+        checkLava("shallow lava below the hull", 0.52, 0.25, false);
+        checkLava("empty cell below the hull", 0.05, 0, false);
+        System.out.println("Passed 8 shoreline, 16 surface interaction, and 5 lava contact cases.");
+    }
+
+    private static void checkLava(String scenario, double hullY, double lavaHeight, boolean expected) {
+        var position = new Vector3d(0.5, hullY, 1.5);
+        var hull = BoatHull.forBoat(BOUNDS, BOW_TOWARD_LAND);
+        boolean contact = BoatBurnSystem.touchesLava(position, hull,
+                (x, y, z) -> x == 0 && y == 0 && z == -1 ? lavaHeight : 0);
+        if (contact != expected) {
+            throw new AssertionError(scenario + ": expected lava contact " + expected + ", got " + contact);
+        }
     }
 
     private static void checkSurfaceSettings(boolean ice, boolean land) {
@@ -36,7 +51,7 @@ public final class BoatShorelineChecks {
                 new BoatPhysicsSettings.IceTuning(ice, defaults.acceleration(), defaults.maxSpeed(),
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
-                new BoatPhysicsSettings.LandTuning(land, 100, 100));
+                new BoatPhysicsSettings.LandTuning(land, 100, 100), true);
         String scenario = "Ice enabled=" + ice + ", land enabled=" + land;
         expect(scenario + ", on ice", !ice,
                 !BoatPickupSystem.isPickupBlocked(false, settings, () -> BoatHull.Support.ICE));

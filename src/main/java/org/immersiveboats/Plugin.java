@@ -3,6 +3,7 @@ package org.immersiveboats;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 
+import org.immersiveboats.boat.BoatBurnSystem;
 import org.immersiveboats.boat.BoatInertiaSystem;
 import org.immersiveboats.boat.BoatKnockdownSystem;
 import org.immersiveboats.boat.BoatPickupSystem;
@@ -52,7 +53,10 @@ public class Plugin extends JavaPlugin {
         inertiaSystem.registerControls(this);
         registry.registerSystem(new BoatKnockdownSystem(pendingKnockdown));
         getCommandRegistry().registerCommand(new BoatSettingsCommand(playerSettings, physics));
-        registry.registerSystem(new BoatPickupSystem(playerSettings, physics));
+        var burning = registry.registerComponent(BoatBurnSystem.Burning.class, "ImmersiveBoats_BurningBoat",
+                BoatBurnSystem.Burning.CODEC);
+        registry.registerSystem(new BoatBurnSystem(burning, physics));
+        registry.registerSystem(new BoatPickupSystem(playerSettings, physics, burning));
         var hiddenHeldItems = registry.registerComponent(BoatRiderEquipmentSystem.HiddenHeldItems.class,
                 BoatRiderEquipmentSystem.HiddenHeldItems::new);
         registry.registerSystem(new BoatRiderEquipmentSystem(hiddenHeldItems, playerSettings));

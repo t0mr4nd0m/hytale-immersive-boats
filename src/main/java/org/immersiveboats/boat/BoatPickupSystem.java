@@ -7,6 +7,7 @@ import com.hypixel.hytale.component.AddReason;
 import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.component.ComponentAccessor;
+import com.hypixel.hytale.component.ComponentType;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
@@ -41,16 +42,17 @@ import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 
 public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEntityEvent.Pre> {
-    // Match the draft used by Hytale's SpawnBoatInteraction. Water touching the keel still counts.
-    private static final double BOAT_DRAFT = 0.09;
-
     private final BoatPlayerSettings playerSettings;
     private final BoatPhysicsSettings physics;
 
-    public BoatPickupSystem(BoatPlayerSettings playerSettings, BoatPhysicsSettings physics) {
+    private final ComponentType<EntityStore, BoatBurnSystem.Burning> burning;
+
+    public BoatPickupSystem(BoatPlayerSettings playerSettings, BoatPhysicsSettings physics,
+                            ComponentType<EntityStore, BoatBurnSystem.Burning> burning) {
         super(UseEntityEvent.Pre.class);
         this.playerSettings = playerSettings;
         this.physics = physics;
+        this.burning = burning;
     }
 
     @Override
@@ -64,6 +66,15 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         if (event.getInteractionType() != InteractionType.Use) {
             return;
         }
+        var target = event.getTargetEntity();
+        if (!target.isValid() || commands.getComponent(target, BoatComponent.getComponentType()) == null) {
+            return;
+        }
+        var burnState = commands.getComponent(target, burning);
+        if (burnState != null && burnState.hasIgnited()) {
+            event.setCancelled(true);
+            return;
+        }
         var player = chunk.getReferenceTo(index);
         var playerRef = commands.getComponent(player, PlayerRef.getComponentType());
         if (playerRef == null) {
@@ -73,10 +84,7 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         if (interaction == LandInteraction.BOARD) {
             return;
         }
-        var target = event.getTargetEntity();
-        if (!target.isValid()
-                || commands.getComponent(player, MountedComponent.getComponentType()) != null
-                || commands.getComponent(target, BoatComponent.getComponentType()) == null) {
+        if (commands.getComponent(player, MountedComponent.getComponentType()) != null) {
             return;
         }
         if (isPickupBlocked(commands, target, store.getExternalData().getWorld())) {
@@ -137,11 +145,16 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         var position = transform.getPosition();
         float yaw = transform.getRotation().yaw();
         var hull = BoatHull.forBoat(bounds, yaw);
+        var burnState = accessor.getComponent(target, burning);
+        if ((burnState != null && burnState.hasIgnited())
+                || (settings.burnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(chunks, position, hull)))) {
+            return true;
+        }
         // Hytale marks the mount idle when its driver dismounts, even if a tip still touches water.
         boolean idle = states != null && states.idle && states.horizontalIdle;
         boolean afloat = isPickupBlocked(position, hull, idle, (x, z, minY, maxY, keel) -> isDry(chunks, x, z, minY, maxY, keel),
                 () -> {
-                    var support = new Box(-0.05, hull.bottom() - BOAT_DRAFT, -0.05, 0.05, hull.bottom(), 0.05);
+                    var support = new Box(-0.05, hull.bottom() - BoatHull.FLUID_CONTACT_DEPTH, -0.05, 0.05, hull.bottom(), 0.05);
                     return CollisionModule.get().validatePosition(world, support, position,
                             CollisionConfig.MATERIAL_SOLID, null, (_, _, _, config) -> {
                                 var block = config.blockType;
@@ -162,13 +175,13 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
 
     static boolean isPickupBlocked(Vector3d position, BoatHull hull, boolean idle, DryColumn dry,
                                    BooleanSupplier supportedByLand) {
-        double keel = position.y + hull.bottom() - BOAT_DRAFT;
+        double keel = position.y + hull.bottom() - BoatHull.FLUID_CONTACT_DEPTH;
         // A full water block immediately below the keel can touch it at an integer height.
         int minY = (int) Math.ceil(keel) - 1;
         int maxY = (int) Math.ceil(position.y + hull.top());
-        BoatHull.ColumnCheck isDry = (x, z) -> dry.test(x, z, minY, maxY, keel);
-        return hull.allColumns(position, isDry)
-                && (!idle || hull.centerSection().allColumns(position, isDry) || !supportedByLand.getAsBoolean());
+        BoatHull.ColumnCheck isWet = (x, z) -> !dry.test(x, z, minY, maxY, keel);
+        return hull.anyColumn(position, isWet)
+                && (!idle || hull.centerSection().anyColumn(position, isWet) || !supportedByLand.getAsBoolean());
     }
 
     private static boolean isDry(ChunkStore chunks, int x, int z, int minY, int maxY, double keel) {
