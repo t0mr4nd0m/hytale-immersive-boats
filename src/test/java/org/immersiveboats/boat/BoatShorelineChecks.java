@@ -34,8 +34,37 @@ public final class BoatShorelineChecks {
         checkLava("flowing lava at the bow", 0.52, 0.5, true);
         checkLava("shallow lava below the hull", 0.52, 0.25, false);
         checkLava("empty cell below the hull", 0.05, 0, false);
+        checkLavaHeating();
         checkWaterSurfaces();
-        System.out.println("Passed 8 shoreline, 32 surface interaction, 5 lava contact, and 8 water surface cases.");
+        System.out.println("Passed 8 shoreline, 32 surface interaction, 8 lava contact and heating, and 8 water surface cases.");
+    }
+
+    private static void checkLavaHeating() {
+        var hull = BoatHull.forBoat(BOUNDS, BOW_TOWARD_LAND);
+        BoatBurnSystem.LavaHeight lava = (x, y, z) -> x == 0 && y == 0 && z == -1 ? 1 : 0;
+        boolean inLava = BoatBurnSystem.touchesLava(new Vector3d(0.5, 1.05, 1.5), hull, lava);
+        boolean outOfLava = BoatBurnSystem.touchesLava(new Vector3d(0.5, 1.05, 5), hull, lava);
+
+        var leaving = BoatBurnSystem.Burning.startHeating();
+        if (leaving.advanceHeating(1, inLava) != BoatBurnSystem.HeatingResult.HEATING
+                || leaving.advanceHeating(0.5f, outOfLava) != BoatBurnSystem.HeatingResult.CANCELLED
+                || leaving.hasIgnited()) {
+            throw new AssertionError("Leaving lava must cancel heating even on the tick when ignition was due.");
+        }
+
+        var staying = BoatBurnSystem.Burning.startHeating();
+        if (staying.advanceHeating(0.5f, inLava) != BoatBurnSystem.HeatingResult.HEATING
+                || staying.advanceHeating(0.5f, inLava) != BoatBurnSystem.HeatingResult.HEATING
+                || staying.advanceHeating(0.5f, inLava) != BoatBurnSystem.HeatingResult.IGNITED
+                || !staying.hasIgnited()) {
+            throw new AssertionError("Continuous lava contact must ignite the boat after the full delay.");
+        }
+
+        var returning = BoatBurnSystem.Burning.startHeating();
+        if (returning.advanceHeating(0.5f, inLava) != BoatBurnSystem.HeatingResult.HEATING
+                || returning.advanceHeating(1, inLava) != BoatBurnSystem.HeatingResult.IGNITED) {
+            throw new AssertionError("A new heating state must spend the full delay in lava again.");
+        }
     }
 
     private static void checkWaterSurfaces() {

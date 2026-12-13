@@ -87,26 +87,27 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         }
         var position = transform.getPosition();
         var chunks = store.getExternalData().getWorld().getChunkStore();
+        var hull = hullAt(index, chunk, transform);
         if (state == null) {
-            var hull = hullAt(index, chunk, transform);
             if (hull != null && touchesLava(chunks, position, hull)) {
-                var heating = new Burning();
-                heating.secondsUntilIgnition = IGNITION_DELAY;
-                commands.addComponent(boat, burning, heating);
+                commands.addComponent(boat, burning, Burning.startHeating());
             }
             return;
         }
 
-        if (state.secondsUntilIgnition > 0) {
-            state.secondsUntilIgnition -= dt;
-            if (state.secondsUntilIgnition > 0) {
+        if (!state.hasIgnited()) {
+            var result = state.advanceHeating(dt, hull != null && touchesLava(chunks, position, hull));
+            if (result == HeatingResult.CANCELLED) {
+                commands.tryRemoveComponent(boat, burning);
+                return;
+            }
+            if (result == HeatingResult.HEATING) {
                 return;
             }
             applyFireEffect(boat, index, chunk, commands);
         } else {
             state.secondsLeft -= dt;
             if (state.secondsLeft <= 0) {
-                var hull = hullAt(index, chunk, transform);
                 var surface = finalFlamePosition(chunks, position, hull);
                 commands.tryRemoveEntity(boat, RemoveReason.REMOVE);
                 commands.run(currentStore -> ParticleUtil.spawnParticleEffect(FINAL_FLAME, surface, currentStore));
@@ -115,7 +116,6 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         }
 
         disableBoarding(boat, index, chunk, commands);
-        var hull = hullAt(index, chunk, transform);
         if (hull == null) {
             return;
         }
@@ -274,6 +274,10 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         double at(int x, int y, int z);
     }
 
+    enum HeatingResult {
+        CANCELLED, HEATING, IGNITED
+    }
+
     public static final class Burning implements Component<EntityStore> {
         public static final BuilderCodec<Burning> CODEC = BuilderCodec.builder(Burning.class, Burning::new)
                 .append(new KeyedCodec<>("SecondsLeft", Codec.FLOAT),
@@ -292,6 +296,20 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         private float secondsUntilFlames;
         private double sinkStartY;
         private double sinkDepth;
+
+        static Burning startHeating() {
+            var state = new Burning();
+            state.secondsUntilIgnition = IGNITION_DELAY;
+            return state;
+        }
+
+        HeatingResult advanceHeating(float dt, boolean touchingLava) {
+            if (!touchingLava) {
+                return HeatingResult.CANCELLED;
+            }
+            secondsUntilIgnition -= dt;
+            return hasIgnited() ? HeatingResult.IGNITED : HeatingResult.HEATING;
+        }
 
         boolean hasIgnited() {
             return secondsUntilIgnition <= 0;
