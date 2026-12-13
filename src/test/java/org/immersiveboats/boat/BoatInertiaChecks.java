@@ -33,13 +33,13 @@ public final class BoatInertiaChecks {
                 origin, 0.1, true, result);
         expect("boat-to-boat impact transfers momentum", new Vector3d(0, 0, 1.6), result);
         expectYaw("turning right is rate limited even after a long tick",
-                -0.22, BoatInertiaSystem.steerOnIce(0, -1, 0.5));
+                -0.22, BoatInertiaSystem.steerBoat(0, -1, 0.5));
         expectYaw("turning left changes the heading",
-                0.22, BoatInertiaSystem.steerOnIce(0, 1, 0.1));
+                0.22, BoatInertiaSystem.steerBoat(0, 1, 0.1));
         expectYaw("steering crosses the angle boundary by the shortest route",
-                3.1f + 0.22 - Math.TAU, BoatInertiaSystem.steerOnIce(3.1f, 1, 0.1));
+                3.1f + 0.22 - Math.TAU, BoatInertiaSystem.steerBoat(3.1f, 1, 0.1));
         expectYaw("no steering input keeps the current heading",
-                1.0, BoatInertiaSystem.steerOnIce(1, 0, 0.1));
+                1.0, BoatInertiaSystem.steerBoat(1, 0, 0.1));
 
         var binding = new InputActionConfig();
         binding.scancode = InputKey.W;
@@ -70,19 +70,19 @@ public final class BoatInertiaChecks {
         expectServerControl(false, false, BoatHull.Support.NONE, false);
         var approach = new Vector3d(0, 0, -4);
         expect("a stalled water update preserves the approach speed on ice", approach,
-                BoatInertiaSystem.iceEntryVelocity(origin, approach, 0.1, 0, 1));
+                BoatInertiaSystem.surfaceEntryVelocity(origin, approach, 0.1, 0, 1));
         expect("a shortened water update preserves the approach speed on ice", approach,
-                BoatInertiaSystem.iceEntryVelocity(new Vector3d(0, 0, -1), approach, 0.1, 0, 1));
+                BoatInertiaSystem.surfaceEntryVelocity(new Vector3d(0, 0, -1), approach, 0.1, 0, 1));
         expect("an old approach cannot move a stopped boat", origin,
-                BoatInertiaSystem.iceEntryVelocity(origin, approach, 0, 0, 1));
+                BoatInertiaSystem.surfaceEntryVelocity(origin, approach, 0, 0, 1));
         expect("reverse input prevents restoring forward momentum", origin,
-                BoatInertiaSystem.iceEntryVelocity(origin, approach, 0.1, 0, -1));
+                BoatInertiaSystem.surfaceEntryVelocity(origin, approach, 0.1, 0, -1));
         expect("a backwards correction must not reverse the boat at the ice edge", approach,
-                BoatInertiaSystem.iceEntryVelocity(new Vector3d(0, 0, 6), approach, 0.1, 0, 1));
+                BoatInertiaSystem.surfaceEntryVelocity(new Vector3d(0, 0, 6), approach, 0.1, 0, 1));
         expect("a backwards correction cannot supply momentum without a valid approach", origin,
-                BoatInertiaSystem.iceEntryVelocity(new Vector3d(0, 0, 6), approach, 0, 0, 1));
+                BoatInertiaSystem.surfaceEntryVelocity(new Vector3d(0, 0, 6), approach, 0, 0, 1));
         expect("deliberate reverse motion retains its own velocity", new Vector3d(0, 0, 2),
-                BoatInertiaSystem.iceEntryVelocity(new Vector3d(0, 0, 2), approach, 0.1, 0, -1));
+                BoatInertiaSystem.surfaceEntryVelocity(new Vector3d(0, 0, 2), approach, 0.1, 0, -1));
         String[][] rowing = {
                 {"RowBackwardTurnRight", "RowBackward", "RowBackwardTurnLeft"},
                 {"RowTurnRight", "Idle", "RowTurnLeft"},
@@ -112,6 +112,17 @@ public final class BoatInertiaChecks {
                 || BoatInertiaSystem.advanceWaterHandoff(handoff, 0.125, true, false, origin) != 0.25) {
             throw new AssertionError("Hand back control only after the boat settles in water without drive input.");
         }
+        for (boolean centerTouchesWater : new boolean[]{true, false}) {
+            var support = BoatHull.Support.SOLID;
+            boolean clearOfShore = BoatInertiaSystem.isClearOfShore(centerTouchesWater, support);
+            if (clearOfShore
+                    || BoatInertiaSystem.advanceWaterHandoff(handoff, 0.125, clearOfShore, false, origin) != 0) {
+                throw new AssertionError("Solid support should prevent handing control back on the shore.");
+            }
+        }
+        if (!BoatInertiaSystem.isClearOfShore(true, BoatHull.Support.NONE)) {
+            throw new AssertionError("The controller can hand off once the hull is clear of the shore and floating.");
+        }
         var ice = BoatInertiaSystem.GlideSurface.ICE;
         var water = BoatInertiaSystem.GlideSurface.WATER;
         var defaults = IceTuning.DEFAULT;
@@ -127,6 +138,15 @@ public final class BoatInertiaChecks {
         expect("the boat can reverse on land", new Vector3d(0, 0, 0.25), landSpeed);
         land.applyDrag(landSpeed, 0.1, false, defaults);
         expect("land friction slows a coasting boat", new Vector3d(0, 0, 0.25 * Math.exp(-0.3)), landSpeed);
+        var shorelineSpeed = BoatInertiaSystem.shoreCoastVelocity(
+                BoatInertiaSystem.surfaceEntryVelocity(origin, new Vector3d(0, 0, -6), 0.1, 0, 1));
+        expect("shore entry keeps recent approach speed when the last water tick stopped at the lip",
+                new Vector3d(0, 0, -1.5), shorelineSpeed);
+        expect("a slow approach keeps its own speed", new Vector3d(0.3, 0, -0.4),
+                BoatInertiaSystem.shoreCoastVelocity(new Vector3d(0.3, 2, -0.4)));
+        land.applyDrag(shorelineSpeed, 0.1, false, defaults);
+        expect("shore entry loses momentum to land friction", new Vector3d(0, 0, -1.5 * Math.exp(-0.3)),
+                shorelineSpeed);
         var iceSpeed = new Vector3d();
         var waterSpeed = new Vector3d();
         ice.accelerate(iceSpeed, 0, 1, 0.05, defaults);
@@ -161,9 +181,9 @@ public final class BoatInertiaChecks {
         expect("the ice speed is capped at the slider value", new Vector3d(0, 0, -4), iceSpeed);
         ice.applyDrag(iceSpeed, 1, false, custom);
         expect("higher inertia reduces coasting drag", new Vector3d(0, 0, -4 * Math.exp(-0.055)), iceSpeed);
-        if (Math.abs(BoatInertiaSystem.iceStepFraction(0.025, 0.1) - 0.25) > 1e-9
-                || BoatInertiaSystem.iceStepFraction(0.05, 0.025) != 1) {
-            throw new AssertionError("The ice step should spread movement over its duration without overshooting.");
+        if (Math.abs(BoatInertiaSystem.surfaceStepFraction(0.025, 0.1) - 0.25) > 1e-9
+                || BoatInertiaSystem.surfaceStepFraction(0.05, 0.025) != 1) {
+            throw new AssertionError("The surface step should spread movement over its duration without overshooting.");
         }
         var rebound = new Vector3d(0, 0, -10);
         double spin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.3, -1, defaults);
@@ -238,7 +258,7 @@ public final class BoatInertiaChecks {
                 || !BoatKnockdownSystem.blocksHorizontalLaunch(new Vector3d(-1, 0, 0), shove)) {
             throw new AssertionError("The launch should continue over the floor and stop at a wall.");
         }
-        System.out.println("Passed 75 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+        System.out.println("Passed 81 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
     }
 
     private static void expectServerControl(boolean previouslyControlled, boolean inWater, BoatHull.Support support,

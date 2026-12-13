@@ -7,6 +7,8 @@ import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
 import com.hypixel.hytale.server.core.modules.collision.CollisionResult;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.joml.Vector3d;
 
@@ -17,10 +19,6 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
     static final double ICE_CONTACT_TOLERANCE = 0.01;
     static final double FLUID_CONTACT_DEPTH = 0.09;
     private static final double SUPPORT_PROBE_DEPTH = 0.06;
-
-    static boolean restsOnIce(ComponentAccessor<EntityStore> accessor, Vector3d position, Box bounds, float yaw) {
-        return supportBelow(accessor, position, bounds, yaw) == Support.ICE;
-    }
 
     static Support supportBelow(ComponentAccessor<EntityStore> accessor, Vector3d position, Box bounds, float yaw) {
         // Start slightly above the resting position to account for rounding in the client position.
@@ -65,8 +63,40 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
                 box.min.y, box.max.y, Math.cos(yaw), Math.sin(yaw));
     }
 
-    BoatHull centerSection() {
-        return new BoatHull(0, 0, 0.05, 0.05, bottom, top, cos, sin);
+    boolean touchesWater(ChunkStore chunks, Vector3d position, boolean assumeWaterInUnloadedSections) {
+        return touchesWater(position, (x, z, minY, maxY, keel) -> {
+            for (int y = minY; y < maxY; y++) {
+                var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
+                if (ref == null || !ref.isValid()) {
+                    if (assumeWaterInUnloadedSections) {
+                        return true;
+                    }
+                    continue;
+                }
+                var section = chunks.getStore().getComponent(ref, FluidSection.getComponentType());
+                var fluid = section == null ? null : section.getFluid(x, y, z);
+                if (fluid != null && "Water".equals(fluid.getFluidFXId())) {
+                    int level = section.getFluidLevel(x, y, z);
+                    if (level > 0 && y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel()) >= keel) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+    }
+
+    boolean touchesWater(Vector3d position, WaterColumn water) {
+        double keel = position.y + bottom - FLUID_CONTACT_DEPTH;
+        // A full water block immediately below the keel can touch it at an integer height.
+        int minY = (int) Math.ceil(keel) - 1;
+        int maxY = (int) Math.ceil(position.y + top);
+        return anyColumn(position, (x, z) -> water.test(x, z, minY, maxY, keel));
+    }
+
+    @FunctionalInterface
+    interface WaterColumn {
+        boolean test(int x, int z, int minY, int maxY, double keel);
     }
 
     double worldX(Vector3d position, double localX, double localZ) {

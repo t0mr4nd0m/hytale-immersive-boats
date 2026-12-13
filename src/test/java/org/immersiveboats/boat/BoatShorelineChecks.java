@@ -12,16 +12,16 @@ public final class BoatShorelineChecks {
 
     static void main() {
         var waterSide = new Vector3d(0.5, 0, 1.5);
-        check("bow over shore", waterSide, BOW_TOWARD_LAND, true, false, false);
-        check("stern short of shore", waterSide, BOW_TOWARD_WATER, true, false, false);
+        check("bow over shore", waterSide, BOW_TOWARD_LAND, BoatHull.Support.NONE, false);
+        check("stern short of shore", waterSide, BOW_TOWARD_WATER, BoatHull.Support.NONE, false);
 
         var landSide = new Vector3d(0.5, 0, -1.5);
-        check("dry hull, bow toward land", landSide, BOW_TOWARD_LAND, true, true, true);
-        check("wet bow, grounded and idle", landSide, BOW_TOWARD_WATER, true, true, true);
-        check("dry hull, not idle", landSide, BOW_TOWARD_LAND, false, true, true);
-        check("wet bow, not idle", landSide, BOW_TOWARD_WATER, false, true, false);
-        check("dry hull, no support", landSide, BOW_TOWARD_LAND, true, false, true);
-        check("wet bow, no support", landSide, BOW_TOWARD_WATER, true, false, false);
+        check("dry hull on navigable land", landSide, BOW_TOWARD_LAND, BoatHull.Support.SOLID, false);
+        check("wet bow, grounded", landSide, BOW_TOWARD_WATER, BoatHull.Support.SOLID, true);
+        check("wet stern, grounded", waterSide, BOW_TOWARD_LAND, BoatHull.Support.SOLID, true);
+        check("wet tip next to ice", landSide, BOW_TOWARD_WATER, BoatHull.Support.ICE, false);
+        check("dry hull, no support", landSide, BOW_TOWARD_LAND, BoatHull.Support.NONE, true);
+        check("wet bow, no support", landSide, BOW_TOWARD_WATER, BoatHull.Support.NONE, false);
         for (boolean ice : new boolean[]{false, true}) {
             for (boolean land : new boolean[]{false, true}) {
                 checkSurfaceSettings(ice, land);
@@ -32,7 +32,7 @@ public final class BoatShorelineChecks {
         checkLava("flowing lava at the bow", 0.52, 0.5, true);
         checkLava("shallow lava below the hull", 0.52, 0.25, false);
         checkLava("empty cell below the hull", 0.05, 0, false);
-        System.out.println("Passed 8 shoreline, 16 surface interaction, and 5 lava contact cases.");
+        System.out.println("Passed 8 shoreline, 20 surface interaction, and 5 lava contact cases.");
     }
 
     private static void checkLava(String scenario, double hullY, double lavaHeight, boolean expected) {
@@ -57,26 +57,27 @@ public final class BoatShorelineChecks {
                 !BoatPickupSystem.isPickupBlocked(false, settings, () -> BoatHull.Support.ICE));
         expect(scenario + ", on land", !land,
                 !BoatPickupSystem.isPickupBlocked(false, settings, () -> BoatHull.Support.SOLID));
+        expect(scenario + ", grounded in water", true,
+                !BoatPickupSystem.isPickupBlocked(true, settings, () -> BoatHull.Support.SOLID));
         checkUnsupportedPickup(scenario, settings, false);
         checkUnsupportedPickup(scenario, settings, true);
     }
 
-    private static void checkUnsupportedPickup(String scenario, BoatPhysicsSettings.State settings, boolean afloat) {
-        expect(scenario + ", afloat=" + afloat, !afloat,
-                !BoatPickupSystem.isPickupBlocked(afloat, settings, () -> {
-                    if (afloat) {
-                        throw new AssertionError("Pickup should skip the support check for a floating boat");
-                    }
-                    return BoatHull.Support.NONE;
-                }));
+    private static void checkUnsupportedPickup(String scenario, BoatPhysicsSettings.State settings,
+                                               boolean waterBlocksPickup) {
+        expect(scenario + ", water blocks pickup=" + waterBlocksPickup, !waterBlocksPickup,
+                !BoatPickupSystem.isPickupBlocked(waterBlocksPickup, settings, () -> BoatHull.Support.NONE));
     }
 
-    private static void check(String scenario, Vector3d position, double yaw, boolean idle, boolean supported,
+    private static void check(String scenario, Vector3d position, double yaw, BoatHull.Support support,
                               boolean collectible) {
         var hull = BoatHull.forBoat(BOUNDS, yaw);
-        expect(scenario, collectible, !BoatPickupSystem.isPickupBlocked(position, hull, idle,
-                (_, z, minY, maxY, keel) -> z < 0 || minY > -1 || maxY <= -1 || keel > 0,
-                () -> supported));
+        boolean touchesWater = hull.touchesWater(position,
+                (_, z, minY, maxY, keel) -> z >= 0 && minY <= -1 && maxY > -1 && keel <= 0);
+        var defaults = new BoatPhysicsSettings.State(true, BoatPhysicsSettings.IceTuning.DEFAULT,
+                BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
+                BoatPhysicsSettings.LandTuning.DEFAULT, true);
+        expect(scenario, collectible, !BoatPickupSystem.isPickupBlocked(touchesWater, defaults, () -> support));
     }
 
     private static void expect(String scenario, boolean expected, boolean actual) {

@@ -13,31 +13,23 @@ import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.EntityEventSystem;
-import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.server.core.entity.entities.Player;
-import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
 import com.hypixel.hytale.server.core.event.events.ecs.UseEntityEvent;
 import com.hypixel.hytale.server.core.inventory.InventoryComponent;
 import com.hypixel.hytale.server.core.inventory.ItemStack;
-import com.hypixel.hytale.server.core.modules.collision.CollisionConfig;
-import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
-import com.hypixel.hytale.server.core.modules.collision.CollisionResult;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.item.ItemComponent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
-import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.immersiveboats.settings.BoatPlayerSettings;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.immersiveboats.settings.LandInteraction;
 import org.joml.Vector3d;
 
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 
@@ -87,6 +79,10 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         if (commands.getComponent(player, MountedComponent.getComponentType()) != null) {
             return;
         }
+        var riders = commands.getComponent(target, MountedByComponent.getComponentType());
+        if (riders != null && riders.getPassengers().stream().anyMatch(Ref::isValid)) {
+            return;
+        }
         if (isPickupBlocked(commands, target, store.getExternalData().getWorld())) {
             return;
         }
@@ -133,8 +129,6 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
 
     private boolean isPickupBlocked(ComponentAccessor<EntityStore> accessor, Ref<EntityStore> target, World world) {
         var settings = physics.state();
-        var movement = accessor.getComponent(target, MovementStatesComponent.getComponentType());
-        var states = movement == null ? null : movement.getMovementStates();
         var transform = accessor.getComponent(target, TransformComponent.getComponentType());
         var model = accessor.getComponent(target, ModelComponent.getComponentType());
         var bounds = BoatHull.bounds(model, accessor.getComponent(target, BoundingBox.getComponentType()));
@@ -150,60 +144,19 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
                 || (settings.burnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(chunks, position, hull)))) {
             return true;
         }
-        // Hytale marks the mount idle when its driver dismounts, even if a tip still touches water.
-        boolean idle = states != null && states.idle && states.horizontalIdle;
-        boolean afloat = isPickupBlocked(position, hull, idle, (x, z, minY, maxY, keel) -> isDry(chunks, x, z, minY, maxY, keel),
-                () -> {
-                    var support = new Box(-0.05, hull.bottom() - BoatHull.FLUID_CONTACT_DEPTH, -0.05, 0.05, hull.bottom(), 0.05);
-                    return CollisionModule.get().validatePosition(world, support, position,
-                            CollisionConfig.MATERIAL_SOLID, null, (_, _, _, config) -> {
-                                var block = config.blockType;
-                                return block != null && (block.getGathering() == null || !block.getGathering().isSoft());
-                            }, new CollisionResult()) == CollisionModule.VALIDATE_INVALID;
-                });
-        return isPickupBlocked(afloat, settings, () -> BoatHull.supportBelow(accessor, position, bounds, yaw));
-    }
-
-    static boolean isPickupBlocked(boolean afloat, BoatPhysicsSettings.State settings,
-                                   Supplier<BoatHull.Support> support) {
-        return afloat || switch (support.get()) {
-            case ICE -> settings.canDriveOnIce();
-            case SOLID -> settings.canDriveOnLand();
-            case NONE -> false;
-        };
-    }
-
-    static boolean isPickupBlocked(Vector3d position, BoatHull hull, boolean idle, DryColumn dry,
-                                   BooleanSupplier supportedByLand) {
-        double keel = position.y + hull.bottom() - BoatHull.FLUID_CONTACT_DEPTH;
-        // A full water block immediately below the keel can touch it at an integer height.
-        int minY = (int) Math.ceil(keel) - 1;
-        int maxY = (int) Math.ceil(position.y + hull.top());
-        BoatHull.ColumnCheck isWet = (x, z) -> !dry.test(x, z, minY, maxY, keel);
-        return hull.anyColumn(position, isWet)
-                && (!idle || hull.centerSection().anyColumn(position, isWet) || !supportedByLand.getAsBoolean());
-    }
-
-    private static boolean isDry(ChunkStore chunks, int x, int z, int minY, int maxY, double keel) {
-        for (int y = minY; y < maxY; y++) {
-            var sectionRef = chunks.getChunkSectionReferenceAtBlock(x, y, z);
-            if (sectionRef == null || !sectionRef.isValid()) {
-                return false;
-            }
-            var section = chunks.getStore().getComponent(sectionRef, FluidSection.getComponentType());
-            var fluid = section == null ? null : section.getFluid(x, y, z);
-            if (fluid != null && "Water".equals(fluid.getFluidFXId())) {
-                int level = section.getFluidLevel(x, y, z);
-                if (level > 0 && y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel()) >= keel) {
-                    return false;
-                }
-            }
+        boolean touchesWater = hull.touchesWater(chunks, position, false);
+        if (!touchesWater && hull.touchesWater(chunks, position, true)) {
+            return true;
         }
-        return true;
+        return isPickupBlocked(touchesWater, settings, () -> BoatHull.supportBelow(accessor, position, bounds, yaw));
     }
 
-    @FunctionalInterface
-    interface DryColumn {
-        boolean test(int x, int z, int minY, int maxY, double keel);
+    static boolean isPickupBlocked(boolean touchesWater, BoatPhysicsSettings.State settings,
+                                   Supplier<BoatHull.Support> support) {
+        return switch (support.get()) {
+            case ICE -> touchesWater || settings.canDriveOnIce();
+            case SOLID -> !touchesWater && settings.canDriveOnLand();
+            case NONE -> touchesWater;
+        };
     }
 }

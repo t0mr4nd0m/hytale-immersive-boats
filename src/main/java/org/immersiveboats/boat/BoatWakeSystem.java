@@ -180,7 +180,9 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
                     continue;
                 }
                 double surface = y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel());
-                return Math.abs(surface - hullY) <= 0.65 ? surface : Double.NaN;
+                if (Math.abs(surface - hullY) <= 0.65) {
+                    return surface;
+                }
             }
         }
         return Double.NaN;

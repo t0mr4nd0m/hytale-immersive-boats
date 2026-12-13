@@ -62,10 +62,12 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         if (!editingPhysics) {
             setReadOnlyStatus(commands, "Physics", "physics", initialPhysics.enabled());
             setReadOnlyStatus(commands, "BurnOnLava", "burnOnLava", initialPhysics.burnOnLava());
-            setReadOnlyStatus(commands, "DismountOnFall", "dismountOnFall", initialPhysics.fall().enabled());
-            setReadOnlyStatus(commands, "IceEnabled", "iceEnabled", initialPhysics.ice().enabled());
-            setReadOnlyStatus(commands, "NpcCollisions", "npcCollisions", initialPhysics.npc().collisions());
-            setReadOnlyStatus(commands, "LandEnabled", "landEnabled", initialPhysics.land().enabled());
+            setReadOnlyStatus(commands, "DismountOnFall", "dismountOnFall",
+                    initialPhysics.enabled() && initialPhysics.fall().enabled());
+            setReadOnlyStatus(commands, "IceEnabled", "iceEnabled", initialPhysics.canDriveOnIce());
+            setReadOnlyStatus(commands, "NpcCollisions", "npcCollisions",
+                    initialPhysics.enabled() && initialPhysics.npc().collisions());
+            setReadOnlyStatus(commands, "LandEnabled", "landEnabled", initialPhysics.canDriveOnLand());
         }
         commands.set("#PhysicsTuning.Visible", editingPhysics);
         commands.set("#PhysicsHeading.Text", Message.translation(TRANSLATIONS + "physicsHeading"));
