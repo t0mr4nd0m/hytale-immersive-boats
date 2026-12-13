@@ -57,6 +57,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -179,10 +180,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         if (bounds == null) {
             // Return the mount to its native controller if custom physics cannot run.
             if (state != null) {
-                setServerController(commands, state.serverDriver, boat, false);
                 updateBoatAnimation(commands, boat, state, null);
                 updateRiderAnimation(commands, state, null, null);
-                commands.removeComponent(boat, inertia);
+                if (state.serverDriver == null) {
+                    commands.removeComponent(boat, inertia);
+                } else {
+                    queueControllerChange(commands, state, state.serverDriver, boat, false);
+                }
             }
             return;
         }
@@ -191,7 +195,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         var position = transform.getPosition();
         var riders = chunk.getComponent(index, MountedByComponent.getComponentType());
         var driver = riders == null ? null : riders.getPassengerInSeat(MountedComponent.DRIVER_SEAT_INDEX, commands);
-        boolean piloted = driver != null && driver.isValid();
+        var driverMount = driver != null && driver.isValid()
+                ? commands.getComponent(driver, MountedComponent.getComponentType()) : null;
+        boolean piloted = isDriverMount(driverMount, boat);
         if (state == null) {
             var fresh = new Inertia();
             fresh.previous.set(position);
@@ -209,7 +215,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             state.surfaceStep = null;
         }
         float yaw = transform.getRotation().yaw();
-        boolean sameServerDriver = piloted && driver.equals(state.serverDriver);
+        boolean sameServerDriver = hasServerControl(state.serverDriver, driver, boat, driverMount);
+        boolean nativeDriver = piloted && driverMount.getMovementControllerType() == MovementControllerType.Boat;
         int throttle = (state.controls.contains(BoatControl.FORWARD) ? 1 : 0)
                 - (state.controls.contains(BoatControl.REVERSE) ? 1 : 0);
         if (throttle < 0 && state.surfaceStep != null && state.surfaceStep.support() == BoatHull.Support.SOLID) {
@@ -218,10 +225,10 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         var movement = chunk.getComponent(index, MovementStatesComponent.getComponentType());
         var riderMovement = piloted ? commands.getComponent(driver, MovementStatesComponent.getComponentType()) : null;
         state.sprinting = piloted && (throttle > 0 && state.controls.contains(BoatControl.SPRINT)
-                || !sameServerDriver && (isSprinting(movement) || isSprinting(riderMovement)));
+                || nativeDriver && (isSprinting(movement) || isSprinting(riderMovement)));
         boolean nativeNpcHit = false;
         state.waterApproachTime = Math.max(0, state.waterApproachTime - dt);
-        if (piloted && !sameServerDriver) {
+        if (nativeDriver) {
             if (state.piloted && canSampleVelocity(state.previous, position)) {
                 sampleVelocity(state.previous, position, dt, state.velocity);
                 var travel = position.sub(state.previous, new Vector3d());
@@ -325,11 +332,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             state.waterApproachTime = 0;
         }
         boolean coastingOnLand = onLand && state.shoreMomentum;
-        boolean landDriveBlocked = onLand && !coastingOnLand && !reversingOffShore
-                && !(support == BoatHull.Support.SOLID && settings.canDriveOnLand()
-                && piloted && !dismountDriver && !nativeNpcHit
-                && state.controls.contains(BoatControl.SPRINT) && hasDriveInput
-                && spendLandStamina(commands, driver, dt, settings.land().staminaPercent()));
         if (onLand) {
             state.sprinting = false;
         }
@@ -338,11 +340,17 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         state.waterHandoffTime = advanceWaterHandoff(state.waterHandoffTime, dt,
                 sameServerDriver && clearOfShore && !steppingAshore, hasDriveInput, state.velocity);
         boolean waterCoasting = afloat && sameServerDriver && state.waterHandoffTime < WATER_HANDOFF_TIME;
-        boolean serverDriven = piloted && (nativeNpcHit || waterCoasting || reversingOffShore
+        boolean wantsServerControl = piloted && !dismountDriver && (nativeNpcHit || waterCoasting || reversingOffShore
                 || steppingAshore || keepsServerControl(sameServerDriver, afloat, support));
-        if (landDriveBlocked) {
+        // A queued mount change is only visible after the command buffer drains.
+        boolean serverDriven = sameServerDriver && wantsServerControl;
+        boolean landDriveBlocked = onLand && !coastingOnLand && !reversingOffShore
+                && !(serverDriven && support == BoatHull.Support.SOLID && settings.canDriveOnLand()
+                && !nativeNpcHit && state.controls.contains(BoatControl.SPRINT) && hasDriveInput
+                && spendLandStamina(commands, driver, dt, settings.land().staminaPercent()));
+        if (serverDriven && landDriveBlocked) {
             state.velocity.zero();
-        } else if (serverDriven && !sameServerDriver && !state.shoreMomentum) {
+        } else if (wantsServerControl && !sameServerDriver && !state.shoreMomentum) {
             state.velocity.set(entryVelocity);
         }
         if (piloted && afloat && !onLand && !steppingAshore && !nativeNpcHit
@@ -350,20 +358,17 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             state.waterApproach.set(state.velocity);
             state.waterApproachTime = WATER_APPROACH_TIME;
         }
-        if (state.serverDriver != null && !(sameServerDriver && dismountDriver)
-                && (!sameServerDriver || !serverDriven)) {
-            setServerController(commands, state.serverDriver, boat, false);
+        if (state.serverDriver != null && !(dismountDriver && driver.equals(state.serverDriver)) && !serverDriven) {
+            queueControllerChange(commands, state, state.serverDriver, boat, false);
         }
-        if (serverDriven && !sameServerDriver && !dismountDriver) {
-            setServerController(commands, driver, boat, true);
-            clearRowing(chunk.getComponent(index, MovementStatesComponent.getComponentType()));
-            clearRowing(commands.getComponent(driver, MovementStatesComponent.getComponentType()));
+        if (wantsServerControl && nativeDriver) {
+            queueControllerChange(commands, state, driver, boat, true);
         }
         // Wait for the new controller before replacing the native animation.
         String riderAnimation = null;
         if (dismountDriver) {
             updateBoatAnimation(commands, boat, state, null);
-        } else if (!serverDriven || sameServerDriver) {
+        } else if (!wantsServerControl || serverDriven) {
             boolean grounded = !afloat && support != BoatHull.Support.NONE;
             boolean animate = serverDriven || (iceEnabled && grounded
                     && (piloted || state.boatAnimation != null || state.serverDriver != null));
@@ -377,11 +382,10 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             }
         }
         updateRiderAnimation(commands, state, riderAnimation == null ? null : driver, riderAnimation);
-        state.serverDriver = serverDriven ? driver : null;
         if (!onIce || settings.ice().impactSpin() == 0 || !canSampleVelocity(state.previous, position)) {
             state.angularVelocity = 0;
         }
-        if (!landDriveBlocked && !steppingAshore && (onIce || onLand || waterCoasting)) {
+        if ((!piloted || serverDriven) && !landDriveBlocked && !steppingAshore && (onIce || onLand || waterCoasting)) {
             // Keep the native heading on the tick we take over the mount.
             float nextYaw = sameServerDriver ? steerBoat(yaw, turn, dt) : yaw;
             if (onIce && state.angularVelocity != 0) {
@@ -403,9 +407,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             }
         }
         if (piloted) {
-            if (!nativeNpcHit && steppingAshore) {
+            if (serverDriven && !nativeNpcHit && steppingAshore) {
                 state.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt);
-            } else if (!landDriveBlocked && !nativeNpcHit && (onIce || onLand || waterCoasting)) {
+            } else if (serverDriven && !landDriveBlocked && !nativeNpcHit && (onIce || onLand || waterCoasting)) {
                 boolean accelerating = throttle != 0 && !coastingOnLand;
                 var surface = onIce ? GlideSurface.ICE : onLand ? GlideSurface.LAND : GlideSurface.WATER;
                 if (onLand && !coastingOnLand) {
@@ -425,7 +429,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             } else if (!serverDriven && sameServerDriver) {
                 sampleVelocity(state.previous, position, dt, state.velocity);
             }
-            if (serverDriven || sameServerDriver) {
+            if (serverDriven) {
                 var riderTransform = commands.getComponent(driver, TransformComponent.getComponentType());
                 if (riderTransform != null) {
                     // The client uses the mount's seat for rendering. Track the rider at the mount on the server.
@@ -471,7 +475,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             }
         }
         if (dismountDriver) {
-            state.serverDriver = null;
             state.trackDriver(null);
         }
         state.piloted = piloted && !dismountDriver;
@@ -781,30 +784,58 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
 
     private record SurfaceStep(Vector3d destination, double remaining, BoatHull.Support support) {}
 
-    private static void setServerController(CommandBuffer<EntityStore> commands, Ref<EntityStore> rider,
-                                            Ref<EntityStore> boat, boolean enabled) {
-        if (rider == null || !rider.isValid()) {
-            return;
-        }
-        var mounted = commands.getComponent(rider, MountedComponent.getComponentType());
-        var expected = enabled ? MovementControllerType.Boat : MovementControllerType.Passenger;
-        if (mounted == null || !boat.equals(mounted.getMountedToEntity())
-                || mounted.getSeatIndex() != MountedComponent.DRIVER_SEAT_INDEX
-                || mounted.getMovementControllerType() != expected) {
-            return;
+    static boolean isDriverMount(MountedComponent mount, Ref<EntityStore> boat) {
+        return mount != null && boat.equals(mount.getMountedToEntity())
+                && mount.getSeatIndex() == MountedComponent.DRIVER_SEAT_INDEX;
+    }
+
+    static boolean hasServerControl(Ref<EntityStore> serverDriver, Ref<EntityStore> driver,
+                                    Ref<EntityStore> boat, MountedComponent mount) {
+        return serverDriver != null && serverDriver.equals(driver) && isDriverMount(mount, boat)
+                && mount.getMovementControllerType() == MovementControllerType.Passenger;
+    }
+
+    private void queueControllerChange(CommandBuffer<EntityStore> commands, Inertia state, Ref<EntityStore> rider,
+                                       Ref<EntityStore> boat, boolean enabled) {
+        commands.run(store -> {
+            if (!boat.isValid() || store.getComponent(boat, inertia) != state) {
+                return;
+            }
+            var mounted = rider.isValid() && rider.getStore() == store
+                    ? store.getComponent(rider, MountedComponent.getComponentType()) : null;
+            if (enabled) {
+                if (state.serverDriver == null && isDriverMount(mounted, boat)
+                        && mounted.getMovementControllerType() == MovementControllerType.Boat
+                        && setServerController(store, rider, boat, true)) {
+                    state.serverDriver = rider;
+                    clearRowing(store.getComponent(boat, MovementStatesComponent.getComponentType()));
+                    clearRowing(store.getComponent(rider, MovementStatesComponent.getComponentType()));
+                }
+            } else if (rider.equals(state.serverDriver)
+                    && (!hasServerControl(state.serverDriver, rider, boat, mounted)
+                    || setServerController(store, rider, boat, false))) {
+                state.serverDriver = null;
+            }
+        });
+    }
+
+    private static boolean setServerController(Store<EntityStore> store, Ref<EntityStore> rider,
+                                               Ref<EntityStore> boat, boolean enabled) {
+        var player = store.getComponent(rider, PlayerRef.getComponentType());
+        var riderId = store.getComponent(rider, NetworkId.getComponentType());
+        var boatId = store.getComponent(boat, NetworkId.getComponentType());
+        if (player != null && (riderId == null || boatId == null)) {
+            return false;
         }
         var controller = enabled ? MovementControllerType.Passenger : MovementControllerType.Boat;
-        commands.replaceComponent(rider, MountedComponent.getComponentType(), MountedComponent.forEntity(
-                boat, mounted.getSeatIndex(), mounted.getAnchorNodeName(), new Vector3f(mounted.getAttachmentOffset()),
-                controller));
-
-        var player = commands.getComponent(rider, PlayerRef.getComponentType());
-        var riderId = commands.getComponent(rider, NetworkId.getComponentType());
-        var boatId = commands.getComponent(boat, NetworkId.getComponentType());
-        if (player == null || riderId == null || boatId == null) {
-            return;
+        var mounted = replaceDriverController(store, MountedComponent.getComponentType(), rider, boat, controller);
+        if (mounted == null) {
+            return false;
         }
-        var visible = commands.getComponent(rider, EntityTrackerSystems.Visible.getComponentType());
+        if (player == null) {
+            return true;
+        }
+        var visible = store.getComponent(rider, EntityTrackerSystems.Visible.getComponentType());
         var localViewer = visible == null ? null : visible.visibleTo.get(rider);
         if (localViewer != null) {
             if (!enabled) {
@@ -818,6 +849,27 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             player.getPacketHandler().writeNoCache(new EntityUpdates(null,
                     new EntityUpdate[]{new EntityUpdate(riderId.getId(), removed, new ComponentUpdate[]{update})}));
         }
+        return true;
+    }
+
+    @Nullable
+    static MountedComponent replaceDriverController(Store<EntityStore> store,
+                                                    ComponentType<EntityStore, MountedComponent> mountType,
+                                                    Ref<EntityStore> rider, Ref<EntityStore> boat,
+                                                    MovementControllerType controller) {
+        if (!rider.isValid() || rider.getStore() != store || !boat.isValid() || boat.getStore() != store) {
+            return null;
+        }
+        var mounted = store.getComponent(rider, mountType);
+        var expected = controller == MovementControllerType.Passenger
+                ? MovementControllerType.Boat : MovementControllerType.Passenger;
+        if (!isDriverMount(mounted, boat) || mounted.getMovementControllerType() != expected) {
+            return null;
+        }
+        store.replaceComponent(rider, mountType, MountedComponent.forEntity(boat, mounted.getSeatIndex(),
+                mounted.getAnchorNodeName(), new Vector3f(mounted.getAttachmentOffset()), controller));
+        var updated = rider.isValid() ? store.getComponent(rider, mountType) : null;
+        return isDriverMount(updated, boat) && updated.getMovementControllerType() == controller ? updated : null;
     }
 
     static float steerBoat(float yaw, int turn, double dt) {

@@ -90,6 +90,24 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>test-boat-controller</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <classpathScope>test</classpathScope>
+                            <skip>${skipTests}</skip>
+                            <arguments>
+                                <argument>-Djava.util.logging.manager=com.hypixel.hytale.logger.backend.HytaleLogManager</argument>
+                                <argument>-classpath</argument>
+                                <classpath/>
+                                <argument>org.immersiveboats.boat.BoatControllerChecks</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>test-boat-shoreline</id>
                         <phase>test</phase>
                         <goals>
