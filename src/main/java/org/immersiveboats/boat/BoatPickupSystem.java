@@ -30,6 +30,7 @@ import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.immersiveboats.settings.LandInteraction;
 import org.joml.Vector3d;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 
@@ -144,19 +145,20 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
                 || (settings.burnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(chunks, position, hull)))) {
             return true;
         }
-        boolean touchesWater = hull.touchesWater(chunks, position, false);
-        if (!touchesWater && hull.touchesWater(chunks, position, true)) {
-            return true;
-        }
-        return isPickupBlocked(touchesWater, settings, () -> BoatHull.supportBelow(accessor, position, bounds, yaw));
+        return isPickupBlocked(hull.centerTouchesWater(chunks, position), settings,
+                () -> BoatHull.supportBelow(accessor, position, bounds, yaw),
+                () -> hull.touchesWater(chunks, position, true));
     }
 
-    static boolean isPickupBlocked(boolean touchesWater, BoatPhysicsSettings.State settings,
-                                   Supplier<BoatHull.Support> support) {
+    static boolean isPickupBlocked(boolean centerTouchesWater, BoatPhysicsSettings.State settings,
+                                   Supplier<BoatHull.Support> support, BooleanSupplier touchesWater) {
+        if (centerTouchesWater) {
+            return true;
+        }
         return switch (support.get()) {
-            case ICE -> touchesWater || settings.canDriveOnIce();
-            case SOLID -> !touchesWater && settings.canDriveOnLand();
-            case NONE -> touchesWater;
+            case ICE -> settings.canDriveOnIce();
+            case SOLID -> settings.canDriveOnLand();
+            case NONE -> touchesWater.getAsBoolean();
         };
     }
 }

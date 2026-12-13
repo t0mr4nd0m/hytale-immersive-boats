@@ -64,34 +64,53 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
     }
 
     boolean touchesWater(ChunkStore chunks, Vector3d position, boolean assumeWaterInUnloadedSections) {
-        return touchesWater(position, (x, z, minY, maxY, keel) -> {
-            for (int y = minY; y < maxY; y++) {
-                var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
-                if (ref == null || !ref.isValid()) {
-                    if (assumeWaterInUnloadedSections) {
-                        return true;
-                    }
-                    continue;
-                }
-                var section = chunks.getStore().getComponent(ref, FluidSection.getComponentType());
-                var fluid = section == null ? null : section.getFluid(x, y, z);
-                if (fluid != null && "Water".equals(fluid.getFluidFXId())) {
-                    int level = section.getFluidLevel(x, y, z);
-                    if (level > 0 && y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel()) >= keel) {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        });
+        return touchesWater(position, (x, z, minY, maxY, keel) ->
+                waterInColumn(chunks, x, z, minY, maxY, keel, assumeWaterInUnloadedSections));
+    }
+
+    boolean centerTouchesWater(ChunkStore chunks, Vector3d position) {
+        return centerTouchesWater(position, (x, z, minY, maxY, keel) ->
+                waterInColumn(chunks, x, z, minY, maxY, keel, true));
+    }
+
+    boolean centerTouchesWater(Vector3d position, WaterColumn water) {
+        int centerX = (int) Math.floor(worldX(position, x, z));
+        int centerZ = (int) Math.floor(worldZ(position, x, z));
+        return waterContact(position, water).test(centerX, centerZ);
     }
 
     boolean touchesWater(Vector3d position, WaterColumn water) {
+        return anyColumn(position, waterContact(position, water));
+    }
+
+    private ColumnCheck waterContact(Vector3d position, WaterColumn water) {
         double keel = position.y + bottom - FLUID_CONTACT_DEPTH;
         // A full water block immediately below the keel can touch it at an integer height.
         int minY = (int) Math.ceil(keel) - 1;
         int maxY = (int) Math.ceil(position.y + top);
-        return anyColumn(position, (x, z) -> water.test(x, z, minY, maxY, keel));
+        return (x, z) -> water.test(x, z, minY, maxY, keel);
+    }
+
+    private static boolean waterInColumn(ChunkStore chunks, int x, int z, int minY, int maxY, double keel,
+                                         boolean assumeWaterInUnloadedSections) {
+        for (int y = minY; y < maxY; y++) {
+            var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
+            if (ref == null || !ref.isValid()) {
+                if (assumeWaterInUnloadedSections) {
+                    return true;
+                }
+                continue;
+            }
+            var section = chunks.getStore().getComponent(ref, FluidSection.getComponentType());
+            var fluid = section == null ? null : section.getFluid(x, y, z);
+            if (fluid != null && "Water".equals(fluid.getFluidFXId())) {
+                int level = section.getFluidLevel(x, y, z);
+                if (level > 0 && y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel()) >= keel) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @FunctionalInterface
