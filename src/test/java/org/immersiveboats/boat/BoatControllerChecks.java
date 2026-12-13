@@ -27,40 +27,40 @@ public final class BoatControllerChecks {
 
             var nativeMount = store.getComponent(firstPilot, mountType);
             if (!BoatInertiaSystem.keepsServerControl(false, false, BoatHull.Support.SOLID)
-                    || BoatInertiaSystem.hasServerControl(firstPilot, firstPilot, boat, nativeMount)) {
+                    || BoatControllerHandoff.hasServerControl(firstPilot, firstPilot, boat, nativeMount)) {
                 throw new AssertionError("Reaching the shore requests server control without granting it.");
             }
-            var serverMount = BoatInertiaSystem.replaceDriverController(store, mountType, firstPilot, boat,
+            var serverMount = BoatControllerHandoff.replaceDriverController(store, mountType, firstPilot, boat,
                     MovementControllerType.Passenger);
-            if (!BoatInertiaSystem.hasServerControl(firstPilot, firstPilot, boat, serverMount)) {
+            if (!BoatControllerHandoff.hasServerControl(firstPilot, firstPilot, boat, serverMount)) {
                 throw new AssertionError("Shore movement requires a confirmed controller change.");
             }
-            if (BoatInertiaSystem.replaceDriverController(store, mountType, firstPilot, boat, MovementControllerType.Boat) == null
-                    || BoatInertiaSystem.hasServerControl(firstPilot, firstPilot, boat, store.getComponent(firstPilot, mountType))) {
+            if (BoatControllerHandoff.replaceDriverController(store, mountType, firstPilot, boat, MovementControllerType.Boat) == null
+                    || BoatControllerHandoff.hasServerControl(firstPilot, firstPilot, boat, store.getComponent(firstPilot, mountType))) {
                 throw new AssertionError("Returning to open water must hand control back to Hytale.");
             }
 
             store.replaceComponent(firstPilot, mountType, mount(otherBoat, driverSeat, MovementControllerType.Boat));
             store.addComponent(nextPilot, mountType, mount(boat, driverSeat, MovementControllerType.Boat));
-            if (BoatInertiaSystem.replaceDriverController(store, mountType, firstPilot, boat, MovementControllerType.Passenger) != null
-                    || BoatInertiaSystem.hasServerControl(firstPilot, nextPilot, boat, store.getComponent(nextPilot, mountType))) {
+            if (BoatControllerHandoff.replaceDriverController(store, mountType, firstPilot, boat, MovementControllerType.Passenger) != null
+                    || BoatControllerHandoff.hasServerControl(firstPilot, nextPilot, boat, store.getComponent(nextPilot, mountType))) {
                 throw new AssertionError("A controller change for the former pilot must not apply to either boat.");
             }
-            serverMount = BoatInertiaSystem.replaceDriverController(store, mountType, nextPilot, boat,
+            serverMount = BoatControllerHandoff.replaceDriverController(store, mountType, nextPilot, boat,
                     MovementControllerType.Passenger);
-            if (!BoatInertiaSystem.hasServerControl(nextPilot, nextPilot, boat, serverMount)
-                    || BoatInertiaSystem.hasServerControl(firstPilot, nextPilot, boat, serverMount)) {
+            if (!BoatControllerHandoff.hasServerControl(nextPilot, nextPilot, boat, serverMount)
+                    || BoatControllerHandoff.hasServerControl(firstPilot, nextPilot, boat, serverMount)) {
                 throw new AssertionError("The replacement pilot must obtain server control independently.");
             }
 
             store.removeComponent(nextPilot, mountType);
-            if (BoatInertiaSystem.replaceDriverController(store, mountType, nextPilot, boat, MovementControllerType.Boat) != null
-                    || BoatInertiaSystem.hasServerControl(nextPilot, nextPilot, boat, store.getComponent(nextPilot, mountType))) {
+            if (BoatControllerHandoff.replaceDriverController(store, mountType, nextPilot, boat, MovementControllerType.Boat) != null
+                    || BoatControllerHandoff.hasServerControl(nextPilot, nextPilot, boat, store.getComponent(nextPilot, mountType))) {
                 throw new AssertionError("A dismounted pilot must not retain control or be remounted by a pending change.");
             }
             store.addComponent(nextPilot, mountType, mount(boat, driverSeat + 1, MovementControllerType.Passenger));
-            if (BoatInertiaSystem.replaceDriverController(store, mountType, nextPilot, boat, MovementControllerType.Boat) != null
-                    || BoatInertiaSystem.hasServerControl(nextPilot, nextPilot, boat, store.getComponent(nextPilot, mountType))) {
+            if (BoatControllerHandoff.replaceDriverController(store, mountType, nextPilot, boat, MovementControllerType.Boat) != null
+                    || BoatControllerHandoff.hasServerControl(nextPilot, nextPilot, boat, store.getComponent(nextPilot, mountType))) {
                 throw new AssertionError("Changing to a passenger seat must not grant control or restore the driver controller.");
             }
         } finally {
