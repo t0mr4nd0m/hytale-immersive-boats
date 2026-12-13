@@ -88,6 +88,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     private static final double ICE_SPIN_DRAG = 2.8;
     private static final double MAX_ICE_SPIN = 3.0;
     private static final double SPRINT_THRUST_MULTIPLIER = 1.5;
+    private static final double MIN_NPC_IMPACT_SPEED = 3.0;
     private static final double NPC_IMPACT_INTERVAL = 0.4;
 
     private final ComponentType<EntityStore, Inertia> inertia;
@@ -535,7 +536,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     }
 
     static boolean canDamageNpc(boolean sprinting, double cooldown, Vector3d velocity) {
-        return sprinting && cooldown == 0 && velocity.lengthSquared() >= STOP_SPEED * STOP_SPEED;
+        double horizontalSpeedSquared = velocity.x * velocity.x + velocity.z * velocity.z;
+        return sprinting && cooldown == 0 && horizontalSpeedSquared >= MIN_NPC_IMPACT_SPEED * MIN_NPC_IMPACT_SPEED;
     }
 
     static boolean keepsServerControl(boolean alreadyServerDriven, boolean afloat, BoatHull.Support support) {

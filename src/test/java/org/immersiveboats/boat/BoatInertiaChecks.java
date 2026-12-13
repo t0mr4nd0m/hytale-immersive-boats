@@ -227,9 +227,16 @@ public final class BoatInertiaChecks {
         if (besideNpc != 1 || backingAway != 1) {
             throw new AssertionError("An NPC beside the path or an overlap that the boat leaves should not stop it.");
         }
-        expectNpcDamage(true, 0, 2, true);
+        expectNpcDamage(true, 0, 0, false);
+        expectNpcDamage(true, 0, 0.12, false);
+        expectNpcDamage(true, 0, 1, false);
+        expectNpcDamage(true, 0, 2.99, false);
+        expectNpcDamage(true, 0, 3, true);
+        expectNpcDamage(true, 0, 6, true);
         expectNpcDamage(false, 0, 30, false);
-        expectNpcDamage(true, 0.1, 2, false);
+        expectNpcDamage(true, 0.1, 6, false);
+        expectNpcDamage(true, 0, new Vector3d(2, 0, -3), true);
+        expectNpcDamage(true, 0, new Vector3d(0, -6, 0), false);
         if (!"RowForwardFastTurnLeft".equals(BoatInertiaSystem.rowingAnimation(1, 1, true))) {
             throw new AssertionError("Sprinting while turning left should play the fast left rowing animation.");
         }
@@ -258,7 +265,7 @@ public final class BoatInertiaChecks {
                 || !BoatKnockdownSystem.blocksHorizontalLaunch(new Vector3d(-1, 0, 0), shove)) {
             throw new AssertionError("The launch should continue over the floor and stop at a wall.");
         }
-        System.out.println("Passed 81 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+        System.out.println("Passed 88 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
     }
 
     private static void expectServerControl(boolean previouslyControlled, boolean inWater, BoatHull.Support support,
@@ -270,9 +277,13 @@ public final class BoatInertiaChecks {
     }
 
     private static void expectNpcDamage(boolean sprinting, double cooldown, double speed, boolean expected) {
-        if (BoatInertiaSystem.canDamageNpc(sprinting, cooldown, new Vector3d(0, 0, speed)) != expected) {
+        expectNpcDamage(sprinting, cooldown, new Vector3d(0, 0, speed), expected);
+    }
+
+    private static void expectNpcDamage(boolean sprinting, double cooldown, Vector3d velocity, boolean expected) {
+        if (BoatInertiaSystem.canDamageNpc(sprinting, cooldown, velocity) != expected) {
             throw new AssertionError("Expected NPC damage " + expected + " with sprinting " + sprinting
-                    + ", cooldown " + cooldown + ", and speed " + speed);
+                    + ", cooldown " + cooldown + ", and velocity " + velocity);
         }
     }
 
