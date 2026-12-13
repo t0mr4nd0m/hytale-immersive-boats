@@ -212,10 +212,17 @@ $C.@PageOverlay {
         }
       }
 
-      Label #Status {
+      Group #Status {
         Visible: false;
-        Anchor: (Height: 28);
-        Style: (...$C.@DefaultLabelStyle, FontSize: 14, VerticalAlignment: Center, Wrap: true);
+        Anchor: (Height: 38);
+        LayoutMode: Left;
+        Padding: (Horizontal: 10);
+        Background: #a52b36(0.65);
+
+        Label #StatusMessage {
+          FlexWeight: 1;
+          Style: (...$C.@DefaultLabelStyle, FontSize: 14, TextColor: #ffffff, VerticalAlignment: Center, Wrap: true);
+        }
       }
 
       Group {

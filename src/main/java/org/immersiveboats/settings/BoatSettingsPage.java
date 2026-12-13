@@ -37,6 +37,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     private final BoatPhysicsSettings physics;
     private boolean editingPhysics;
     private BoatPhysicsSettings.State initialPhysics;
+    private BoatPlayerSettings.Values lastSavedPreferences;
 
     BoatSettingsPage(PlayerRef player, BoatPlayerSettings playerSettings, BoatPhysicsSettings physics) {
         super(player, CustomPageLifetime.CanDismiss, Input.CODEC);
@@ -49,6 +50,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                       @Nonnull UIEventBuilder events, @Nonnull Store<EntityStore> store) {
         UUID player = playerRef.getUuid();
         var preferences = playerSettings.get(player);
+        lastSavedPreferences = null;
         commands.append("ImmersiveBoats/Settings.ui");
         commands.set("#Heading.Text", Message.translation(TRANSLATIONS + "title"));
         commands.set("#PlayerHeading.Text", Message.translation(TRANSLATIONS + "playerHeading"));
@@ -170,7 +172,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             close();
             return;
         }
-        sendUpdate(new UICommandBuilder().set("#Status.Text", Message.translation(TRANSLATIONS + error))
+        sendUpdate(new UICommandBuilder().set("#StatusMessage.Text", Message.translation(TRANSLATIONS + error))
                 .set("#Status.Visible", true));
     }
 
@@ -227,14 +229,27 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         if (changePhysics && !canEditPhysics()) {
             return "physicsPermission";
         }
-        try {
-            playerSettings.save(playerRef.getUuid(),
-                    new BoatPlayerSettings.Values(input.opacity, mode, input.hideDriverHeldItems));
-            if (changePhysics) {
-                physics.saveChanges(initialPhysics, submittedPhysics);
+        var submittedPreferences = new BoatPlayerSettings.Values(input.opacity, mode, input.hideDriverHeldItems);
+        boolean playerSaveFailed = false;
+        if (!submittedPreferences.equals(lastSavedPreferences)) {
+            try {
+                playerSettings.save(playerRef.getUuid(), submittedPreferences);
+                lastSavedPreferences = submittedPreferences;
+            } catch (IOException e) {
+                playerSaveFailed = true;
             }
-        } catch (IOException e) {
-            return "saveFailed";
+        }
+        if (changePhysics) {
+            try {
+                physics.saveChanges(initialPhysics, submittedPhysics);
+                // Keep the baseline aligned with the form. Other admins may have changed separate fields.
+                initialPhysics = submittedPhysics;
+            } catch (IOException e) {
+                return playerSaveFailed ? "bothSavesFailed" : "serverSaveFailed";
+            }
+        }
+        if (playerSaveFailed) {
+            return changePhysics ? "playerSaveFailedServerSaved" : "playerSaveFailed";
         }
         return null;
     }
