@@ -36,7 +36,7 @@ public final class BoatShorelineChecks {
         checkLava("empty cell below the hull", 0.05, 0, false);
         checkLavaHeating();
         checkWaterSurfaces();
-        System.out.println("Passed 8 shoreline, 32 surface interaction, 8 lava contact and heating, and 8 water surface cases.");
+        System.out.println("Passed 8 shoreline, 32 surface interaction, 8 lava contact and heating, and 13 water surface cases.");
     }
 
     private static void checkLavaHeating() {
@@ -88,6 +88,19 @@ public final class BoatShorelineChecks {
                 Map.of(1, falling, -1, half), Double.NaN);
         checkSurface("negative block coordinates", -0.2, false,
                 Map.of(-1, half), -0.5);
+        checkFlowingWater("partial flow intersects the hull", 0.6, Map.of(0, half), true);
+        checkFlowingWater("full flow touches the lower edge of the probe", 1.1, Map.of(0, falling), true);
+        checkFlowingWater("flow above the hull is out of reach", 0.8, Map.of(1, shallow), false);
+        checkFlowingWater("shallow flow below the hull is out of reach", 0.65, Map.of(0, half), false);
+        checkFlowingWater("a water source does not trigger a flow handoff", 0.9, Map.of(0, source), false);
+    }
+
+    private static void checkFlowingWater(String scenario, double hullY,
+                                          Map<Integer, BoatWaterSurface.WaterBlock> column, boolean expected) {
+        boolean actual = BoatWaterSurface.touchesFlowingWater(0.5, hullY, 0.5, (_, y, _) -> column.get(y));
+        if (actual != expected) {
+            throw new AssertionError(scenario + ": expected flowing water contact " + expected + ", got " + actual);
+        }
     }
 
     private static void checkSurface(String scenario, double hullY, boolean buoyantOnly,

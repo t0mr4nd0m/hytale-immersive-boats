@@ -1,5 +1,6 @@
 package org.immersiveboats.boat;
 
+import com.hypixel.hytale.builtin.mounts.vehicle.BoatConstants;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 
@@ -33,6 +34,26 @@ final class BoatWaterSurface {
             }
         }
         return Double.NaN;
+    }
+
+    static boolean touchesFlowingWater(ChunkStore chunks, double x, double hullY, double z) {
+        return touchesFlowingWater(x, hullY, z, (blockX, y, blockZ) -> readWater(chunks, blockX, y, blockZ));
+    }
+
+    static boolean touchesFlowingWater(double x, double hullY, double z, WaterColumn column) {
+        int blockX = (int) Math.floor(x);
+        int blockZ = (int) Math.floor(z);
+        double lower = hullY - BoatConstants.SURFACE_PROBE_DEPTH;
+        int top = (int) Math.floor(hullY + BoatConstants.SURFACE_PROBE_DEPTH);
+        // Include a full block whose surface touches the lower edge of the probe.
+        for (int y = (int) Math.ceil(lower) - 1; y <= top; y++) {
+            var water = column.getWater(blockX, y, blockZ);
+            if (water != null && water.maxLevel() > 1 && water.level() > 0
+                    && y + Math.min(1.0, (double) water.level() / water.maxLevel()) >= lower) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Nullable

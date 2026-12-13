@@ -186,10 +186,7 @@ public final class BoatInertiaChecks {
         expect("the ice speed is capped at the slider value", new Vector3d(0, 0, -4), iceSpeed);
         ice.applyDrag(iceSpeed, 1, false, custom);
         expect("higher inertia reduces coasting drag", new Vector3d(0, 0, -4 * Math.exp(-0.055)), iceSpeed);
-        if (Math.abs(BoatInertiaSystem.surfaceStepFraction(0.025, 0.1) - 0.25) > 1e-9
-                || BoatInertiaSystem.surfaceStepFraction(0.05, 0.025) != 1) {
-            throw new AssertionError("The surface step should spread movement over its duration without overshooting.");
-        }
+        checkSurfaceStep();
         var rebound = new Vector3d(0, 0, -10);
         double spin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.3, -1, defaults);
         expect("a frontal collision reverses the normal velocity", new Vector3d(0, 0, 2.5), rebound);
@@ -271,6 +268,27 @@ public final class BoatInertiaChecks {
             throw new AssertionError("The launch should continue over the floor and stop at a wall.");
         }
         System.out.println("Passed 95 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+    }
+
+    private static void checkSurfaceStep() {
+        var position = new Vector3d(1, 2, 3);
+        var destination = new Vector3d(1, 2.25, 4);
+        var step = new BoatTrajectory.SurfaceStep(destination, 0.1, BoatHull.Support.SOLID);
+        var partial = BoatTrajectory.stepMotion(step, position, 0.025);
+        expect("a partial surface step plans its lift", new Vector3d(0, 0.0625, 0), partial.lift());
+        expect("a partial surface step plans its horizontal travel", new Vector3d(0, 0, 0.25), partial.travel());
+        expect("planning a surface step leaves the position alone", new Vector3d(1, 2, 3), position);
+        if (partial.remaining() == null || Math.abs(partial.remaining().remaining() - 0.075) > 1e-9) {
+            throw new AssertionError("A partial surface step must preserve its remaining duration.");
+        }
+
+        position.add(partial.lift()).add(partial.travel());
+        var last = BoatTrajectory.stepMotion(partial.remaining(), position, 0.1);
+        expect("the final surface step stops at its destination", destination,
+                new Vector3d(position).add(last.lift()).add(last.travel()));
+        if (last.remaining() != null) {
+            throw new AssertionError("A completed surface step must have no remaining movement.");
+        }
     }
 
     private static void checkLocalControlPaths() {
