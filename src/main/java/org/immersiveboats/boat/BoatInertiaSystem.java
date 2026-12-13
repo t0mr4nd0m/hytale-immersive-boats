@@ -202,7 +202,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         state.splashCooldown = Math.max(0, state.splashCooldown - dt);
         state.npcImpactCooldown = Math.max(0, state.npcImpactCooldown - dt);
         boolean iceEnabled = settings.canDriveOnIce();
-        boolean npcCollisions = settings.npc().collisions();
+        var npcTuning = settings.npc();
         state.trackDriver(piloted ? driver : null);
         if (!iceEnabled && state.surfaceStep != null && state.surfaceStep.support() == BoatHull.Support.ICE) {
             state.surfaceStep = null;
@@ -226,7 +226,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 sampleVelocity(state.previous, position, dt, state.velocity);
                 var travel = position.sub(state.previous, new Vector3d());
                 var npcHit = firstBlockingNpc(commands, boat, state,
-                        SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw), state.previous, travel, 1);
+                        SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw), state.previous, travel, 1, npcTuning);
                 if (npcHit != null) {
                     position.set(state.previous).fma(npcHit.safeFraction(), travel);
                     state.velocity.zero();
@@ -240,7 +240,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         var vanillaVelocity = chunk.getComponent(index, Velocity.getComponentType());
         double verticalTravel = position.y - state.previous.y;
-        if (npcCollisions && (!piloted || sameServerDriver) && verticalTravel != 0
+        if (npcTuning.collisions() && (!piloted || sameServerDriver) && verticalTravel != 0
                 && canSampleVelocity(state.previous, position)) {
             var start = new Vector3d(position.x, state.previous.y, position.z);
             var travel = new Vector3d(0, verticalTravel, 0);
@@ -401,7 +401,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         if (piloted) {
             if (serverDriven && !nativeNpcHit && steppingAshore) {
-                state.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt);
+                state.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning);
             } else if (serverDriven && !landDriveBlocked && !nativeNpcHit && (onIce || onLand || waterCoasting)) {
                 boolean accelerating = throttle != 0 && !coastingOnLand;
                 var surface = onIce ? GlideSurface.ICE : onLand ? GlideSurface.LAND : GlideSurface.WATER;
@@ -412,13 +412,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     double thrust = state.sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
                     surface.accelerate(state.velocity, yaw, thrust, dt, settings.ice());
                 }
-                drift(commands, boat, state, position, bounds, yaw, dt, surface, accelerating, settings.ice());
+                drift(commands, boat, state, position, bounds, yaw, dt, surface, accelerating, settings);
                 if (coastingOnLand && state.velocity.lengthSquared() < STOP_SPEED * STOP_SPEED) {
                     state.shoreMomentum = false;
                 }
             } else if (!nativeNpcHit && serverDriven && support == BoatHull.Support.NONE) {
                 // IdlePhysics has already applied gravity. Carry the horizontal momentum over the edge.
-                drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings.ice());
+                drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
             } else if (!serverDriven && sameServerDriver) {
                 sampleVelocity(state.previous, position, dt, state.velocity);
             }
@@ -437,7 +437,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             }
             if (afloat || onIce) {
                 if (riders == null || riders.getPassengers().stream().noneMatch(Ref::isValid)) {
-                    var impulse = receiveImpact(commands, boat, state, hull, position, dt, npcCollisions);
+                    var impulse = receiveImpact(commands, boat, state, hull, position, dt, npcTuning.collisions());
                     if (afloat && impulse.lengthSquared() > 0 && state.splashCooldown == 0) {
                         wake.emitImpact(chunks, commands, hull, position, impulse);
                         state.splashCooldown = IMPACT_SPLASH_INTERVAL;
@@ -446,10 +446,10 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     state.neighbors.clear();
                 }
                 drift(commands, boat, state, position, bounds, yaw, dt,
-                        onIce ? GlideSurface.ICE : GlideSurface.WATER, false, settings.ice());
+                        onIce ? GlideSurface.ICE : GlideSurface.WATER, false, settings);
             } else if (state.iceMomentum) {
                 state.neighbors.clear();
-                drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings.ice());
+                drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
             } else {
                 state.velocity.zero();
                 state.neighbors.clear();
@@ -501,8 +501,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
 
     private BoatNpcCollisions.Hit firstBlockingNpc(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat,
                                                    Inertia state, Box[] boxes, Vector3d position, Vector3d travel,
-                                                   double availableFraction) {
-        var tuning = physics.state().npc();
+                                                   double availableFraction, BoatPhysicsSettings.NpcTuning tuning) {
         if (!tuning.collisions()) {
             return null;
         }
@@ -709,14 +708,15 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     }
 
     private SurfaceStep advanceSurfaceStep(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state,
-                                         Vector3d position, Box bounds, float yaw, double dt) {
+                                           Vector3d position, Box bounds, float yaw, double dt,
+                                           BoatPhysicsSettings.NpcTuning npcTuning) {
         var step = state.surfaceStep;
         var boxes = SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw);
         var result = surfaceStepCollisions();
         double fraction = surfaceStepFraction(dt, step.remaining());
         var lift = new Vector3d(0, Math.max(0, step.destination().y - position.y) * fraction, 0);
         if (lift.y > 0) {
-            if (physics.state().npc().collisions()
+            if (npcTuning.collisions()
                     && BoatNpcCollisions.firstHit(commands, boat, boxes, position, lift) != null) {
                 return null;
             }
@@ -731,7 +731,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         var travel = new Vector3d(step.destination().x - position.x, 0, step.destination().z - position.z)
                 .mul(fraction);
         double allowed = surfaceStepTravelFraction(commands, boxes, position, travel, result);
-        var npcHit = firstBlockingNpc(commands, boat, state, boxes, position, travel, allowed);
+        var npcHit = firstBlockingNpc(commands, boat, state, boxes, position, travel, allowed, npcTuning);
         if (npcHit != null) {
             state.velocity.zero();
             position.fma(npcHit.safeFraction(), travel);
@@ -886,7 +886,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
 
     private void drift(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state, Vector3d position,
                               Box bounds, float yaw, double dt, GlideSurface surface, boolean accelerating,
-                              BoatPhysicsSettings.IceTuning tuning) {
+                              BoatPhysicsSettings.State settings) {
+        var tuning = settings.ice();
         var velocity = state.velocity;
         if (!accelerating && velocity.lengthSquared() < STOP_SPEED * STOP_SPEED) {
             velocity.zero();
@@ -916,7 +917,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             fraction = Math.clamp(firstHit.collisionStart - 0.001, 0, 1);
         }
         double npcTravelLimit = firstHit == null ? 1 : firstHit.collisionStart;
-        var npcHit = firstBlockingNpc(commands, boat, state, boxes, position, travel, npcTravelLimit);
+        var npcHit = firstBlockingNpc(commands, boat, state, boxes, position, travel, npcTravelLimit, settings.npc());
         if (npcHit != null) {
             position.fma(npcHit.safeFraction(), travel);
             if (surface == GlideSurface.ICE) {
