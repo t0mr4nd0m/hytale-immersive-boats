@@ -13,7 +13,6 @@ import com.hypixel.hytale.server.core.modules.entity.EntityModule;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.ParticleUtil;
-import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.immersiveboats.settings.BoatPlayerSettings;
@@ -125,7 +124,7 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
 
     private void emitFoam(ChunkStore chunks, CommandBuffer<EntityStore> commands,
                           double x, double hullY, double z, float scale) {
-        double surface = waterSurface(chunks, x, hullY, z);
+        double surface = BoatWaterSurface.find(chunks, x, hullY, z, false);
         if (!Double.isNaN(surface)) {
             spawnFoam(new Vector3d(x, surface + 0.03, z), scale, commands);
         }
@@ -150,42 +149,6 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
                         0, 0, 0, scale, null, null, List.of(viewer), commands);
             }
         }
-    }
-
-    static double waterSurface(ChunkStore chunks, double x, double hullY, double z) {
-        return waterSurface(chunks, x, hullY, z, false);
-    }
-
-    static double waterSurface(ChunkStore chunks, double x, double hullY, double z, boolean buoyantOnly) {
-        int blockX = (int) Math.floor(x);
-        int blockZ = (int) Math.floor(z);
-        int hullBlockY = (int) Math.floor(hullY);
-        for (int y = hullBlockY + 1; y >= hullBlockY - 1; y--) {
-            var ref = chunks.getChunkSectionReferenceAtBlock(blockX, y, blockZ);
-            if (ref == null || !ref.isValid()) {
-                continue;
-            }
-            var section = chunks.getStore().getComponent(ref, FluidSection.getComponentType());
-            if (section == null) {
-                continue;
-            }
-            int level = section.getFluidLevel(blockX, y, blockZ);
-            if (level <= 0) {
-                continue;
-            }
-            var fluid = section.getFluid(blockX, y, blockZ);
-            if (fluid != null && "Water".equals(fluid.getFluidFXId())) {
-                // IdlePhysics treats full-flow water as falling fluid, with no buoyancy.
-                if (buoyantOnly && fluid.getMaxFluidLevel() > 1 && level >= fluid.getMaxFluidLevel()) {
-                    continue;
-                }
-                double surface = y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel());
-                if (Math.abs(surface - hullY) <= 0.65) {
-                    return surface;
-                }
-            }
-        }
-        return Double.NaN;
     }
 
     public static final class WakeState implements Component<EntityStore> {

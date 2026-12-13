@@ -4,6 +4,8 @@ import com.hypixel.hytale.math.shape.Box;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.joml.Vector3d;
 
+import java.util.Map;
+
 public final class BoatShorelineChecks {
     // The bounds of the vanilla boat model at scale 2. The bow extends farther from the origin.
     private static final Box BOUNDS = new Box(-0.9, 0, -1.08, 0.9, 0.5, 2);
@@ -32,7 +34,40 @@ public final class BoatShorelineChecks {
         checkLava("flowing lava at the bow", 0.52, 0.5, true);
         checkLava("shallow lava below the hull", 0.52, 0.25, false);
         checkLava("empty cell below the hull", 0.05, 0, false);
-        System.out.println("Passed 8 shoreline, 20 surface interaction, and 5 lava contact cases.");
+        checkWaterSurfaces();
+        System.out.println("Passed 8 shoreline, 20 surface interaction, 5 lava contact, and 8 water surface cases.");
+    }
+
+    private static void checkWaterSurfaces() {
+        var half = new BoatWaterSurface.WaterBlock(4, 8);
+        var shallow = new BoatWaterSurface.WaterBlock(1, 8);
+        var falling = new BoatWaterSurface.WaterBlock(8, 8);
+        var source = new BoatWaterSurface.WaterBlock(1, 1);
+        checkSurface("high surface outside reach, lower surface within reach", 0.9, false,
+                Map.of(1, falling, 0, half), 0.5);
+        checkSurface("highest surface within reach wins", 0.9, false,
+                Map.of(1, shallow, 0, half), 1.125);
+        checkSurface("missing section between samples", 0.2, false,
+                Map.of(1, falling, -1, source), 0);
+        checkSurface("falling water is visible to the wake", 1.45, false,
+                Map.of(1, falling, 0, source), 2);
+        checkSurface("buoyancy skips falling water and finds the source underneath", 1.45, true,
+                Map.of(1, falling, 0, source), 1);
+        checkSurface("empty cell above water", 0.9, false,
+                Map.of(1, new BoatWaterSurface.WaterBlock(0, 8), 0, half), 0.5);
+        checkSurface("all water surfaces out of reach", 0.9, false,
+                Map.of(1, falling, -1, half), Double.NaN);
+        checkSurface("negative block coordinates", -0.2, false,
+                Map.of(-1, half), -0.5);
+    }
+
+    private static void checkSurface(String scenario, double hullY, boolean buoyantOnly,
+                                     Map<Integer, BoatWaterSurface.WaterBlock> column, double expected) {
+        double actual = BoatWaterSurface.find(-0.2, hullY, -1.2, buoyantOnly,
+                (x, y, z) -> x == -1 && z == -2 ? column.get(y) : null);
+        if (Double.compare(expected, actual) != 0) {
+            throw new AssertionError(scenario + ": expected water surface " + expected + ", got " + actual);
+        }
     }
 
     private static void checkLava(String scenario, double hullY, double lavaHeight, boolean expected) {
