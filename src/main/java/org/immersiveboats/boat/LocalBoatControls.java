@@ -19,6 +19,9 @@ import org.immersiveboats.settings.BoatPhysicsSettings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -44,11 +47,47 @@ public final class LocalBoatControls {
         if (!Constants.SINGLEPLAYER || SingleplayerModule.getUuid() == null) {
             return;
         }
-        String appData = System.getenv("APPDATA");
-        if (appData != null && !appData.isBlank()) {
-            var sync = new LocalBoatControls(Path.of(appData, "Hytale", "UserData", "Settings.json"), physics);
+        var candidates = settingsFiles(System.getProperty("os.name"), Path.of(System.getProperty("user.home")),
+                System.getenv(), Path.of("").toAbsolutePath());
+        if (!candidates.isEmpty()) {
+            var settings = candidates.stream().filter(Files::isRegularFile).findFirst().orElse(candidates.getFirst());
+            var sync = new LocalBoatControls(settings, physics);
             plugin.getTaskRegistry().scheduleWithFixedDelay(sync::update, 1, 1, TimeUnit.SECONDS);
         }
+    }
+
+    static List<Path> settingsFiles(String osName, Path home, Map<String, String> environment, Path worldDirectory) {
+        var saves = worldDirectory.getParent();
+        if (saves != null && saves.getParent() != null && "Saves".equalsIgnoreCase(saves.getFileName().toString())) {
+            // The local server runs from its world directory. This also covers other patchlines.
+            return List.of(saves.getParent().resolve("Settings.json"));
+        }
+
+        String os = osName.toLowerCase(Locale.ROOT);
+        if (os.startsWith("windows")) {
+            String appData = environment.get("APPDATA");
+            if (appData == null || appData.isBlank()) {
+                return List.of();
+            }
+            return List.of(Path.of(appData, "Hytale", "UserData", "Settings.json"));
+        }
+        if (os.startsWith("mac") || os.equals("darwin")) {
+            return List.of(home.resolve("Library/Application Support/Hytale/UserData/Settings.json"));
+        }
+        if (os.startsWith("linux")) {
+            var candidates = new ArrayList<Path>();
+            String xdgDataHome = environment.get("XDG_DATA_HOME");
+            if (xdgDataHome != null && !xdgDataHome.isBlank()) {
+                var dataHome = Path.of(xdgDataHome);
+                if (dataHome.isAbsolute()) {
+                    candidates.add(dataHome.resolve("Hytale/UserData/Settings.json"));
+                }
+            }
+            candidates.add(home.resolve(".local/share/Hytale/UserData/Settings.json"));
+            candidates.add(home.resolve(".var/app/com.hypixel.HytaleLauncher/data/Hytale/UserData/Settings.json"));
+            return candidates;
+        }
+        return List.of();
     }
 
     private void update() {

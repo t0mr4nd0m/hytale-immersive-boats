@@ -9,6 +9,10 @@ import org.immersiveboats.settings.BoatPhysicsSettings.IceTuning;
 import org.immersiveboats.settings.BoatPhysicsSettings.LandTuning;
 import org.joml.Vector3d;
 
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
 public final class BoatInertiaChecks {
     static void main() {
         var result = new Vector3d();
@@ -41,6 +45,7 @@ public final class BoatInertiaChecks {
         expectYaw("no steering input keeps the current heading",
                 1.0, BoatInertiaSystem.steerBoat(1, 0, 0.1));
 
+        checkLocalControlPaths();
         var binding = new InputActionConfig();
         binding.scancode = InputKey.W;
         LocalBoatControls.applyKeyboardBinding(binding, JsonParser.parseString("""
@@ -265,7 +270,37 @@ public final class BoatInertiaChecks {
                 || !BoatKnockdownSystem.blocksHorizontalLaunch(new Vector3d(-1, 0, 0), shove)) {
             throw new AssertionError("The launch should continue over the floor and stop at a wall.");
         }
-        System.out.println("Passed 88 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+        System.out.println("Passed 95 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+    }
+
+    private static void checkLocalControlPaths() {
+        var home = Path.of("test-home").toAbsolutePath();
+        var workingDirectory = home.resolve("server");
+        var appData = home.resolve("AppData/Roaming");
+        var xdgData = home.resolve("custom-data");
+        var nativeSettings = home.resolve(".local/share/Hytale/UserData/Settings.json");
+        var flatpakSettings = home.resolve(".var/app/com.hypixel.HytaleLauncher/data/Hytale/UserData/Settings.json");
+        expectSettingsFiles("Windows 11", home, Map.of("APPDATA", appData.toString()), workingDirectory,
+                List.of(appData.resolve("Hytale/UserData/Settings.json")));
+        expectSettingsFiles("Windows 11", home, Map.of(), workingDirectory, List.of());
+        expectSettingsFiles("Mac OS X", home, Map.of(), workingDirectory,
+                List.of(home.resolve("Library/Application Support/Hytale/UserData/Settings.json")));
+        expectSettingsFiles("Linux", home, Map.of(), workingDirectory, List.of(nativeSettings, flatpakSettings));
+        expectSettingsFiles("Linux", home, Map.of("XDG_DATA_HOME", xdgData.toString()), workingDirectory,
+                List.of(xdgData.resolve("Hytale/UserData/Settings.json"), nativeSettings, flatpakSettings));
+        expectSettingsFiles("Linux", home, Map.of("XDG_DATA_HOME", "relative"), workingDirectory,
+                List.of(nativeSettings, flatpakSettings));
+        var patchline = home.resolve("Hytale/data/pre-release");
+        expectSettingsFiles("Linux", home, Map.of(), patchline.resolve("Saves/Test World"),
+                List.of(patchline.resolve("Settings.json")));
+    }
+
+    private static void expectSettingsFiles(String os, Path home, Map<String, String> environment,
+                                            Path worldDirectory, List<Path> expected) {
+        var actual = LocalBoatControls.settingsFiles(os, home, environment, worldDirectory);
+        if (!expected.equals(actual)) {
+            throw new AssertionError(os + " settings paths: expected " + expected + ", got " + actual);
+        }
     }
 
     private static void expectServerControl(boolean previouslyControlled, boolean inWater, BoatHull.Support support,
