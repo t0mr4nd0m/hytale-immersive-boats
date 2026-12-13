@@ -297,8 +297,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         if (unsupported && position.y < state.previous.y && Double.isNaN(state.fallStartY)) {
             state.fallStartY = state.previous.y;
         }
-        double fallDistance = state.fallStartY - position.y;
-        boolean dismountForFall = trackFall && fallDistance >= settings.fall().height();
+        boolean dismountForFall = trackFall && state.fallStartY - position.y >= settings.fall().height();
         if (!unsupported || dismountForFall) {
             state.fallStartY = Double.NaN;
         }
@@ -472,7 +471,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             }
         }
         if (dismountDriver) {
-            BoatRemovalDiagnostics.logFallDismount(fallDistance);
             state.serverDriver = null;
             state.trackDriver(null);
         }
@@ -1115,10 +1113,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         private double splashCooldown;
         private Map<Ref<EntityStore>, Vector3d> neighbors = new HashMap<>();
         private Map<Ref<EntityStore>, Vector3d> nextNeighbors = new HashMap<>();
-
-        boolean wasPiloted() {
-            return piloted;
-        }
 
         private void trackDriver(Ref<EntityStore> driver) {
             if (!Objects.equals(inputDriver, driver)) {

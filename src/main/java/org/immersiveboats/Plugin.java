@@ -7,7 +7,6 @@ import org.immersiveboats.boat.BoatBurnSystem;
 import org.immersiveboats.boat.BoatInertiaSystem;
 import org.immersiveboats.boat.BoatKnockdownSystem;
 import org.immersiveboats.boat.BoatPickupSystem;
-import org.immersiveboats.boat.BoatRemovalDiagnostics;
 import org.immersiveboats.boat.BoatRiderEquipmentSystem;
 import org.immersiveboats.boat.BoatWakeSystem;
 import org.immersiveboats.boat.LocalBoatControls;
@@ -57,7 +56,6 @@ public class Plugin extends JavaPlugin {
         var burning = registry.registerComponent(BoatBurnSystem.Burning.class, "ImmersiveBoats_BurningBoat",
                 BoatBurnSystem.Burning.CODEC);
         registry.registerSystem(new BoatBurnSystem(burning, physics));
-        registry.registerSystem(new BoatRemovalDiagnostics(inertia, burning));
         registry.registerSystem(new BoatPickupSystem(playerSettings, physics, burning));
         var hiddenHeldItems = registry.registerComponent(BoatRiderEquipmentSystem.HiddenHeldItems.class,
                 BoatRiderEquipmentSystem.HiddenHeldItems::new);
