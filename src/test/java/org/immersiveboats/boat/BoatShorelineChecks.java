@@ -36,7 +36,37 @@ public final class BoatShorelineChecks {
         checkLava("empty cell below the hull", 0.05, 0, false);
         checkLavaHeating();
         checkWaterSurfaces();
+        checkShorelineTransitions();
+        System.out.println("Passed 3 shoreline movement scenarios.");
         System.out.println("Passed 8 shoreline, 32 surface interaction, 8 lava contact and heating, and 13 water surface cases.");
+    }
+
+    private static void checkShorelineTransitions() {
+        var wetBank = BoatEnvironment.classify(1, 0.9, true, false, false, false, true,
+                () -> BoatHull.Support.SOLID);
+        if (!wetBank.afloat() || BoatInertiaSystem.isClearOfShore(wetBank.afloat(), wetBank.handoffSupport())
+                || BoatInertiaSystem.canUseNativeFlow(true, false, true, BoatHull.Support.NONE, () -> true)) {
+            throw new AssertionError("A wet bank or the landing interval must prevent a premature handoff.");
+        }
+
+        var openWater = BoatEnvironment.classify(1, 0.9, true, false, false, false, true,
+                () -> BoatHull.Support.NONE);
+        if (!BoatInertiaSystem.isClearOfShore(openWater.afloat(), openWater.handoffSupport())
+                || !BoatInertiaSystem.canUseNativeFlow(true, false, false, openWater.handoffSupport(), () -> true)
+                || BoatInertiaSystem.advanceWaterHandoff(0, 0.25, openWater.afloat(), false, new Vector3d()) != 0.25) {
+            throw new AssertionError("The controller should return to Hytale once the boat is back in open water.");
+        }
+
+        var dryBank = BoatEnvironment.classify(Double.NaN, 1, false, false, false, false, true,
+                () -> BoatHull.Support.SOLID);
+        var approach = new Vector3d(0, 0, 6);
+        var entry = BoatInertiaSystem.surfaceEntryVelocity(new Vector3d(), approach, 0.1, 0, 0);
+        if (dryBank.support() != BoatHull.Support.SOLID
+                || !BoatInertiaSystem.canPlanSurfaceStep(dryBank.afloat(), 0.1, false, entry)
+                || BoatInertiaSystem.canPlanSurfaceStep(dryBank.afloat(), 0.1, false, new Vector3d())
+                || BoatInertiaSystem.shoreCoastVelocity(entry).z <= 0) {
+            throw new AssertionError("An empty boat can climb a low bank only while it carries approach momentum.");
+        }
     }
 
     private static void checkLavaHeating() {
