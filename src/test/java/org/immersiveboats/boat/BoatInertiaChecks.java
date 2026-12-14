@@ -187,6 +187,7 @@ public final class BoatInertiaChecks {
         ice.applyDrag(iceSpeed, 1, false, custom);
         expect("higher inertia reduces coasting drag", new Vector3d(0, 0, -4 * Math.exp(-0.055)), iceSpeed);
         checkSurfaceStep();
+        checkSurfaceStepAfterHandoff();
         var rebound = new Vector3d(0, 0, -10);
         double spin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.3, -1, defaults);
         expect("a frontal collision reverses the normal velocity", new Vector3d(0, 0, 2.5), rebound);
@@ -267,13 +268,13 @@ public final class BoatInertiaChecks {
                 || !BoatKnockdownSystem.blocksHorizontalLaunch(new Vector3d(-1, 0, 0), shove)) {
             throw new AssertionError("The launch should continue over the floor and stop at a wall.");
         }
-        System.out.println("Passed 95 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+        System.out.println("Passed 96 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
     }
 
     private static void checkSurfaceStep() {
         var position = new Vector3d(1, 2, 3);
         var destination = new Vector3d(1, 2.25, 4);
-        var step = new BoatTrajectory.SurfaceStep(destination, 0.1, BoatHull.Support.SOLID);
+        var step = new BoatTrajectory.SurfaceStep(new Vector3d(position), destination, 0.1, BoatHull.Support.SOLID);
         var partial = BoatTrajectory.stepMotion(step, position, 0.025);
         expect("a partial surface step plans its lift", new Vector3d(0, 0.0625, 0), partial.lift());
         expect("a partial surface step plans its horizontal travel", new Vector3d(0, 0, 0.25), partial.travel());
@@ -288,6 +289,24 @@ public final class BoatInertiaChecks {
                 new Vector3d(position).add(last.lift()).add(last.travel()));
         if (last.remaining() != null) {
             throw new AssertionError("A completed surface step must have no remaining movement.");
+        }
+    }
+
+    private static void checkSurfaceStepAfterHandoff() {
+        var step = new BoatTrajectory.SurfaceStep(new Vector3d(2, 0, 2), new Vector3d(2.1, 0.25, 2.1),
+                0.1, BoatHull.Support.SOLID);
+        if (!step.isStillApproaching(new Vector3d(3, 0, 3))
+                || step.isStillApproaching(new Vector3d(0.1, 0, 0.1))
+                || step.isStillApproaching(new Vector3d(-3, 0, -3))) {
+            throw new AssertionError("A land step must wait for fast native approach movement to slow down.");
+        }
+        var ahead = BoatTrajectory.stepMotion(step, new Vector3d(2.15, 0.125, 2.15), 0.05);
+        expect("a shore step must not pull the boat back after the handoff", new Vector3d(), ahead.travel());
+        expect("the step can still finish lifting the hull", new Vector3d(0, 0.0625, 0), ahead.lift());
+
+        var landed = BoatTrajectory.stepMotion(step, new Vector3d(2.15, 0.25, 2.15), 0.05);
+        if (landed.remaining() != null || landed.travel().lengthSquared() != 0) {
+            throw new AssertionError("A boat already beyond the landing point must finish the step in place.");
         }
     }
 

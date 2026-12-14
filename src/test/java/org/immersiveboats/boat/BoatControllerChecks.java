@@ -6,8 +6,17 @@ import com.hypixel.hytale.component.Archetype;
 import com.hypixel.hytale.component.ComponentRegistry;
 import com.hypixel.hytale.component.EmptyResourceStorage;
 import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.math.vector.Rotation3f;
+import com.hypixel.hytale.protocol.ComponentUpdate;
+import com.hypixel.hytale.protocol.EntityUpdate;
+import com.hypixel.hytale.protocol.MountedUpdate;
 import com.hypixel.hytale.protocol.MovementControllerType;
+import com.hypixel.hytale.protocol.Position;
+import com.hypixel.hytale.protocol.TransformUpdate;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import java.util.Objects;
@@ -67,6 +76,74 @@ public final class BoatControllerChecks {
             registry.shutdown();
         }
         System.out.println("Passed 3 controller handoff scenarios.");
+        checkTeleportDiscardsSurfaceStep();
+        System.out.println("Passed the boat teleport surface step scenario.");
+        checkShoreHandoffPosition();
+        System.out.println("Passed the shore handoff packet order scenario.");
+    }
+
+    private static void checkShoreHandoffPosition() {
+        int boatId = 12;
+        int riderId = 24;
+        var transform = new TransformComponent(new Vector3d(3, 0.25, 4), new Rotation3f());
+        var pose = BoatControllerHandoff.boatPoseUpdate(boatId, transform, null);
+        var mounted = new MountedUpdate(boatId, new Vector3f(), null, MovementControllerType.Passenger, null);
+        var packet = BoatControllerHandoff.handoffUpdate(pose, riderId, mounted);
+        var updates = Objects.requireNonNull(packet.updates);
+        if (updates.length != 2 || updates[0].networkId != boatId
+                || updates[1].networkId != riderId || onlyUpdate(updates[1]) != mounted
+                || !(onlyUpdate(updates[0]) instanceof TransformUpdate update)
+                || !new Position(3, 0.25, 4).equals(Objects.requireNonNull(update.transform).position)) {
+            throw new AssertionError("A shore handoff must send the current hull position before switching the rider.");
+        }
+        var rowing = new MountedUpdate(boatId, new Vector3f(), null, MovementControllerType.Boat, null);
+        var returning = BoatControllerHandoff.handoffUpdate(pose, riderId, rowing);
+        var returnUpdates = Objects.requireNonNull(returning.updates);
+        if (returnUpdates.length != 2 || returnUpdates[0] != pose || returnUpdates[1].removed != null
+                || onlyUpdate(returnUpdates[1]) != rowing) {
+            throw new AssertionError("Returning to water must switch controllers without removing the seat.");
+        }
+    }
+
+    private static ComponentUpdate onlyUpdate(EntityUpdate entity) {
+        var updates = Objects.requireNonNull(entity.updates);
+        if (updates.length != 1) {
+            throw new AssertionError("Expected exactly one component update.");
+        }
+        return updates[0];
+    }
+
+    private static void checkTeleportDiscardsSurfaceStep() {
+        var registry = new ComponentRegistry<EntityStore>();
+        var inertia = registry.registerComponent(BoatInertiaSystem.Inertia.class, BoatInertiaSystem.Inertia::new);
+        var transform = registry.registerComponent(TransformComponent.class, TransformComponent::new);
+        var teleport = registry.registerComponent(Teleport.class, () -> new Teleport(new Vector3d(), new Rotation3f()));
+        registry.registerSystem(new BoatTeleportSystem(inertia, transform, teleport));
+        var store = registry.addStore(createTestEntityStore(), new EmptyResourceStorage());
+        try {
+            var boat = Objects.requireNonNull(store.addEntity(Archetype.of(inertia, transform), AddReason.SPAWN));
+            var state = Objects.requireNonNull(store.getComponent(boat, inertia));
+            var pose = Objects.requireNonNull(store.getComponent(boat, transform));
+            var step = new BoatTrajectory.SurfaceStep(new Vector3d(), new Vector3d(0, 0.25, 0.5),
+                    0.1, BoatHull.Support.SOLID);
+            state.setSurfaceStep(step);
+
+            pose.getPosition().set(0, 0.125, 0.25);
+            if (state.surfaceStep() != step) {
+                throw new AssertionError("Normal movement must not cancel a pending step.");
+            }
+
+            var destination = new Vector3d(40, 4, -30);
+            store.addComponent(boat, teleport, new Teleport(destination, new Rotation3f()));
+            // Mirror the native move system: move the transform and then consume Teleport.
+            pose.teleportPosition(destination);
+            store.removeComponent(boat, teleport);
+            if (state.surfaceStep() != null || !pose.getPosition().equals(destination)) {
+                throw new AssertionError("A teleported boat must stay at the destination and discard its old step.");
+            }
+        } finally {
+            registry.shutdown();
+        }
     }
 
     @SuppressWarnings("DataFlowIssue")

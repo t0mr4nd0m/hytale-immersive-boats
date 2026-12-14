@@ -10,6 +10,7 @@ import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
 import com.hypixel.hytale.server.core.modules.collision.CollisionResult;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 import javax.annotation.Nullable;
 
@@ -73,16 +74,23 @@ final class BoatTrajectory {
             return null;
         }
         var destination = lifted.fma(Math.min(forwardFraction, distanceLimit / distance), travel, new Vector3d());
-        return new SurfaceStep(BoatHull.supportBelow(commands, destination, bounds, yaw) == targetSupport ? destination : lip,
+        return new SurfaceStep(new Vector3d(position),
+                BoatHull.supportBelow(commands, destination, bounds, yaw) == targetSupport ? destination : lip,
                 SURFACE_STEP_TIME, targetSupport);
     }
 
     static StepMotion stepMotion(SurfaceStep step, Vector3d position, double dt) {
         double fraction = surfaceStepFraction(dt, step.remaining());
-        var lift = new Vector3d(0, Math.max(0, step.destination().y - position.y) * fraction, 0);
-        var travel = new Vector3d(step.destination().x - position.x, 0, step.destination().z - position.z)
-                .mul(fraction);
-        var remaining = fraction == 1 ? null : new SurfaceStep(step.destination(), step.remaining() - dt, step.support());
+        var destination = step.destination();
+        var lift = new Vector3d(0, Math.max(0, destination.y() - position.y) * fraction, 0);
+        double dx = destination.x() - position.x;
+        double dz = destination.z() - position.z;
+        // The native controller can carry the hull past the planned landing point before the handoff applies.
+        boolean hasForwardTravel = dx * (destination.x() - step.start().x())
+                + dz * (destination.z() - step.start().z()) > 0;
+        var travel = hasForwardTravel ? new Vector3d(dx, 0, dz).mul(fraction) : new Vector3d();
+        var remaining = fraction == 1 || (!hasForwardTravel && lift.y == 0) ? null
+                : new SurfaceStep(step.start(), destination, step.remaining() - dt, step.support());
         return new StepMotion(lift, travel, remaining);
     }
 
@@ -121,7 +129,15 @@ final class BoatTrajectory {
         return result;
     }
 
-    record SurfaceStep(Vector3d destination, double remaining, BoatHull.Support support) {}
+    record SurfaceStep(Vector3dc start, Vector3dc destination, double remaining, BoatHull.Support support) {
+        boolean isStillApproaching(Vector3dc velocity) {
+            double dx = destination.x() - start.x();
+            double dz = destination.z() - start.z();
+            // Let the native controller finish its approach before taking over a land step.
+            return support == BoatHull.Support.SOLID
+                    && velocity.x() * dx + velocity.z() * dz > SHORE_COAST_SPEED * Math.hypot(dx, dz);
+        }
+    }
 
     record StepMotion(Vector3d lift, Vector3d travel, @Nullable SurfaceStep remaining) {}
 

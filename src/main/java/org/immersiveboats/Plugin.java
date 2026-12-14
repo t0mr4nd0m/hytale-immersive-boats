@@ -8,6 +8,7 @@ import org.immersiveboats.boat.BoatInertiaSystem;
 import org.immersiveboats.boat.BoatKnockdownSystem;
 import org.immersiveboats.boat.BoatPickupSystem;
 import org.immersiveboats.boat.BoatRiderEquipmentSystem;
+import org.immersiveboats.boat.BoatTeleportSystem;
 import org.immersiveboats.boat.BoatWakeSystem;
 import org.immersiveboats.boat.LocalBoatControls;
 import org.immersiveboats.settings.BoatPhysicsSettings;
@@ -50,6 +51,7 @@ public class Plugin extends JavaPlugin {
         registry.registerSystem(wake);
         var inertiaSystem = new BoatInertiaSystem(inertia, pendingKnockdown, physics, wake);
         registry.registerSystem(inertiaSystem);
+        registry.registerSystem(new BoatTeleportSystem(inertia));
         inertiaSystem.registerControls(this);
         registry.registerSystem(new BoatKnockdownSystem(pendingKnockdown));
         getCommandRegistry().registerCommand(new BoatSettingsCommand(playerSettings, physics));
