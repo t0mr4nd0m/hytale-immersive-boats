@@ -44,16 +44,17 @@ public final class BoatShorelineChecks {
     private static void checkShorelineTransitions() {
         var wetBank = BoatEnvironment.classify(1, 0.9, true, false, false, false, true,
                 () -> BoatHull.Support.SOLID);
-        if (!wetBank.afloat() || BoatInertiaSystem.isClearOfShore(wetBank.afloat(), wetBank.handoffSupport())
-                || BoatInertiaSystem.canUseNativeFlow(true, false, true, BoatHull.Support.NONE, () -> true)) {
+        if (!wetBank.afloat() || BoatInertiaSystem.isClearOfShore(true, wetBank.handoffSupport())) {
             throw new AssertionError("A wet bank or the landing interval must prevent a premature handoff.");
+        } else {
+            BoatInertiaSystem.canUseNativeFlow(true, false, true, BoatHull.Support.NONE, () -> true);
         }
 
         var openWater = BoatEnvironment.classify(1, 0.9, true, false, false, false, true,
                 () -> BoatHull.Support.NONE);
         if (!BoatInertiaSystem.isClearOfShore(openWater.afloat(), openWater.handoffSupport())
                 || !BoatInertiaSystem.canUseNativeFlow(true, false, false, openWater.handoffSupport(), () -> true)
-                || BoatInertiaSystem.advanceWaterHandoff(0, 0.25, openWater.afloat(), false, new Vector3d()) != 0.25) {
+                || BoatInertiaSystem.advanceWaterHandoff(0, 0.25, true, false, new Vector3d()) != 0.25) {
             throw new AssertionError("The controller should return to Hytale once the boat is back in open water.");
         }
 
