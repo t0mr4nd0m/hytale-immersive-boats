@@ -20,6 +20,8 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import java.util.Objects;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class BoatControllerChecks {
     static void main() {
@@ -33,6 +35,7 @@ public final class BoatControllerChecks {
                     () -> mount(boat, driverSeat, MovementControllerType.Boat));
             var firstPilot = Objects.requireNonNull(store.addEntity(Archetype.of(mountType), AddReason.SPAWN));
             var nextPilot = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+            checkPilotAnimations(firstPilot, nextPilot);
 
             var nativeMount = store.getComponent(firstPilot, mountType);
             if (!BoatInertiaSystem.keepsServerControl(false, false, BoatHull.Support.SOLID)
@@ -76,10 +79,33 @@ public final class BoatControllerChecks {
             registry.shutdown();
         }
         System.out.println("Passed 3 controller handoff scenarios.");
+        System.out.println("Passed 2 pilot animation scenarios.");
         checkTeleportDiscardsSurfaceStep();
         System.out.println("Passed the boat teleport surface step scenario.");
         checkShoreHandoffPosition();
         System.out.println("Passed the shore handoff packet order scenario.");
+    }
+
+    private static void checkPilotAnimations(Ref<EntityStore> firstPilot, Ref<EntityStore> nextPilot) {
+        record Update(Ref<EntityStore> pilot, String animation) {}
+        var updates = new ArrayList<Update>();
+        var animations = new BoatAnimations();
+        animations.updateRiderAnimation(firstPilot, firstPilot, "RowForward",
+                (pilot, animation) -> updates.add(new Update(pilot, animation)));
+        updates.clear();
+        animations.updateRiderAnimation(firstPilot, nextPilot, "RowForward",
+                (pilot, animation) -> updates.add(new Update(pilot, animation)));
+        if (!updates.equals(List.of(new Update(firstPilot, null), new Update(nextPilot, "RowForward")))) {
+            throw new AssertionError("The previous pilot's animation must stop before the new pilot starts rowing.");
+        }
+        updates.clear();
+        animations.updateRiderAnimation(nextPilot, null, null,
+                (pilot, animation) -> updates.add(new Update(pilot, animation)));
+        animations.updateRiderAnimation(null, null, null,
+                (pilot, animation) -> updates.add(new Update(pilot, animation)));
+        if (!updates.equals(List.of(new Update(nextPilot, null)))) {
+            throw new AssertionError("Dismounting must stop the pilot's animation exactly once.");
+        }
     }
 
     private static void checkShoreHandoffPosition() {

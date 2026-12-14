@@ -95,18 +95,18 @@ public final class BoatInertiaChecks {
         };
         for (int throttle = -1; throttle <= 1; throttle++) {
             for (int turn = -1; turn <= 1; turn++) {
-                var actual = BoatInertiaSystem.rowingAnimation(throttle, turn, false);
+                var actual = BoatAnimations.rowingAnimation(throttle, turn, false);
                 var expected = rowing[throttle + 1][turn + 1];
                 if (!expected.equals(actual)) {
                     throw new AssertionError("Expected rowing animation " + expected + ", got " + actual);
                 }
-                String rider = BoatInertiaSystem.riderRowingAnimation(actual);
+                String rider = BoatAnimations.riderRowingAnimation(actual);
                 if (!("Idle".equals(expected) ? "RowIdleGround" : expected).equals(rider)) {
                     throw new AssertionError("The rider should follow the boat's rowing animation, got " + rider);
                 }
             }
         }
-        if (!"RowIdle".equals(BoatInertiaSystem.riderRowingAnimation("FloatIdle"))) {
+        if (!"RowIdle".equals(BoatAnimations.riderRowingAnimation("FloatIdle"))) {
             throw new AssertionError("The rider should use the floating rest pose while coasting in water.");
         }
         double handoff = BoatInertiaSystem.advanceWaterHandoff(0, 0.125, true, false, origin);
@@ -240,7 +240,7 @@ public final class BoatInertiaChecks {
         expectNpcDamage(true, 0.1, 6, false);
         expectNpcDamage(true, 0, new Vector3d(2, 0, -3), true);
         expectNpcDamage(true, 0, new Vector3d(0, -6, 0), false);
-        if (!"RowForwardFastTurnLeft".equals(BoatInertiaSystem.rowingAnimation(1, 1, true))) {
+        if (!"RowForwardFastTurnLeft".equals(BoatAnimations.rowingAnimation(1, 1, true))) {
             throw new AssertionError("Sprinting while turning left should play the fast left rowing animation.");
         }
         double launchRise = BoatKnockdownSystem.verticalTravel(5.2, 0.1);

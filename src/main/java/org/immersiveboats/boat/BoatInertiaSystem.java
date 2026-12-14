@@ -19,9 +19,6 @@ import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.spatial.SpatialResource;
 import com.hypixel.hytale.component.system.tick.EntityTickingSystem;
 import com.hypixel.hytale.math.shape.Box;
-import com.hypixel.hytale.protocol.AnimationSlot;
-import com.hypixel.hytale.protocol.packets.entities.PlayAnimation;
-import com.hypixel.hytale.server.core.entity.AnimationUtils;
 import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -32,7 +29,6 @@ import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.system.TransformSystems;
-import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.EntityStatType;
@@ -171,8 +167,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         if (bounds == null) {
             // Return the mount to its native controller if custom physics cannot run.
             if (state != null) {
-                updateBoatAnimation(commands, boat, state, null);
-                updateRiderAnimation(commands, state, null, null);
+                state.animations.clear(commands, boat, state.serverDriver);
                 if (state.serverDriver == null) {
                     commands.removeComponent(boat, inertia);
                 } else {
@@ -259,7 +254,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         var chunks = store.getExternalData().getWorld().getChunkStore();
         var environment = new BoatEnvironment(chunks, commands, hull, position, bounds, yaw);
         var contact = environment.observe(sameServerDriver,
-                piloted || state.boatAnimation != null || state.serverDriver != null, iceEnabled,
+                piloted || state.animations.hasBoatAnimation() || state.serverDriver != null, iceEnabled,
                 (piloted && throttle < 0) || state.shoreMomentum, piloted || iceEnabled || state.waterApproachTime > 0);
         boolean afloat = contact.afloat();
         var support = contact.support();
@@ -362,24 +357,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         if (wantsServerControl && nativeDriver) {
             controllerHandoff.queueControllerChange(commands, state, driver, boat, true);
         }
-        // Wait for the new controller before replacing the native animation.
-        String riderAnimation = null;
-        if (dismountDriver) {
-            updateBoatAnimation(commands, boat, state, null);
-        } else if (!wantsServerControl || serverDriven) {
-            boolean grounded = !afloat && support != BoatHull.Support.NONE;
-            boolean animate = serverDriven || (iceEnabled && grounded
-                    && (piloted || state.boatAnimation != null || state.serverDriver != null));
-            String animation = rowingAnimation(throttle, turn, state.sprinting);
-            if (waterCoasting && clearOfShore && "Idle".equals(animation)) {
-                animation = "FloatIdle";
-            }
-            updateBoatAnimation(commands, boat, state, animate ? animation : null);
-            if (serverDriven) {
-                riderAnimation = riderRowingAnimation(animation);
-            }
-        }
-        updateRiderAnimation(commands, state, riderAnimation == null ? null : driver, riderAnimation);
+        state.animations.update(commands, boat, driver, state.serverDriver, dismountDriver, wantsServerControl,
+                serverDriven, !afloat && support != BoatHull.Support.NONE, iceEnabled, piloted,
+                throttle, turn, state.sprinting, waterCoasting && clearOfShore);
         if (!onIce || settings.ice().impactSpin() == 0 || !canSampleVelocity(state.previous, position)) {
             state.angularVelocity = 0;
         }
@@ -604,77 +584,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         return remaining > 0 && (current.dot(approach) < 0 || current.lengthSquared() < approach.lengthSquared())
                 ? approach : current;
-    }
-
-    static String rowingAnimation(int throttle, int turn, boolean sprinting) {
-        String direction = throttle > 0 ? (sprinting ? "RowForwardFast" : "RowForward")
-                : throttle < 0 ? "RowBackward" : "Row";
-        if (turn < 0) {
-            return direction + "TurnRight";
-        }
-        if (turn > 0) {
-            return direction + "TurnLeft";
-        }
-        return throttle == 0 ? "Idle" : direction;
-    }
-
-    static String riderRowingAnimation(String boatAnimation) {
-        return switch (boatAnimation) {
-            case "Idle" -> "RowIdleGround";
-            case "FloatIdle" -> "RowIdle";
-            default -> boatAnimation;
-        };
-    }
-
-    private static void updateRiderAnimation(CommandBuffer<EntityStore> commands, Inertia state,
-                                             Ref<EntityStore> rider, String animation) {
-        if (Objects.equals(state.serverDriver, rider) && Objects.equals(state.riderAnimation, animation)) {
-            return;
-        }
-        if (state.riderAnimation != null && !Objects.equals(state.serverDriver, rider)) {
-            sendRiderAnimation(commands, state.serverDriver, null);
-        }
-        if (rider != null) {
-            sendRiderAnimation(commands, rider, animation);
-        }
-        state.riderAnimation = animation;
-    }
-
-    private static void sendRiderAnimation(CommandBuffer<EntityStore> commands, Ref<EntityStore> rider,
-                                           String animation) {
-        if (rider == null || !rider.isValid()) {
-            return;
-        }
-        var player = commands.getComponent(rider, PlayerRef.getComponentType());
-        var networkId = commands.getComponent(rider, NetworkId.getComponentType());
-        if (player == null || networkId == null) {
-            return;
-        }
-        // The passenger controller owns the rider's Movement slot.
-        var slot = AnimationSlot.ServerAction;
-        if (animation == null) {
-            AnimationUtils.stopAnimation(rider, slot, commands);
-        } else {
-            AnimationUtils.playAnimation(rider, slot, animation, commands);
-        }
-        // The rider's own client need not track its player as a visible entity.
-        player.getPacketHandler().writeNoCache(new PlayAnimation(networkId.getId(), null, animation, slot));
-    }
-
-    private static void updateBoatAnimation(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat,
-                                            Inertia state, String animation) {
-        if (Objects.equals(state.boatAnimation, animation)) {
-            return;
-        }
-        if (animation == null) {
-            AnimationUtils.stopAnimation(boat, AnimationSlot.Movement, commands);
-        } else {
-            if ("Idle".equals(animation)) {
-                BoatControllerHandoff.clearRowing(commands.getComponent(boat, MovementStatesComponent.getComponentType()));
-            }
-            AnimationUtils.playAnimation(boat, AnimationSlot.Movement, animation, commands);
-        }
-        state.boatAnimation = animation;
     }
 
     private SurfaceStep advanceSurfaceStep(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state,
@@ -952,8 +861,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         private double waterHandoffTime;
         private double shoreLandingTime;
         private SurfaceStep surfaceStep;
-        private String boatAnimation;
-        private String riderAnimation;
+        private BoatAnimations animations = new BoatAnimations();
         private boolean piloted;
         private Ref<EntityStore> serverDriver;
         private Ref<EntityStore> inputDriver;
@@ -1024,8 +932,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             copy.waterHandoffTime = waterHandoffTime;
             copy.shoreLandingTime = shoreLandingTime;
             copy.surfaceStep = surfaceStep;
-            copy.boatAnimation = boatAnimation;
-            copy.riderAnimation = riderAnimation;
+            copy.animations = animations.copy();
             copy.piloted = piloted;
             copy.serverDriver = serverDriver;
             copy.inputDriver = inputDriver;
