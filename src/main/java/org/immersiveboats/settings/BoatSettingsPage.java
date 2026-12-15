@@ -26,6 +26,7 @@ import javax.annotation.Nullable;
 
 final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.Input> {
     private static final String TRANSLATIONS = "immersive_boats.settings.";
+    private static final String PROJECT_URL = "https://github.com/t0mr4nd0m/hytale-immersive-boats";
     private static final PercentageScale ICE_ACCELERATION = new PercentageScale(1, BoatPhysicsSettings.IceTuning.DEFAULT.acceleration(), 15);
     private static final PercentageScale ICE_MAX_SPEED = new PercentageScale(3, BoatPhysicsSettings.IceTuning.DEFAULT.maxSpeed(), 30);
     private static final PercentageScale ICE_INERTIA = new PercentageScale(25, BoatPhysicsSettings.IceTuning.DEFAULT.inertia(), 400);
@@ -36,6 +37,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     private final BoatPlayerSettings playerSettings;
     private final BoatPhysicsSettings physics;
     private boolean editingPhysics;
+    private boolean showingAbout;
     private BoatPhysicsSettings.State initialPhysics;
     private BoatPlayerSettings.Values lastSavedPreferences;
 
@@ -51,7 +53,12 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         UUID player = playerRef.getUuid();
         var preferences = playerSettings.get(player);
         lastSavedPreferences = null;
+        showingAbout = false;
         commands.append("ImmersiveBoats/Settings.ui");
+        commands.set("#AboutDescription.Text", Message.translation(TRANSLATIONS + "about.description"));
+        commands.set("#ProjectLink.Text", PROJECT_URL);
+        commands.set("#ApiLabel.Text", Message.translation(TRANSLATIONS + "about.api"));
+        commands.set("#AuthorLabel.Text", Message.translation(TRANSLATIONS + "about.author"));
         commands.set("#Heading.Text", Message.translation(TRANSLATIONS + "title"));
         commands.set("#PlayerHeading.Text", Message.translation(TRANSLATIONS + "playerHeading"));
         commands.set("#ServerHeading.Text", Message.translation(TRANSLATIONS + "serverHeading"));
@@ -124,6 +131,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     .append("@LandSpeed", "#LandSpeed.Value")
                     .append("@LandStamina", "#LandStamina.Value");
         }
+        events.addEventBinding(CustomUIEventBindingType.Activating, "#ToggleAbout", EventData.of("Action", "about"));
+        events.addEventBinding(CustomUIEventBindingType.Activating, "#ProjectLink", EventData.of("Action", "github"));
         events.addEventBinding(CustomUIEventBindingType.Activating, "#Reset", EventData.of("Action", "reset"));
         events.addEventBinding(CustomUIEventBindingType.Activating, "#Apply", apply);
     }
@@ -161,6 +170,24 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     @Override
     public void handleDataEvent(@Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store,
                                 @Nonnull Input input) {
+        if (showingAbout && "github".equals(input.action)) {
+            playerRef.sendMessage(Message.raw(PROJECT_URL).link(PROJECT_URL));
+            sendUpdate(new UICommandBuilder()
+                    .set("#ProjectHint.Text", Message.translation(TRANSLATIONS + "about.linkSent")));
+            return;
+        }
+        if ("about".equals(input.action)) {
+            showingAbout = !showingAbout;
+            sendUpdate(new UICommandBuilder()
+                    .set("#About.Visible", showingAbout)
+                    .set("#ProjectHint.Text", Message.translation(TRANSLATIONS + "about.sendLink"))
+                    .set("#Settings.Visible", !showingAbout)
+                    .set("#ToggleAbout.Text", showingAbout ? "X" : "?")
+                    .set("#Reset.Visible", !showingAbout)
+                    .set("#Apply.Visible", !showingAbout)
+                    .set("#Status.Visible", false));
+            return;
+        }
         if ("reset".equals(input.action)) {
             var commands = new UICommandBuilder();
             setValues(commands, BoatPlayerSettings.DEFAULTS, BoatPhysicsSettings.DEFAULTS);

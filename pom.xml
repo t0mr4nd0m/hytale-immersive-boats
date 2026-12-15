@@ -6,7 +6,7 @@
     <artifactId>immersive-boats</artifactId>
     <version>1.0.1</version>
     <name>Immersive Boats</name>
-    <description>More natural boat physics, additional water effects, and configurable interactions with grounded boats.</description>
+    <description>Overhauls navigation in Hytale by turning boats into dynamic, physical objects with real weight, momentum, and environmental interactions — plus a few quality-of-life improvements and visual details that bring sailing to life.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -36,6 +36,13 @@
     <build>
         <resources>
             <resource>
+                <directory>assets</directory>
+                <targetPath>Common/UI/Custom/ImmersiveBoats</targetPath>
+                <includes>
+                    <include>header.png</include>
+                </includes>
+            </resource>
+            <resource>
                 <directory>${project.basedir}</directory>
                 <targetPath>META-INF</targetPath>
                 <includes>
@@ -47,12 +54,14 @@
                 <filtering>true</filtering>
                 <includes>
                     <include>manifest.json</include>
+                    <include>Common/UI/Custom/ImmersiveBoats/Settings.ui</include>
                 </includes>
             </resource>
             <resource>
                 <directory>src/main/resources</directory>
                 <excludes>
                     <exclude>manifest.json</exclude>
+                    <exclude>Common/UI/Custom/ImmersiveBoats/Settings.ui</exclude>
                 </excludes>
             </resource>
         </resources>
