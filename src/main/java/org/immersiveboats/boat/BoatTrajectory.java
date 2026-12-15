@@ -141,6 +141,18 @@ final class BoatTrajectory {
 
     record StepMotion(Vector3d lift, Vector3d travel, @Nullable SurfaceStep remaining) {}
 
+    enum StepStatus { COMPLETED, BLOCKED, IN_PROGRESS }
+
+    record StepResult(StepStatus status, @Nullable SurfaceStep remaining) {}
+
+    static StepResult stepResult(StepMotion motion, double allowed, boolean interrupted, boolean landed) {
+        if (interrupted || (motion.remaining() == null && allowed < 1 && !landed)) {
+            return new StepResult(StepStatus.BLOCKED, null);
+        }
+        return motion.remaining() == null ? new StepResult(StepStatus.COMPLETED, null)
+                : new StepResult(StepStatus.IN_PROGRESS, motion.remaining());
+    }
+
     static DriftPath driftPath(CommandBuffer<EntityStore> commands, Vector3d position, Box bounds, float yaw,
                                Vector3d velocity, double dt, boolean clearSupportOverlap) {
         // IdlePhysics owns vertical motion and clears the vanilla horizontal velocity each tick.

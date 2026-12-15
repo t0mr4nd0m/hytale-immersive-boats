@@ -214,10 +214,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 || nativeDriver && (isSprinting(movement) || isSprinting(riderMovement)));
         boolean nativeNpcHit = false;
         state.waterApproachTime = Math.max(0, state.waterApproachTime - dt);
-        state.shoreLandingTime = Math.max(0, state.shoreLandingTime - dt);
-        if (throttle < 0) {
-            state.shoreLandingTime = 0;
-        }
         if (nativeDriver) {
             if (state.piloted && canSampleVelocity(state.previous, position)) {
                 sampleVelocity(state.previous, position, dt, state.velocity);
@@ -279,6 +275,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         boolean steppingAshore = state.surfaceStep != null;
         // Let Hytale handle a piloted boat in a current. Its idle physics can sink in full-flow water.
+        state.shoreLandingTime = advanceShoreLandingTime(state.shoreLandingTime, dt, throttle < 0,
+                handoffSupport, state.shoreMomentum);
         boolean settlingOnShore = sameServerDriver && state.shoreLandingTime > 0;
         boolean useNativeFlow = canUseNativeFlow(piloted, steppingAshore, settlingOnShore,
                 handoffSupport, environment::touchesCurrent);
@@ -386,11 +384,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         if (piloted) {
             if (serverDriven && !nativeNpcHit && steppingAshore) {
-                state.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning);
-                if (steppingOntoLand && state.surfaceStep == null) {
-                    // The hull can still sample the current just after climbing the bank.
-                    state.shoreLandingTime = WATER_HANDOFF_TIME;
-                }
+                var step = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning);
+                state.surfaceStep = step.remaining();
+                state.shoreLandingTime = shoreLandingTime(state.shoreLandingTime, steppingOntoLand, step.status());
             } else if (serverDriven && !landDriveBlocked && !nativeNpcHit && (onIce || onLand || waterCoasting)) {
                 boolean accelerating = throttle != 0 && !coastingOnLand;
                 var surface = onIce ? GlideSurface.ICE : onLand ? GlideSurface.LAND : GlideSurface.WATER;
@@ -426,7 +422,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             }
             if (steppingAshore) {
                 state.neighbors.clear();
-                state.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning);
+                state.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning).remaining();
             } else if (coastingOnLand) {
                 state.neighbors.clear();
                 drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.LAND, false, settings);
@@ -586,20 +582,36 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 ? approach : current;
     }
 
-    private SurfaceStep advanceSurfaceStep(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state,
+    static double shoreLandingTime(double remaining, boolean steppingOntoLand, BoatTrajectory.StepStatus status) {
+        // A finished or blocked shore attempt can leave the hull in the current.
+        // Let it settle before handing control back to the client.
+        return steppingOntoLand && status != BoatTrajectory.StepStatus.IN_PROGRESS ? WATER_HANDOFF_TIME : remaining;
+    }
+
+    static double advanceShoreLandingTime(double remaining, double dt, boolean reversing,
+                                          BoatHull.Support support, boolean shoreMomentum) {
+        if (reversing || remaining <= 0) {
+            return 0;
+        }
+        // Count clear time only after the hull is no longer settling on the bank.
+        return support == BoatHull.Support.SOLID || shoreMomentum ? WATER_HANDOFF_TIME : Math.max(0, remaining - dt);
+    }
+
+    private BoatTrajectory.StepResult advanceSurfaceStep(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state,
                                            Vector3d position, Box bounds, float yaw, double dt,
                                            BoatPhysicsSettings.NpcTuning npcTuning) {
         var boxes = SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw);
-        var motion = BoatTrajectory.stepMotion(Objects.requireNonNull(state.surfaceStep()), position, dt);
+        var step = Objects.requireNonNull(state.surfaceStep());
+        var motion = BoatTrajectory.stepMotion(step, position, dt);
         var result = BoatTrajectory.surfaceStepCollisions();
         var lift = motion.lift();
         if (lift.y > 0) {
             if (npcTuning.collisions()
                     && BoatNpcCollisions.firstHit(commands, boat, boxes, position, lift) != null) {
-                return null;
+                return BoatTrajectory.stepResult(motion, 0, true, false);
             }
             if (BoatTrajectory.isLiftBlocked(commands, boxes, position, lift, result)) {
-                return null;
+                return BoatTrajectory.stepResult(motion, 0, true, false);
             }
             position.add(lift);
         }
@@ -609,10 +621,14 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         if (npcHit != null) {
             state.velocity.zero();
             position.fma(npcHit.safeFraction(), travel);
-            return null;
+            return BoatTrajectory.stepResult(motion, 0, true, false);
         }
         position.fma(allowed, travel);
-        return motion.remaining();
+        // A wall can shorten the last horizontal segment after the hull has climbed onto the bank.
+        boolean landed = motion.remaining() == null && allowed < 1 && step.support() == BoatHull.Support.SOLID
+                && position.y >= step.destination().y() - BoatHull.ICE_CONTACT_TOLERANCE
+                && BoatHull.supportBelow(commands, position, bounds, yaw) == step.support();
+        return BoatTrajectory.stepResult(motion, allowed, false, landed);
     }
 
     static float steerBoat(float yaw, int turn, double dt) {

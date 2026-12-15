@@ -187,6 +187,7 @@ public final class BoatInertiaChecks {
         ice.applyDrag(iceSpeed, 1, false, custom);
         expect("higher inertia reduces coasting drag", new Vector3d(0, 0, -4 * Math.exp(-0.055)), iceSpeed);
         checkSurfaceStep();
+        checkSurfaceStepResults();
         checkSurfaceStepAfterHandoff();
         var rebound = new Vector3d(0, 0, -10);
         double spin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.3, -1, defaults);
@@ -269,6 +270,34 @@ public final class BoatInertiaChecks {
             throw new AssertionError("The launch should continue over the floor and stop at a wall.");
         }
         System.out.println("Passed 96 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+    }
+
+    private static void checkSurfaceStepResults() {
+        var start = new Vector3d();
+        var step = new BoatTrajectory.SurfaceStep(start, new Vector3d(0, 0.25, 0.5), 0.1, BoatHull.Support.SOLID);
+        var partial = BoatTrajectory.stepMotion(step, start, 0.05);
+        var finalMotion = BoatTrajectory.stepMotion(step, start, 0.1);
+        checkStepResult(BoatTrajectory.stepResult(partial, 0.5, false, false), BoatTrajectory.StepStatus.IN_PROGRESS, 0);
+        checkStepResult(BoatTrajectory.stepResult(partial, 0, true, false), BoatTrajectory.StepStatus.BLOCKED, 0.25);
+        checkStepResult(BoatTrajectory.stepResult(finalMotion, 0.5, false, false), BoatTrajectory.StepStatus.BLOCKED, 0.25);
+        checkStepResult(BoatTrajectory.stepResult(finalMotion, 1, false, false), BoatTrajectory.StepStatus.COMPLETED, 0.25);
+        checkStepResult(BoatTrajectory.stepResult(finalMotion, 0.5, false, true), BoatTrajectory.StepStatus.COMPLETED, 0.25);
+        if (BoatInertiaSystem.advanceShoreLandingTime(0.1, 0.1, false, BoatHull.Support.SOLID, false) != 0.25
+                || BoatInertiaSystem.advanceShoreLandingTime(0.1, 0.1, false, BoatHull.Support.NONE, true) != 0.25
+                || BoatInertiaSystem.advanceShoreLandingTime(0.1, 0.1, false, BoatHull.Support.NONE, false) != 0
+                || BoatInertiaSystem.advanceShoreLandingTime(0.25, 0.05, true, BoatHull.Support.SOLID, true) != 0) {
+            throw new AssertionError("The landing interval must track support and end immediately when reversing.");
+        }
+        System.out.println("Passed 5 surface step outcome cases.");
+    }
+
+    private static void checkStepResult(BoatTrajectory.StepResult result, BoatTrajectory.StepStatus status, double grace) {
+        boolean hasRemainingStep = result.remaining() != null;
+        boolean expectsRemainingStep = status == BoatTrajectory.StepStatus.IN_PROGRESS;
+        if (result.status() != status || hasRemainingStep != expectsRemainingStep
+                || BoatInertiaSystem.shoreLandingTime(0, true, result.status()) != grace) {
+            throw new AssertionError("Unexpected surface step result or landing interval: " + result);
+        }
     }
 
     private static void checkSurfaceStep() {
