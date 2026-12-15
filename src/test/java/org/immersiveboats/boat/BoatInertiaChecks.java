@@ -382,7 +382,7 @@ public final class BoatInertiaChecks {
     }
 
     private static void expectNpcDamage(boolean sprinting, double cooldown, Vector3d velocity, boolean expected) {
-        if (BoatInertiaSystem.canDamageNpc(sprinting, cooldown, velocity) != expected) {
+        if (BoatNpcCollisions.canDamageNpc(sprinting, cooldown, velocity) != expected) {
             throw new AssertionError("Expected NPC damage " + expected + " with sprinting " + sprinting
                     + ", cooldown " + cooldown + ", and velocity " + velocity);
         }

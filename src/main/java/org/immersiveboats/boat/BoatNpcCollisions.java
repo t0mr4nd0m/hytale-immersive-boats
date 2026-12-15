@@ -19,13 +19,56 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
 import org.joml.Vector3d;
 
+import org.immersiveboats.settings.BoatPhysicsSettings.NpcTuning;
+
+import java.util.function.DoubleConsumer;
 import java.util.function.Predicate;
 
 final class BoatNpcCollisions {
+    private static final double MIN_NPC_IMPACT_SPEED = 3.0;
+    private static final double NPC_IMPACT_INTERVAL = 0.4;
     private static final double PUSH_SPEED = 6.5;
     private static final double PUSH_LIFT = 5.2;
 
     private BoatNpcCollisions() {}
+
+    static Hit resolve(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Ref<EntityStore> driver,
+                       Box[] boxes, Vector3d position, Vector3d travel, double availableFraction,
+                       NpcTuning tuning, ComponentType<EntityStore, BoatKnockdownSystem.Pending> pendingKnockdown,
+                       boolean sprinting, double cooldown, Vector3d velocity, DoubleConsumer setCooldown) {
+        if (!tuning.collisions()) {
+            return null;
+        }
+        var hit = firstHit(commands, boat, boxes, position, travel,
+                npc -> wasLaunchedBy(commands, boat, npc, pendingKnockdown));
+        if (hit == null || hit.fraction() >= availableFraction) {
+            return null;
+        }
+        if (!tuning.damageEnabled() || !canDamageNpc(sprinting, cooldown, velocity)) {
+            return hit;
+        }
+        setCooldown.accept(NPC_IMPACT_INTERVAL);
+        if (!strike(commands, boat, driver, hit, velocity,
+                pendingKnockdown, tuning.damage())) {
+            return hit;
+        }
+        // The launch component may not be visible until the command buffer drains.
+        var launched = hit.npc();
+        var next = firstHit(commands, boat, boxes, position, travel,
+                npc -> npc.equals(launched) || wasLaunchedBy(commands, boat, npc, pendingKnockdown));
+        return next != null && next.fraction() < availableFraction ? next : null;
+    }
+
+    private static boolean wasLaunchedBy(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat,
+                                         Ref<EntityStore> npc, ComponentType<EntityStore, BoatKnockdownSystem.Pending> pendingKnockdown) {
+        var knockdown = commands.getComponent(npc, pendingKnockdown);
+        return knockdown != null && knockdown.launchedBy(boat);
+    }
+
+    static boolean canDamageNpc(boolean sprinting, double cooldown, Vector3d velocity) {
+        double horizontalSpeedSquared = velocity.x * velocity.x + velocity.z * velocity.z;
+        return sprinting && cooldown == 0 && horizontalSpeedSquared >= MIN_NPC_IMPACT_SPEED * MIN_NPC_IMPACT_SPEED;
+    }
 
     static Hit firstHit(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Box[] boxes,
                         Vector3d position, Vector3d travel) {

@@ -74,8 +74,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     private static final double ICE_SPIN_DRAG = 2.8;
     private static final double MAX_ICE_SPIN = 3.0;
     private static final double SPRINT_THRUST_MULTIPLIER = 1.5;
-    private static final double MIN_NPC_IMPACT_SPEED = 3.0;
-    private static final double NPC_IMPACT_INTERVAL = 0.4;
 
     private final ComponentType<EntityStore, Inertia> inertia;
     private final ComponentType<EntityStore, BoatKnockdownSystem.Pending> pendingKnockdown;
@@ -496,38 +494,11 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     private BoatNpcCollisions.Hit firstBlockingNpc(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat,
                                                    Inertia state, Box[] boxes, Vector3d position, Vector3d travel,
                                                    double availableFraction, BoatPhysicsSettings.NpcTuning tuning) {
-        if (!tuning.collisions()) {
-            return null;
-        }
-        var hit = BoatNpcCollisions.firstHit(commands, boat, boxes, position, travel,
-                npc -> wasLaunchedBy(commands, boat, npc));
-        if (hit == null || hit.fraction() >= availableFraction) {
-            return null;
-        }
-        if (!tuning.damageEnabled() || !canDamageNpc(state.sprinting, state.npcImpactCooldown, state.velocity)) {
-            return hit;
-        }
-        state.npcImpactCooldown = NPC_IMPACT_INTERVAL;
-        if (!BoatNpcCollisions.strike(commands, boat, state.inputDriver, hit, state.velocity,
-                pendingKnockdown, tuning.damage())) {
-            return hit;
-        }
-        // The launch component may not be visible until the command buffer drains.
-        var launched = hit.npc();
-        var next = BoatNpcCollisions.firstHit(commands, boat, boxes, position, travel,
-                npc -> npc.equals(launched) || wasLaunchedBy(commands, boat, npc));
-        return next != null && next.fraction() < availableFraction ? next : null;
+        return BoatNpcCollisions.resolve(commands, boat, state.inputDriver, boxes, position, travel,
+                availableFraction, tuning, pendingKnockdown, state.sprinting, state.npcImpactCooldown,
+                state.velocity, cooldown -> state.npcImpactCooldown = cooldown);
     }
 
-    private boolean wasLaunchedBy(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Ref<EntityStore> npc) {
-        var knockdown = commands.getComponent(npc, pendingKnockdown);
-        return knockdown != null && knockdown.launchedBy(boat);
-    }
-
-    static boolean canDamageNpc(boolean sprinting, double cooldown, Vector3d velocity) {
-        double horizontalSpeedSquared = velocity.x * velocity.x + velocity.z * velocity.z;
-        return sprinting && cooldown == 0 && horizontalSpeedSquared >= MIN_NPC_IMPACT_SPEED * MIN_NPC_IMPACT_SPEED;
-    }
 
     static boolean keepsServerControl(boolean alreadyServerDriven, boolean afloat, BoatHull.Support support) {
         // A probe can see a dry block at the lip of a drop. Only hand control back in water.
