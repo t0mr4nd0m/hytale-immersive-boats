@@ -35,6 +35,7 @@ public final class BoatControllerChecks {
                     () -> mount(boat, driverSeat, MovementControllerType.Boat));
             var firstPilot = Objects.requireNonNull(store.addEntity(Archetype.of(mountType), AddReason.SPAWN));
             var nextPilot = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+            checkShoreStepCancellation(firstPilot);
             checkPilotAnimations(firstPilot, nextPilot);
 
             var nativeMount = store.getComponent(firstPilot, mountType);
@@ -79,11 +80,36 @@ public final class BoatControllerChecks {
             registry.shutdown();
         }
         System.out.println("Passed 3 controller handoff scenarios.");
+        System.out.println("Passed reverse and dismount shore step scenarios.");
         System.out.println("Passed 2 pilot animation scenarios.");
         checkTeleportDiscardsSurfaceStep();
         System.out.println("Passed the boat teleport surface step scenario.");
         checkShoreHandoffPosition();
         System.out.println("Passed the shore handoff packet order scenario.");
+    }
+
+    private static void checkShoreStepCancellation(Ref<EntityStore> pilot) {
+        var state = new BoatInertiaSystem.Inertia();
+        var start = new Vector3d();
+        var destination = new Vector3d(0, 0.25, 0.5);
+        var landStep = new BoatTrajectory.SurfaceStep(start, destination, 0.1, BoatHull.Support.SOLID);
+        var iceStep = new BoatTrajectory.SurfaceStep(start, destination, 0.1, BoatHull.Support.ICE);
+        state.trackDriver(pilot);
+        state.setSurfaceStep(landStep);
+        state.cancelStepForReverse();
+        if (state.surfaceStep() != null) {
+            throw new AssertionError("Reversing must cancel a pending land step.");
+        }
+        state.setSurfaceStep(iceStep);
+        state.cancelStepForReverse();
+        if (state.surfaceStep() != iceStep) {
+            throw new AssertionError("Reversing must retain a pending ice step.");
+        }
+        state.setSurfaceStep(landStep);
+        state.trackDriver(null);
+        if (state.surfaceStep() != null) {
+            throw new AssertionError("Dismounting must discard the previous pilot's land step.");
+        }
     }
 
     private static void checkPilotAnimations(Ref<EntityStore> firstPilot, Ref<EntityStore> nextPilot) {
