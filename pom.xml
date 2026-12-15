@@ -4,14 +4,14 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>T0mR4nD0m</groupId>
     <artifactId>immersive-boats</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>Immersive Boats</name>
     <description>More natural boat physics, additional water effects, and configurable interactions with grounded boats.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
-        <hytale.version>0.8.1</hytale.version>
+        <hytale.version>0.8.2</hytale.version>
         <hytale.build.supported>^0.8.0</hytale.build.supported>
         <maven.test.skip>false</maven.test.skip>
         <skipTests>${maven.test.skip}</skipTests>

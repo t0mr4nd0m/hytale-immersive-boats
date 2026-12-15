@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.1
+
+### Boat handling & interactions
+
+- Boats carry their momentum more smoothly onto land and ice, even without a driver.
+- Piloted boats float normally again in flowing water once they clear the shore.
+- You can reverse a stranded boat without sprinting or pick it up when it’s empty.
+
+### Collisions & lava
+
+- A boat must be sprinting at least 3 blocks per second to damage or knock down a creature. Slower collisions still block the boat.
+- Boats only catch fire after enough continuous contact with lava.
+
+### Settings & controls
+
+- Local boat controls now sync on Linux and macOS, including Flatpak installations on Linux.
+- The read-only panel shows which physics settings are in effect. The settings menu also highlights errors and tells you when only some changes were saved.
+
+### Technical
+
+- Updated to Hytale API **0.8.2**.
+- Boat movement now waits for the server to confirm control and cancels pending changes if the driver dismounts, changes seats, or switches boats.
+
 ## 1.0.0
 
 - Initial release for Hytale **0.8.1**.
