@@ -198,6 +198,7 @@ public final class BoatInertiaChecks {
         ice.applyDrag(iceSpeed, 1, false, custom);
         expect("higher inertia reduces coasting drag", new Vector3d(0, 0, -4 * Math.exp(-0.055)), iceSpeed);
         checkSurfaceStep();
+        checkMovementSelection();
         checkSurfaceStepResults();
         checkSurfaceStepAfterHandoff();
         var rebound = new Vector3d(0, 0, -10);
@@ -281,6 +282,23 @@ public final class BoatInertiaChecks {
             throw new AssertionError("The launch should continue over the floor and stop at a wall.");
         }
         System.out.println("Passed 99 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+    }
+
+    private static void checkMovementSelection() {
+        var land = BoatHull.Support.SOLID;
+        if (BoatMovement.piloted(false, false, true, false, true, land) != BoatMovement.NONE) {
+            throw new AssertionError("A pending handoff must not move a piloted boat.");
+        }
+        if (BoatMovement.unpiloted(false, true, true, false) != BoatMovement.COAST
+                || BoatMovement.unpiloted(false, false, true, false) != BoatMovement.DRIFT_WITH_IMPACTS
+                || BoatMovement.unpiloted(false, false, false, true) != BoatMovement.AIR) {
+            throw new AssertionError("An empty boat must retain the appropriate coasting or drifting behavior.");
+        }
+        if (BoatMovement.piloted(true, false, true, false, true, land) != BoatMovement.STEP
+                || BoatMovement.unpiloted(true, true, true, true) != BoatMovement.STEP) {
+            throw new AssertionError("A surface step must take priority over driving and drifting.");
+        }
+        System.out.println("Passed 3 movement selection scenarios.");
     }
 
     private static void checkSurfaceStepResults() {

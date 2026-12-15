@@ -369,11 +369,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             }
         }
         if (piloted) {
-            if (serverDriven && !nativeNpcHit && steppingAshore) {
+            var motion = BoatMovement.piloted(serverDriven, nativeNpcHit, steppingAshore,
+                    landDriveBlocked, onIce || onLand || waterCoasting, support);
+            if (motion == BoatMovement.STEP) {
                 var step = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning);
                 state.shore.surfaceStep = step.remaining();
                 state.shore.shoreLandingTime = shoreLandingTime(state.shore.shoreLandingTime, steppingOntoLand, step.status());
-            } else if (serverDriven && !landDriveBlocked && !nativeNpcHit && (onIce || onLand || waterCoasting)) {
+            } else if (motion == BoatMovement.DRIVE) {
                 boolean accelerating = throttle != 0 && !coastingOnLand;
                 var surface = onIce ? GlideSurface.ICE : onLand ? GlideSurface.LAND : GlideSurface.WATER;
                 if (onLand && !coastingOnLand) {
@@ -387,7 +389,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 if (coastingOnLand && state.velocity.lengthSquared() < STOP_SPEED * STOP_SPEED) {
                     state.shore.shoreMomentum = false;
                 }
-            } else if (!nativeNpcHit && serverDriven && support == BoatHull.Support.NONE) {
+            } else if (motion == BoatMovement.AIR) {
                 // IdlePhysics has already applied gravity. Carry the horizontal momentum over the edge.
                 drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
             } else if (!serverDriven && sameServerDriver) {
@@ -406,16 +408,17 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 state.velocity.zero();
                 state.impacts.clearHistory();
             }
-            if (steppingAshore) {
+            var motion = BoatMovement.unpiloted(steppingAshore, coastingOnLand, afloat || onIce, state.iceMomentum);
+            if (motion == BoatMovement.STEP) {
                 state.impacts.clearHistory();
                 state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning).remaining();
-            } else if (coastingOnLand) {
+            } else if (motion == BoatMovement.COAST) {
                 state.impacts.clearHistory();
                 drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.LAND, false, settings);
                 if (state.velocity.lengthSquared() < STOP_SPEED * STOP_SPEED) {
                     state.shore.shoreMomentum = false;
                 }
-            } else if (afloat || onIce) {
+            } else if (motion == BoatMovement.DRIFT_WITH_IMPACTS) {
                 if (riders == null || riders.getPassengers().stream().noneMatch(Ref::isValid)) {
                     var impulse = state.impacts.receiveImpact(commands, boat, hull, state.previous, position, state.velocity, dt, npcTuning.collisions());
                     if (afloat && impulse.lengthSquared() > 0 && state.splashCooldown == 0) {
@@ -427,7 +430,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 }
                 drift(commands, boat, state, position, bounds, yaw, dt,
                         onIce ? GlideSurface.ICE : GlideSurface.WATER, false, settings);
-            } else if (state.iceMomentum) {
+            } else if (motion == BoatMovement.AIR) {
                 state.impacts.clearHistory();
                 drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
             } else {
