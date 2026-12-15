@@ -46,10 +46,6 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 - The mod supports English and Spanish.
 
-
-> [!WARNING]
-> This mod has yet to be tested in multiplayer. If you use it on a server, you may encounter bugs or unexpected behaviour.
-
 ---
 
 💡 Tip: Use `/boat_settings` to customize your experience.
@@ -110,16 +106,19 @@ Players with the `immersiveboats.settings.admin` permission can configure:
 - **Boats burn on lava** is enabled by default. Uncheck it to prevent boats from catching fire in lava.
 - Enable collisions with NPCs and lets you tune damage from sprint impacts.
 - Enable if everybody aboard whether the driver and passengers automatically dismount during a fall. Enabled by default.
-  <img src="assets/config_server_physics.png" alt="Immersive Boats Config UI"/>
+  
+<img src="assets/config_server_physics.png" alt="Immersive Boats Config UI"/>
 
 #### Boats on ice 
 - whether boats can be steered on ice
 - lets you tune acceleration, top speed, coasting, rebound strength and spin from glancing impacts.
-  <img src="assets/config_server_on-ice.png" alt="Immersive Boats Config UI"/>
+
+<img src="assets/config_server_on-ice.png" alt="Immersive Boats Config UI"/>
 
 #### Boats on land 
 - whether the driver can move a boat on solid ground by holding sprint.
 - lets you tune velocity and stamina cost.
+
 <img src="assets/config_server_on-land.png" alt="Immersive Boats Config UI"/>
 
 ---
@@ -135,8 +134,8 @@ Players with the `immersiveboats.settings.admin` permission can configure:
 │   ├── main/
 │   │   ├── java/org/immersiveboats/
 │   │   │   ├── Plugin.java                       # Plugin entry point
-│   │   │   ├── boat/                             # Boat physics, controls, rider visuals, pickups, and wakes
-│   │   │   └── settings/                         # Player and server settings, command, and UI logic
+│   │   │   ├── boat/                             # Boat logic
+│   │   │   └── settings/                         # Settings, command, and UI logic
 │   │   └── resources/
 │   │       ├── Common/UI/Custom/ImmersiveBoats/  # In-game settings page layout
 │   │       ├── Server/Languages/                 # English and Spanish translations
@@ -172,3 +171,8 @@ Contributions, suggestions, and feedback are welcome.
 
 - **Report a bug.** Open an issue with steps to reproduce it, what you expected to happen, what happened instead, and any relevant logs.
 - **Suggest a feature.** Open an issue describing the change you’d like to see.
+
+---
+
+> [!WARNING]
+> This mod has yet to be tested in multiplayer. If you use it on a server, you may encounter bugs or unexpected behaviour.
