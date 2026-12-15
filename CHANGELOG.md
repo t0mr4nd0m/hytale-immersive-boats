@@ -15,6 +15,7 @@
 
 ### Settings & controls
 
+- Added about panel; It shows what the mod does, who made it, the mod version, and the Hytale API version it was built with.
 - Local boat controls now sync on Linux and macOS, including Flatpak installations on Linux.
 - The read-only panel shows which physics settings are in effect. The settings menu also highlights errors and tells you when only some changes were saved.
 

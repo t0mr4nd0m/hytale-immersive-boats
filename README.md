@@ -1,6 +1,6 @@
 <img src="assets/header.png" alt="Immersive Boats"/>
 
-Immersive Boats makes Hytale’s boats feel more natural to ride and interact with, from rowing across a lake to sliding over ice and bringing your boat ashore.
+Overhauls navigation in Hytale by turning boats into dynamic, physical objects with real weight, momentum, and environmental interactions — plus a few quality-of-life improvements and visual details that bring sailing to life.
 
 By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
@@ -14,37 +14,41 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ---
 
-> [!WARNING]
-> This mod has yet to be tested in multiplayer. If you use it on a server, you may encounter bugs or unexpected behaviour.
+## ⭐ Key features
 
-## ⭐ Features
+### One-Click Pickup
+- Forget hitting your boat until it breaks — you can now pick it up directly into your inventory with a single click to easily carry and deploy it in the water.
+
+### Multi-Surface Movement
+- Ice: Slide across frozen surfaces at high speeds, trading grip for much more demanding handling.
+
+- Land: Boats can be dragged across solid ground, though high friction makes movement slow and heavy.
+
+### Enhanced Physics
+- Real Collisions: Boats are no longer static; they feature real collision boxes and can be dynamically pushed by both players and other entities.
+
+- Inertia & Momentum: Boats keep gliding and gradually slow down after the driver dismounts.
+
+- Fall Ejection: When a boat falls from a great height, everyone aboard is thrown out.
+
+- Ramming Impact: Hitting a creature with a boat at high speed can damage it and knock it down.
+
+- Environmental Hazards: Boats are not fireproof; placing or steering them into lava will set them ablaze with realistic burning effects until destroyed.
 
 ### VFX & Animations
+- Dynamic Wake: Boats moving across water leave a foamy wake, even when drifting without a driver.
 
-- Moving boats on water leave a foamy wake, even when drifting without a driver.
-- Rowing takes both hands, so whatever you’re holding gets tucked away in your pockets.
-- The rowing animation now plays even when your boat is stranded. At least everyone can now see how hard you’re trying!
+- Two-Handed Rowing: Rowing takes both hands, so whatever you’re holding gets tucked away in your pockets.
 
-### Boat interactions
-
-- When interacting with a non-navigable boat, your interaction preference determines whether you board, pick up, or drop it on ground as an item.
-
-### Boats out of water
-
-- Boats can now travel across ice, where they move much faster and are much harder to control.
-- Boats can now be moved on land, though it takes considerable effort, and they move very slowly.
-
-### Enhanced physics
-
-- Boats respond naturally to collisions, whether they’re floating on water or sliding on ice.
-- Boats keep gliding and gradually slow down after the driver dismounts.
-- When a boat falls from a great height, everyone aboard is thrown out.
-- Hitting a creature with a boat at high speed can damage it and knock it down.
-- Lava is hot and boats are made of wood. Do the math.
+- Stranded Rowing: The rowing animation now plays even when your boat is stranded. At least everyone can now see how hard you’re trying!
 
 ### Language Support
 
 - The mod supports English and Spanish.
+
+
+> [!WARNING]
+> This mod has yet to be tested in multiplayer. If you use it on a server, you may encounter bugs or unexpected behaviour.
 
 ---
 
