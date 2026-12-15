@@ -37,8 +37,44 @@ public final class BoatShorelineChecks {
         checkLavaHeating();
         checkWaterSurfaces();
         checkShorelineTransitions();
-        System.out.println("Passed 3 shoreline movement scenarios.");
+        checkResidualCurrentHandoff();
+        System.out.println("Passed 4 shoreline movement scenarios.");
         System.out.println("Passed 8 shoreline, 32 surface interaction, 8 lava contact and heating, and 13 water surface cases.");
+    }
+
+    private static void checkResidualCurrentHandoff() {
+        double dt = 0.0625;
+        double landingTime = BoatInertiaSystem.shoreLandingTime(0, true, BoatTrajectory.StepStatus.COMPLETED);
+        double handoffTime = 0;
+        boolean serverDriver = true;
+        var velocity = new Vector3d();
+        var solid = BoatHull.Support.SOLID;
+        var none = BoatHull.Support.NONE;
+        var supports = new BoatHull.Support[]{solid, solid, solid, solid, none, solid, none, none, none, none, none, none};
+        int handoffs = 0;
+        for (int tick = 0; tick < supports.length; tick++) {
+            var support = supports[tick];
+            var contact = BoatEnvironment.classify(1, 0.95, serverDriver, false, false, false, true, () -> support);
+            landingTime = BoatInertiaSystem.advanceShoreLandingTime(landingTime, dt, false, contact.handoffSupport(), false);
+            boolean settling = serverDriver && landingTime > 0;
+            boolean nativeFlow = BoatInertiaSystem.canUseNativeFlow(true, false, settling, contact.handoffSupport(), () -> true);
+            boolean clear = BoatInertiaSystem.isClearOfShore(contact.afloat(), contact.handoffSupport());
+            handoffTime = BoatInertiaSystem.advanceWaterHandoff(handoffTime, dt,
+                    serverDriver && clear && !settling && !nativeFlow, false, velocity);
+            boolean coasting = contact.afloat() && serverDriver && !nativeFlow && handoffTime < 0.25;
+            boolean requested = !nativeFlow
+                    && (coasting || BoatInertiaSystem.keepsServerControl(serverDriver, contact.afloat(), contact.support()));
+            if (requested != serverDriver) {
+                handoffs++;
+            }
+            serverDriver = requested;
+            if (serverDriver != (tick < 9)) {
+                throw new AssertionError("Unexpected controller at shoreline tick " + tick);
+            }
+        }
+        if (handoffs != 1) {
+            throw new AssertionError("Residual current must allow a single handoff once the hull clears the shore.");
+        }
     }
 
     private static void checkShorelineTransitions() {
