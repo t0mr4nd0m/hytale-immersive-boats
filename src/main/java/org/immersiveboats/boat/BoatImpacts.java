@@ -1,0 +1,129 @@
+package org.immersiveboats.boat;
+
+import com.hypixel.hytale.builtin.mounts.MountedComponent;
+import com.hypixel.hytale.builtin.mounts.vehicle.BoatComponent;
+import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.spatial.SpatialResource;
+import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
+import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
+import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
+import org.joml.Vector3d;
+
+import java.util.HashMap;
+import java.util.Map;
+
+final class BoatImpacts {
+    private static final double CONTACT_STEP = 0.10;
+    private static final double CONTACT_MARGIN = 0.22;
+    static final double MIN_CLOSING_SPEED = 0.25;
+    private static final double IMPACT_TRANSFER = 0.55;
+    private static final double BOAT_IMPACT_TRANSFER = 0.80;
+
+    private Map<Ref<EntityStore>, Vector3d> neighbors = new HashMap<>();
+    private Map<Ref<EntityStore>, Vector3d> nextNeighbors = new HashMap<>();
+
+    void clearHistory() {
+        neighbors.clear();
+    }
+
+    void reset() {
+        clearHistory();
+        nextNeighbors.clear();
+    }
+
+    void copyHistoryFrom(BoatImpacts source) {
+        source.neighbors.forEach((entity, point) -> neighbors.put(entity, new Vector3d(point)));
+    }
+
+    Vector3d receiveImpact(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat,
+                                          BoatHull hull, Vector3d previousPosition, Vector3d position, Vector3d velocity, double dt, boolean npcCollisions) {
+        var refs = SpatialResource.<EntityStore>getThreadLocalReferenceList();
+        commands.getResource(CollisionModule.get().getTangibleEntitySpatialResourceType())
+                .getSpatialStructure().collect(position, 6, refs);
+        var previous = neighbors;
+        var current = nextNeighbors;
+        current.clear();
+        var strongest = new Vector3d();
+        var impulse = new Vector3d();
+        var npcType = npcCollisions ? null : NPCComponent.getComponentType();
+        for (var other : refs) {
+            if (!other.isValid() || other.equals(boat)
+                    || (npcType != null && commands.getComponent(other, npcType) != null)) {
+                continue;
+            }
+            var mounted = commands.getComponent(other, MountedComponent.getComponentType());
+            var transform = commands.getComponent(other, TransformComponent.getComponentType());
+            var bounds = commands.getComponent(other, BoundingBox.getComponentType());
+            if ((mounted != null && !mounted.isBlockMount()) || transform == null || bounds == null) {
+                continue;
+            }
+            var point = new Vector3d(transform.getPosition());
+            current.put(other, point);
+            var before = previous.get(other);
+            if (before == null) {
+                continue;
+            }
+            boolean otherBoat = commands.getComponent(other, BoatComponent.getComponentType()) != null;
+            var source = otherBoat
+                    ? BoatHull.forBoat(BoatHull.bounds(commands.getComponent(other, ModelComponent.getComponentType()),
+                            bounds), transform.getRotation().yaw())
+                    : BoatHull.of(bounds.getBoundingBox(), 0);
+            if (isDeckMovement(hull, previousPosition, position, before, point, source.bottom(), otherBoat)) {
+                continue;
+            }
+            impact(source, before, point, hull, position, velocity, dt, otherBoat, impulse);
+            if (impulse.lengthSquared() > strongest.lengthSquared()) {
+                strongest.set(impulse);
+            }
+        }
+        neighbors = current;
+        nextNeighbors = previous;
+        double limit = Math.max(BoatInertiaSystem.MAX_SPEED, velocity.length());
+        velocity.add(strongest);
+        if (velocity.lengthSquared() > limit * limit) {
+            velocity.normalize(limit);
+        }
+        return strongest;
+    }
+
+    static boolean isDeckMovement(BoatHull hull, Vector3d previousPosition, Vector3d position,
+                                  Vector3d before, Vector3d after, double sourceBottom, boolean otherBoat) {
+        // Riders stepping off or walking on the deck should not push the boat.
+        return !otherBoat && (hull.isOnBoard(position, after, sourceBottom)
+                || hull.isOnBoard(previousPosition, before, sourceBottom));
+    }
+
+    static void impact(BoatHull source, Vector3d before, Vector3d after, BoatHull target, Vector3d targetPosition,
+                       Vector3d targetVelocity, double dt, boolean boat, Vector3d out) {
+        out.zero();
+        var velocity = new Vector3d();
+        BoatInertiaSystem.sampleVelocity(before, after, dt, velocity);
+        if (velocity.lengthSquared() < MIN_CLOSING_SPEED * MIN_CLOSING_SPEED) {
+            return;
+        }
+        var travel = after.sub(before, new Vector3d());
+        int steps = (int) Math.ceil(Math.hypot(travel.x, travel.z) / CONTACT_STEP);
+        var sample = new Vector3d();
+        var normal = new Vector3d();
+        var delta = new Vector3d();
+        double targetX = target.worldX(targetPosition, target.x(), target.z());
+        double targetZ = target.worldZ(targetPosition, target.x(), target.z());
+        for (int step = 1; step <= steps; step++) {
+            before.fma((double) step / steps, travel, sample);
+            delta.set(targetX - source.worldX(sample, source.x(), source.z()), 0,
+                    targetZ - source.worldZ(sample, source.x(), source.z()));
+            if (source.contactDepth(sample, target, targetPosition, delta, velocity, normal) < -CONTACT_MARGIN) {
+                continue;
+            }
+            double closingSpeed = velocity.dot(normal) - targetVelocity.dot(normal);
+            if (closingSpeed > MIN_CLOSING_SPEED) {
+                out.set(normal).mul(closingSpeed * (boat ? BOAT_IMPACT_TRANSFER : IMPACT_TRANSFER));
+                return;
+            }
+        }
+    }
+}

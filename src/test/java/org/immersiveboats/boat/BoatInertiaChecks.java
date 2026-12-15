@@ -26,14 +26,25 @@ public final class BoatInertiaChecks {
         var origin = new Vector3d();
         var incoming = new Vector3d(-1.45, 0, 0);
         var contact = new Vector3d(-1.25, 0, 0);
-        BoatInertiaSystem.impact(entity, incoming, contact, boat, origin, origin, 0.1, false, result);
+        BoatImpacts.impact(entity, incoming, contact, boat, origin, origin, 0.1, false, result);
         expect("side impact pushes an empty boat", new Vector3d(1.1, 0, 0), result);
-        BoatInertiaSystem.impact(entity, contact, incoming, boat, origin, origin, 0.1, false, result);
+        BoatImpacts.impact(entity, contact, incoming, boat, origin, origin, 0.1, false, result);
         expect("departing entity adds no impulse", origin, result);
-        BoatInertiaSystem.impact(entity, incoming, contact, boat, origin, new Vector3d(2, 0, 0), 0.1,
+        BoatImpacts.impact(entity, new Vector3d(1.45, 0, 0), new Vector3d(1.25, 0, 0), boat, origin, origin,
+                0.1, false, result);
+        expect("a side impact from the opposite bank pushes in the opposite direction", new Vector3d(-1.1, 0, 0), result);
+        BoatImpacts.impact(entity, new Vector3d(1.25, 0, 0), new Vector3d(1.45, 0, 0), boat, origin, origin,
+                0.1, false, result);
+        expect("a contact departing the opposite side adds no impulse", origin, result);
+        if (!BoatImpacts.isDeckMovement(boat, origin, origin, new Vector3d(0, 0.2, 0),
+                new Vector3d(1.25, 0.2, 0), entity.bottom(), false)
+                || BoatImpacts.isDeckMovement(boat, origin, origin, incoming, contact, entity.bottom(), false)) {
+            throw new AssertionError("Stepping off the deck must not count as a lateral impact.");
+        }
+        BoatImpacts.impact(entity, incoming, contact, boat, origin, new Vector3d(2, 0, 0), 0.1,
                 false, result);
         expect("entity traveling at the same speed adds no impulse", origin, result);
-        BoatInertiaSystem.impact(boat, new Vector3d(0, 0, -2.3), new Vector3d(0, 0, -2.1), boat, origin,
+        BoatImpacts.impact(boat, new Vector3d(0, 0, -2.3), new Vector3d(0, 0, -2.1), boat, origin,
                 origin, 0.1, true, result);
         expect("boat-to-boat impact transfers momentum", new Vector3d(0, 0, 1.6), result);
         expectYaw("turning right is rate limited even after a long tick",
@@ -269,7 +280,7 @@ public final class BoatInertiaChecks {
                 || !BoatKnockdownSystem.blocksHorizontalLaunch(new Vector3d(-1, 0, 0), shove)) {
             throw new AssertionError("The launch should continue over the floor and stop at a wall.");
         }
-        System.out.println("Passed 96 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
+        System.out.println("Passed 99 boat inertia, impact, steering, binding, surface transition, animation, tuning, rebound, and NPC collision cases.");
     }
 
     private static void checkSurfaceStepResults() {

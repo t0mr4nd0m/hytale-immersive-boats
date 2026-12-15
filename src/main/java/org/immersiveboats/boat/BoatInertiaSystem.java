@@ -16,13 +16,11 @@ import com.hypixel.hytale.component.dependency.Dependency;
 import com.hypixel.hytale.component.dependency.Order;
 import com.hypixel.hytale.component.dependency.SystemDependency;
 import com.hypixel.hytale.component.query.Query;
-import com.hypixel.hytale.component.spatial.SpatialResource;
 import com.hypixel.hytale.component.system.tick.EntityTickingSystem;
 import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
-import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
 import com.hypixel.hytale.server.core.modules.collision.TangiableEntitySpatialSystem;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
@@ -35,7 +33,6 @@ import com.hypixel.hytale.server.core.modules.entitystats.asset.EntityStatType;
 import com.hypixel.hytale.server.core.modules.physics.component.Velocity;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import com.hypixel.hytale.server.npc.components.NPCComponent;
 import org.immersiveboats.boat.BoatTrajectory.SurfaceStep;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.joml.Vector3d;
@@ -44,8 +41,6 @@ import org.joml.Vector3dc;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.EnumSet;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -57,16 +52,11 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     private static final double BOAT_TURN_SPEED = 2.2;
     private static final double WATER_APPROACH_TIME = 0.15;
     private static final double WATER_HANDOFF_TIME = 0.25;
-    private static final double MAX_SPEED = 12.0;
+    static final double MAX_SPEED = 12.0;
     private static final double LAND_MAX_SPEED = 0.65;
     private static final float LAND_STAMINA_PER_SECOND = 1.0f;
     private static final float LAND_STAMINA_REGEN_DELAY = -0.5f;
     private static final double MAX_SAMPLE_DISTANCE = 1.5;
-    private static final double CONTACT_STEP = 0.10;
-    private static final double CONTACT_MARGIN = 0.22;
-    private static final double MIN_CLOSING_SPEED = 0.25;
-    private static final double IMPACT_TRANSFER = 0.55;
-    private static final double BOAT_IMPACT_TRANSFER = 0.80;
     private static final double IMPACT_SPLASH_INTERVAL = 0.10;
     private static final double ICE_WALL_FRICTION = 0.10;
     private static final double ICE_SPIN_IMPULSE_FACTOR = 1.55;
@@ -302,7 +292,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             // The probe can see a block just before IdlePhysics actually lands on it.
             support = BoatHull.Support.NONE;
         }
-        // Reverse out of the shallows even when the center probe still reports open water.
+        // Reverse out of the shallows even when the centre probe still reports open water.
         boolean reversingOffShore = piloted && !dismountDriver && !nativeNpcHit && throttle < 0
                 && support == BoatHull.Support.SOLID && environment.hullTouchesWater();
         boolean onLand = (!afloat || reversingOffShore || state.shore.shoreMomentum)
@@ -410,39 +400,39 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     riderTransform.getPosition().set(position);
                 }
             }
-            state.neighbors.clear();
+            state.impacts.clearHistory();
         } else {
             if (position.distanceSquared(state.previous) > MAX_SAMPLE_DISTANCE * MAX_SAMPLE_DISTANCE) {
                 state.velocity.zero();
-                state.neighbors.clear();
+                state.impacts.clearHistory();
             }
             if (steppingAshore) {
-                state.neighbors.clear();
+                state.impacts.clearHistory();
                 state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning).remaining();
             } else if (coastingOnLand) {
-                state.neighbors.clear();
+                state.impacts.clearHistory();
                 drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.LAND, false, settings);
                 if (state.velocity.lengthSquared() < STOP_SPEED * STOP_SPEED) {
                     state.shore.shoreMomentum = false;
                 }
             } else if (afloat || onIce) {
                 if (riders == null || riders.getPassengers().stream().noneMatch(Ref::isValid)) {
-                    var impulse = receiveImpact(commands, boat, state, hull, position, dt, npcTuning.collisions());
+                    var impulse = state.impacts.receiveImpact(commands, boat, hull, state.previous, position, state.velocity, dt, npcTuning.collisions());
                     if (afloat && impulse.lengthSquared() > 0 && state.splashCooldown == 0) {
                         wake.emitImpact(chunks, commands, hull, position, impulse);
                         state.splashCooldown = IMPACT_SPLASH_INTERVAL;
                     }
                 } else {
-                    state.neighbors.clear();
+                    state.impacts.clearHistory();
                 }
                 drift(commands, boat, state, position, bounds, yaw, dt,
                         onIce ? GlideSurface.ICE : GlideSurface.WATER, false, settings);
             } else if (state.iceMomentum) {
-                state.neighbors.clear();
+                state.impacts.clearHistory();
                 drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
             } else {
                 state.velocity.zero();
-                state.neighbors.clear();
+                state.impacts.clearHistory();
             }
         }
 
@@ -514,7 +504,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     }
 
     static boolean isClearOfShore(boolean afloat, BoatHull.Support support) {
-        // A center sample can see water while the edge of the hull is still on the shore.
+        // A centre sample can see water while the edge of the hull is still on the shore.
         return afloat && support != BoatHull.Support.SOLID;
     }
 
@@ -620,89 +610,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 && Math.abs(after.y - before.y) <= 1;
     }
 
-    private static Vector3d receiveImpact(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state,
-                                          BoatHull hull, Vector3d position, double dt, boolean npcCollisions) {
-        var refs = SpatialResource.<EntityStore>getThreadLocalReferenceList();
-        commands.getResource(CollisionModule.get().getTangibleEntitySpatialResourceType())
-                .getSpatialStructure().collect(position, 6, refs);
-        var previous = state.neighbors;
-        var current = state.nextNeighbors;
-        current.clear();
-        var strongest = new Vector3d();
-        var impulse = new Vector3d();
-        var npcType = npcCollisions ? null : NPCComponent.getComponentType();
-        for (var other : refs) {
-            if (!other.isValid() || other.equals(boat)
-                    || (npcType != null && commands.getComponent(other, npcType) != null)) {
-                continue;
-            }
-            var mounted = commands.getComponent(other, MountedComponent.getComponentType());
-            var transform = commands.getComponent(other, TransformComponent.getComponentType());
-            var bounds = commands.getComponent(other, BoundingBox.getComponentType());
-            if ((mounted != null && !mounted.isBlockMount()) || transform == null || bounds == null) {
-                continue;
-            }
-            var point = new Vector3d(transform.getPosition());
-            current.put(other, point);
-            var before = previous.get(other);
-            if (before == null) {
-                continue;
-            }
-            boolean otherBoat = commands.getComponent(other, BoatComponent.getComponentType()) != null;
-            var source = otherBoat
-                    ? BoatHull.forBoat(BoatHull.bounds(commands.getComponent(other, ModelComponent.getComponentType()),
-                            bounds), transform.getRotation().yaw())
-                    : BoatHull.of(bounds.getBoundingBox(), 0);
-            // Riders stepping off or walking on the deck should not push the boat.
-            if (!otherBoat && (hull.isOnBoard(position, point, source.bottom())
-                    || hull.isOnBoard(state.previous, before, source.bottom()))) {
-                continue;
-            }
-            impact(source, before, point, hull, position, state.velocity, dt, otherBoat, impulse);
-            if (impulse.lengthSquared() > strongest.lengthSquared()) {
-                strongest.set(impulse);
-            }
-        }
-        state.neighbors = current;
-        state.nextNeighbors = previous;
-        double limit = Math.max(MAX_SPEED, state.velocity.length());
-        state.velocity.add(strongest);
-        if (state.velocity.lengthSquared() > limit * limit) {
-            state.velocity.normalize(limit);
-        }
-        return strongest;
-    }
-
-    static void impact(BoatHull source, Vector3d before, Vector3d after, BoatHull target, Vector3d targetPosition,
-                       Vector3d targetVelocity, double dt, boolean boat, Vector3d out) {
-        out.zero();
-        var velocity = new Vector3d();
-        sampleVelocity(before, after, dt, velocity);
-        if (velocity.lengthSquared() < MIN_CLOSING_SPEED * MIN_CLOSING_SPEED) {
-            return;
-        }
-        var travel = after.sub(before, new Vector3d());
-        int steps = (int) Math.ceil(Math.hypot(travel.x, travel.z) / CONTACT_STEP);
-        var sample = new Vector3d();
-        var normal = new Vector3d();
-        var delta = new Vector3d();
-        double targetX = target.worldX(targetPosition, target.x(), target.z());
-        double targetZ = target.worldZ(targetPosition, target.x(), target.z());
-        for (int step = 1; step <= steps; step++) {
-            before.fma((double) step / steps, travel, sample);
-            delta.set(targetX - source.worldX(sample, source.x(), source.z()), 0,
-                    targetZ - source.worldZ(sample, source.x(), source.z()));
-            if (source.contactDepth(sample, target, targetPosition, delta, velocity, normal) < -CONTACT_MARGIN) {
-                continue;
-            }
-            double closingSpeed = velocity.dot(normal) - targetVelocity.dot(normal);
-            if (closingSpeed > MIN_CLOSING_SPEED) {
-                out.set(normal).mul(closingSpeed * (boat ? BOAT_IMPACT_TRANSFER : IMPACT_TRANSFER));
-                return;
-            }
-        }
-    }
-
     private void drift(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state, Vector3d position,
                               Box bounds, float yaw, double dt, GlideSurface surface, boolean accelerating,
                               BoatPhysicsSettings.State settings) {
@@ -760,10 +667,10 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         double tangentX = velocity.x - nx * normalSpeed;
         double tangentZ = velocity.z - nz * normalSpeed;
         double closingSpeed = -normalSpeed;
-        double rebound = closingSpeed >= MIN_CLOSING_SPEED ? closingSpeed * tuning.rebound() / 100.0 : 0;
+        double rebound = closingSpeed >= BoatImpacts.MIN_CLOSING_SPEED ? closingSpeed * tuning.rebound() / 100.0 : 0;
         velocity.set(tangentX * (1 - ICE_WALL_FRICTION) + nx * rebound, 0,
                 tangentZ * (1 - ICE_WALL_FRICTION) + nz * rebound);
-        if (closingSpeed < MIN_CLOSING_SPEED || tuning.impactSpin() == 0) {
+        if (closingSpeed < BoatImpacts.MIN_CLOSING_SPEED || tuning.impactSpin() == 0) {
             return 0;
         }
         double tangentSpeed = Math.hypot(tangentX, tangentZ);
@@ -884,8 +791,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         private Ref<EntityStore> inputDriver;
         private final EnumSet<BoatControl> controls = EnumSet.noneOf(BoatControl.class);
         private double splashCooldown;
-        private Map<Ref<EntityStore>, Vector3d> neighbors = new HashMap<>();
-        private Map<Ref<EntityStore>, Vector3d> nextNeighbors = new HashMap<>();
+        private final BoatImpacts impacts = new BoatImpacts();
 
         @Nullable
         Ref<EntityStore> serverDriver() {
@@ -912,8 +818,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             fallStartY = Double.NaN;
             iceMomentum = false;
             shore.reset();
-            neighbors.clear();
-            nextNeighbors.clear();
+            impacts.reset();
         }
 
         void cancelStepForReverse() {
@@ -946,7 +851,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             copy.inputDriver = inputDriver;
             copy.controls.addAll(controls);
             copy.splashCooldown = splashCooldown;
-            neighbors.forEach((entity, point) -> copy.neighbors.put(entity, new Vector3d(point)));
+            copy.impacts.copyHistoryFrom(impacts);
             return copy;
         }
     }
