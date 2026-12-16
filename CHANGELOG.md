@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+
+- You can now use boats on red and green slime and wet mud.
+- The settings menu now groups related controls, explains key options on hover, and dims inactive settings.
+
 ## 1.0.1
 
 ### Boat handling & interactions

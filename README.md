@@ -24,6 +24,8 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 - Land: Boats can be dragged across solid ground, though high friction makes movement slow and heavy.
 
+- Slime & Wet Mud: Boat speed adjusts realistically to the viscosity of red slime, green slime, and wet mud.
+
 ### Enhanced Physics
 - Real Collisions: Boats are no longer static; they feature real collision boxes and can be dynamically pushed by both players and other entities.
 
@@ -86,40 +88,42 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ## ⚙️ Configuration
 
-Run `/boat_settings` in-game to adjust
-- Foam opacity.
-- Choose what happens when you interact with a non-navigable boat.
-- Hide/Show objects on hands when driving a boat.
-- You can also check the status of the main features on the server settings.
+Open `/boat_settings` to choose how you interact with stranded boats, hide held items while driving, and adjust foam opacity. Hover over setting labels for help.
 
-<img src="assets/config_client.png" alt="Immersive Boats Config UI"/>
+<img src="assets/config_client.png" alt="Player settings"/>
 
-**Apply** saves your changes and closes the menu.
-**Cancel** closes the menu and discards pending edits.
+**Restore defaults** resets the editable controls. **Save changes** applies them and closes the menu. Close the menu without saving to discard pending edits.
 
 ### Server settings
 
-Players with the `immersiveboats.settings.admin` permission can configure: 
+Everyone can view the server settings. Players with the `immersiveboats.settings.admin` permission can edit them. Inactive controls keep their saved values.
 
-#### Physics
-- Enhanced boat physics for the whole server. Enabled by default.
-- **Boats burn on lava** is enabled by default. Uncheck it to prevent boats from catching fire in lava.
-- Enable collisions with NPCs and lets you tune damage from sprint impacts.
-- Enable if everybody aboard whether the driver and passengers automatically dismount during a fall. Enabled by default.
-  
-<img src="assets/config_server_physics.png" alt="Immersive Boats Config UI"/>
+**Enable Immersive Boats physics** controls inertia, collisions, ramming, dismounting on falls, and movement on wet mud, slime, ice, and land. Turn it off to use Hytale’s default boat physics.
 
-#### Boats on ice 
-- whether boats can be steered on ice
-- lets you tune acceleration, top speed, coasting, rebound strength and spin from glancing impacts.
+#### General physics
+- Choose the minimum fall height at which everyone aboard dismounts.
+- Boats can catch fire in lava only when both Immersive Boats physics and lava ignition are enabled.
 
-<img src="assets/config_server_on-ice.png" alt="Immersive Boats Config UI"/>
+<img src="assets/config_server_physics.png" alt="Server physics settings"/>
 
-#### Boats on land 
-- whether the driver can move a boat on solid ground by holding sprint.
-- lets you tune velocity and stamina cost.
+#### Collisions
+- Enable NPC collisions, allow ramming damage, and set damage per impact. Ramming requires sprinting at 3 blocks per second or faster.
 
-<img src="assets/config_server_on-land.png" alt="Immersive Boats Config UI"/>
+#### Fluid navigation
+- Enable or disable movement separately for wet mud and slime. Both are enabled by default.
+- A single switch controls both red and green slime.
+
+#### Ice movement
+- Enable movement on ice and tune acceleration, top speed, inertia, rebound strength, and spin from glancing impacts.
+
+<img src="assets/config_server_on-ice.png" alt="Ice movement settings"/>
+
+#### Land movement
+- Enable movement on solid ground while holding sprint and adjust speed and stamina consumption.
+
+<img src="assets/config_server_on-land.png" alt="Land movement settings"/>
+
+The ice and land sliders use a scale from 0 to 100, with 50 as the default.
 
 ---
 

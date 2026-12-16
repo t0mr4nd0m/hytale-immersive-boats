@@ -35,14 +35,16 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
                 if ("Ice".equals(support.blockType.getGroup())) {
                     return Support.ICE;
                 }
-                surface = Support.SOLID;
+                if (surface != Support.SOLID) {
+                    surface = "Mud".equals(support.blockType.getGroup()) ? Support.MUD : Support.SOLID;
+                }
             }
         }
         return surface;
     }
 
     enum Support {
-        NONE, ICE, SOLID
+        NONE, ICE, MUD, SOLID
     }
 
     @Nullable
@@ -63,14 +65,14 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
                 box.min.y, box.max.y, Math.cos(yaw), Math.sin(yaw));
     }
 
-    boolean touchesWater(ChunkStore chunks, Vector3d position, boolean assumeWaterInUnloadedSections) {
+    boolean touchesWater(ChunkStore chunks, Vector3d position, boolean assumeWaterInUnloadedSections, boolean allowSlime) {
         return touchesWater(position, (x, z, minY, maxY, keel) ->
-                waterInColumn(chunks, x, z, minY, maxY, keel, assumeWaterInUnloadedSections));
+                waterInColumn(chunks, x, z, minY, maxY, keel, assumeWaterInUnloadedSections, allowSlime));
     }
 
-    boolean centerTouchesWater(ChunkStore chunks, Vector3d position) {
+    boolean centerTouchesWater(ChunkStore chunks, Vector3d position, boolean allowSlime) {
         return centerTouchesWater(position, (x, z, minY, maxY, keel) ->
-                waterInColumn(chunks, x, z, minY, maxY, keel, true));
+                waterInColumn(chunks, x, z, minY, maxY, keel, true, allowSlime));
     }
 
     boolean centerTouchesWater(Vector3d position, WaterColumn water) {
@@ -92,7 +94,7 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
     }
 
     private static boolean waterInColumn(ChunkStore chunks, int x, int z, int minY, int maxY, double keel,
-                                         boolean assumeWaterInUnloadedSections) {
+                                         boolean assumeWaterInUnloadedSections, boolean allowSlime) {
         for (int y = minY; y < maxY; y++) {
             var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
             if (ref == null || !ref.isValid()) {
@@ -103,7 +105,7 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
             }
             var section = chunks.getStore().getComponent(ref, FluidSection.getComponentType());
             var fluid = section == null ? null : section.getFluid(x, y, z);
-            if (fluid != null && "Water".equals(fluid.getFluidFXId())) {
+            if (fluid != null && BoatWaterSurface.isNavigable(fluid.getFluidFXId(), allowSlime)) {
                 int level = section.getFluidLevel(x, y, z);
                 if (level > 0 && y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel()) >= keel) {
                     return true;

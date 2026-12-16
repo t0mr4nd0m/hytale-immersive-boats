@@ -33,9 +33,13 @@ final class BoatEnvironment {
         hullBottom = position.y + hull.bottom();
     }
 
-    Contact observe(boolean serverDriver, boolean checkIceHeight, boolean iceEnabled,
+    BoatWaterSurface.Surface sampleSurface(boolean buoyantOnly) {
+        return BoatWaterSurface.sample(chunks, centerX, hullBottom, centerZ, buoyantOnly);
+    }
+
+    Contact observe(BoatWaterSurface.Surface surface, boolean serverDriver, boolean checkIceHeight, boolean iceEnabled,
                     boolean checkSupport, boolean checkDrySupport) {
-        return classify(waterSurface(serverDriver), hullBottom, serverDriver, checkIceHeight, iceEnabled,
+        return classify(surface.height(), hullBottom, serverDriver, checkIceHeight, iceEnabled,
                 checkSupport, checkDrySupport, this::supportBelow);
     }
 
@@ -54,7 +58,8 @@ final class BoatEnvironment {
     }
 
     boolean hasBuoyantWater(boolean serverDriver, Contact contact) {
-        double surface = serverDriver ? contact.waterSurface() : waterSurface(true);
+        double surface = serverDriver ? contact.waterSurface()
+                : BoatWaterSurface.find(chunks, centerX, hullBottom, centerZ, true);
         return !(Double.isNaN(surface) || hullBottom - surface > BoatConstants.SURFACE_PROBE_DEPTH);
     }
 
@@ -62,16 +67,12 @@ final class BoatEnvironment {
         return !Double.isNaN(surface) && bottom - surface <= BoatConstants.SURFACE_PROBE_DEPTH;
     }
 
-    private double waterSurface(boolean buoyantOnly) {
-        return BoatWaterSurface.find(chunks, centerX, hullBottom, centerZ, buoyantOnly);
-    }
-
     boolean touchesCurrent() {
         return BoatWaterSurface.touchesFlowingWater(chunks, centerX, hullBottom, centerZ);
     }
 
     boolean hullTouchesWater() {
-        return hull.touchesWater(chunks, position, false);
+        return hull.touchesWater(chunks, position, false, true);
     }
 
     BoatHull.Support supportBelow() {

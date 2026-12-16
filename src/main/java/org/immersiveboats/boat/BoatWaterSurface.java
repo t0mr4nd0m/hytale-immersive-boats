@@ -11,11 +11,23 @@ final class BoatWaterSurface {
 
     private BoatWaterSurface() {}
 
-    static double find(ChunkStore chunks, double x, double hullY, double z, boolean buoyantOnly) {
-        return find(x, hullY, z, buoyantOnly, (blockX, y, blockZ) -> readWater(chunks, blockX, y, blockZ));
+    static boolean isNavigable(String fluidFX) {
+        return isNavigable(fluidFX, true);
     }
 
-    static double find(double x, double hullY, double z, boolean buoyantOnly, WaterColumn column) {
+    static boolean isNavigable(String fluidFX, boolean allowSlime) {
+        return "Water".equals(fluidFX) || (allowSlime && "Slime".equals(fluidFX));
+    }
+
+    static double find(ChunkStore chunks, double x, double hullY, double z, boolean buoyantOnly) {
+        return sample(chunks, x, hullY, z, buoyantOnly).height();
+    }
+
+    static Surface sample(ChunkStore chunks, double x, double hullY, double z, boolean buoyantOnly) {
+        return sample(x, hullY, z, buoyantOnly, (blockX, y, blockZ) -> readWater(chunks, blockX, y, blockZ));
+    }
+
+    static Surface sample(double x, double hullY, double z, boolean buoyantOnly, WaterColumn column) {
         int blockX = (int) Math.floor(x);
         int blockZ = (int) Math.floor(z);
         int hullBlockY = (int) Math.floor(hullY);
@@ -25,15 +37,16 @@ final class BoatWaterSurface {
                 continue;
             }
             // IdlePhysics treats full-flow water as falling fluid, with no buoyancy.
-            if (buoyantOnly && water.maxLevel() > 1 && water.level() >= water.maxLevel()) {
+            boolean falling = water.maxLevel() > 1 && water.level() >= water.maxLevel();
+            if (buoyantOnly && falling) {
                 continue;
             }
             double surface = y + Math.min(1.0, (double) water.level() / water.maxLevel());
             if (Math.abs(surface - hullY) <= MAX_SURFACE_DISTANCE) {
-                return surface;
+                return new Surface(surface, water.slime(), falling);
             }
         }
-        return Double.NaN;
+        return Surface.NONE;
     }
 
     static boolean touchesFlowingWater(ChunkStore chunks, double x, double hullY, double z) {
@@ -71,7 +84,7 @@ final class BoatWaterSurface {
             return null;
         }
         var fluid = section.getFluid(x, y, z);
-        return fluid != null && "Water".equals(fluid.getFluidFXId()) ? new WaterBlock(level, fluid.getMaxFluidLevel()) : null;
+        return fluid != null && isNavigable(fluid.getFluidFXId()) ? new WaterBlock(level, fluid.getMaxFluidLevel(), "Slime".equals(fluid.getFluidFXId())) : null;
     }
 
     @FunctionalInterface
@@ -79,5 +92,13 @@ final class BoatWaterSurface {
         @Nullable WaterBlock getWater(int x, int y, int z);
     }
 
-    record WaterBlock(int level, int maxLevel) {}
+    record Surface(double height, boolean slime, boolean falling) {
+        static final Surface NONE = new Surface(Double.NaN, false, false);
+    }
+
+    record WaterBlock(int level, int maxLevel, boolean slime) {
+        WaterBlock(int level, int maxLevel) {
+            this(level, maxLevel, false);
+        }
+    }
 }

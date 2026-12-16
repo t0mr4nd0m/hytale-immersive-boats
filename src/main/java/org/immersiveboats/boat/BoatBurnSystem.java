@@ -75,7 +75,7 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
                      @Nonnull Store<EntityStore> store, @Nonnull CommandBuffer<EntityStore> commands) {
         var boat = chunk.getReferenceTo(index);
         var state = chunk.getComponent(index, burning);
-        if (!physics.state().burnOnLava() && (state == null || !state.hasIgnited())) {
+        if (!physics.state().canBurnOnLava() && (state == null || !state.hasIgnited())) {
             if (state != null) {
                 commands.tryRemoveComponent(boat, burning);
             }

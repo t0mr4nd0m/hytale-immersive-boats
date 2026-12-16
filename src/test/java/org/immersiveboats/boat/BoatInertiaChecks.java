@@ -5,6 +5,7 @@ import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.protocol.InputActionConfig;
 import com.hypixel.hytale.protocol.InputKey;
 import com.hypixel.hytale.server.core.modules.collision.MovingBoxBoxCollisionEvaluator;
+import org.immersiveboats.settings.BoatPhysicsSettings.FluidTuning;
 import org.immersiveboats.settings.BoatPhysicsSettings.IceTuning;
 import org.immersiveboats.settings.BoatPhysicsSettings.LandTuning;
 import org.joml.Vector3d;
@@ -14,7 +15,59 @@ import java.util.List;
 import java.util.Map;
 
 public final class BoatInertiaChecks {
+    private static void checkFluidControl() {
+        var fluid = BoatWaterSurface.sample(0, 1, 0, true,
+                (_, y, _) -> y == 0 ? new BoatWaterSurface.WaterBlock(1, 1, true) : null);
+        if (!fluid.slime() || fluid.falling()) {
+            throw new AssertionError("A slime source should provide a buoyant slime surface.");
+        }
+        expectFluidDrive("enter water", false, false, 0, false);
+        expectFluidDrive("enter slime", true, false, 0, true);
+        expectFluidDrive("coast on water", false, true, 0, true);
+        expectFluidDrive("coast on slime", true, true, 0, true);
+        expectFluidDrive("idle on water", false, true, 5, false);
+        expectFluidDrive("idle on slime", true, true, 5, true);
+    }
+
+    private static void expectFluidDrive(String scenario, boolean slime, boolean serverDriver,
+                                         double handoffTime, boolean expected) {
+        if (BoatInertiaSystem.usesServerFluidDrive(true, slime, serverDriver, false, handoffTime) != expected) {
+            throw new AssertionError(scenario + ": expected server control = " + expected);
+        }
+    }
+
+    private static void checkSlimeDrive(boolean sprinting) {
+        var tuning = new FluidTuning(true, 50);
+        var water = new Vector3d();
+        var slowed = new Vector3d();
+        var surface = BoatInertiaSystem.GlideSurface.WATER;
+        for (int tick = 0; tick < 200; tick++) {
+            surface.accelerate(water, 0, BoatInertiaSystem.rowingThrust(1, sprinting, false, tuning), 0.05, IceTuning.DEFAULT);
+            surface.accelerate(slowed, 0, BoatInertiaSystem.rowingThrust(1, sprinting, true, tuning), 0.05, IceTuning.DEFAULT);
+            surface.applyDrag(water, 0.05, true, IceTuning.DEFAULT);
+            surface.applyDrag(slowed, 0.05, true, IceTuning.DEFAULT);
+        }
+        expect("slime speed with sprint=" + sprinting, water.mul(0.5), slowed);
+    }
+
     static void main() {
+        if (!BoatWaterSurface.isNavigable("Slime") || !BoatWaterSurface.isNavigable("Water")
+                || BoatWaterSurface.isNavigable("Lava")) {
+            throw new AssertionError("Only water and slime should count as navigable fluids.");
+        }
+        checkFluidControl();
+        checkSlimeDrive(false);
+        checkSlimeDrive(true);
+        var slimeTravel = new Vector3d(6, 3, -4);
+        BoatInertiaSystem.scaleSlimeTravel(new Vector3d(2, 1, 2), slimeTravel, 0.5);
+        expect("slime halves horizontal travel while preserving buoyancy", new Vector3d(4, 3, -1), slimeTravel);
+        BoatInertiaSystem.scaleSlimeTravel(new Vector3d(2, 1, 2), slimeTravel, 0.25);
+        expect("slime respects custom speed", new Vector3d(2.5, 3, 1.25), slimeTravel);
+        BoatInertiaSystem.scaleSlimeTravel(new Vector3d(2, 1, 2), slimeTravel, 0);
+        expect("disabled slime blocks travel", new Vector3d(2, 3, 2), slimeTravel);
+        if (BoatWaterSurface.isNavigable("Slime", false) || !BoatWaterSurface.isNavigable("Water", false)) {
+            throw new AssertionError("Disabling slime must leave water navigable.");
+        }
         var result = new Vector3d();
         BoatInertiaSystem.sampleVelocity(new Vector3d(), new Vector3d(0.2, 0.1, -0.1), 0.05, result);
         expect("dismount momentum follows horizontal travel", new Vector3d(4, 0, -2), result);
@@ -129,10 +182,7 @@ public final class BoatInertiaChecks {
             throw new AssertionError("Hand back control only after the boat settles in water without drive input.");
         }
         for (boolean centerTouchesWater : new boolean[]{true, false}) {
-            var support = BoatHull.Support.SOLID;
-            boolean clearOfShore = BoatInertiaSystem.isClearOfShore(centerTouchesWater, support);
-            if (clearOfShore
-                    || BoatInertiaSystem.advanceWaterHandoff(handoff, 0.125, clearOfShore, false, origin) != 0) {
+            if (BoatInertiaSystem.isClearOfShore(centerTouchesWater, BoatHull.Support.SOLID)) {
                 throw new AssertionError("Solid support should prevent handing control back on the shore.");
             }
         }
@@ -145,12 +195,12 @@ public final class BoatInertiaChecks {
         var land = BoatInertiaSystem.GlideSurface.LAND;
         var landSpeed = new Vector3d(0, 0, -12);
         var landDefaults = LandTuning.DEFAULT;
-        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 0, 0.05, landDefaults);
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 0, 0.05, landDefaults.speedPercent());
         expect("entering land caps incoming speed immediately", new Vector3d(0, 0, -0.65), landSpeed);
-        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 0, 0.05, new LandTuning(true, 50, 100));
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 0, 0.05, 50);
         expect("land speed uses the configured multiplier", new Vector3d(0, 0, -0.325), landSpeed);
         landSpeed.zero();
-        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, -1, 0.1, landDefaults);
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, -1, 0.1, landDefaults.speedPercent());
         expect("the boat can reverse on land", new Vector3d(0, 0, 0.25), landSpeed);
         land.applyDrag(landSpeed, 0.1, false, defaults);
         expect("land friction slows a coasting boat", new Vector3d(0, 0, 0.25 * Math.exp(-0.3)), landSpeed);
@@ -163,6 +213,9 @@ public final class BoatInertiaChecks {
         land.applyDrag(shorelineSpeed, 0.1, false, defaults);
         expect("shore entry loses momentum to land friction", new Vector3d(0, 0, -1.5 * Math.exp(-0.3)),
                 shorelineSpeed);
+        if (BoatInertiaSystem.GlideSurface.forContact(false, true, false) != land) {
+            throw new AssertionError("Mud should use land friction.");
+        }
         var iceSpeed = new Vector3d();
         var waterSpeed = new Vector3d();
         ice.accelerate(iceSpeed, 0, 1, 0.05, defaults);

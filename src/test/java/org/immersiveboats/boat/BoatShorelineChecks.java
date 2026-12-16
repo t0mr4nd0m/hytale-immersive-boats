@@ -2,8 +2,10 @@ package org.immersiveboats.boat;
 
 import com.hypixel.hytale.math.shape.Box;
 import org.immersiveboats.settings.BoatPhysicsSettings;
+import org.immersiveboats.settings.FluidSettingsChecks;
 import org.joml.Vector3d;
 
+import java.io.IOException;
 import java.util.Map;
 
 public final class BoatShorelineChecks {
@@ -12,7 +14,8 @@ public final class BoatShorelineChecks {
     private static final double BOW_TOWARD_LAND = 0;
     private static final double BOW_TOWARD_WATER = Math.PI;
 
-    static void main() {
+    static void main() throws IOException {
+        FluidSettingsChecks.verify();
         var waterSide = new Vector3d(0.5, 0, 1.5);
         check("bow over shore", waterSide, BOW_TOWARD_LAND, BoatHull.Support.NONE, false);
         check("stern short of shore", waterSide, BOW_TOWARD_WATER, BoatHull.Support.NONE, false);
@@ -26,7 +29,8 @@ public final class BoatShorelineChecks {
         check("wet bow, no support", landSide, BOW_TOWARD_WATER, BoatHull.Support.NONE, false);
         for (boolean ice : new boolean[]{false, true}) {
             for (boolean land : new boolean[]{false, true}) {
-                checkSurfaceSettings(ice, land);
+                checkSurfaceSettings(ice, land, false);
+                checkSurfaceSettings(ice, land, true);
             }
         }
         checkLava("full lava at the bow", 1.05, 1, true);
@@ -39,7 +43,7 @@ public final class BoatShorelineChecks {
         checkShorelineTransitions();
         checkResidualCurrentHandoff();
         System.out.println("Passed 4 shoreline movement scenarios.");
-        System.out.println("Passed 8 shoreline, 32 surface interaction, 8 lava contact and heating, and 13 water surface cases.");
+        System.out.println("Passed 8 shoreline, 72 surface interaction, 8 lava contact and heating, and 13 water surface cases.");
     }
 
     private static void checkResidualCurrentHandoff() {
@@ -172,8 +176,8 @@ public final class BoatShorelineChecks {
 
     private static void checkSurface(String scenario, double hullY, boolean buoyantOnly,
                                      Map<Integer, BoatWaterSurface.WaterBlock> column, double expected) {
-        double actual = BoatWaterSurface.find(-0.2, hullY, -1.2, buoyantOnly,
-                (x, y, z) -> x == -1 && z == -2 ? column.get(y) : null);
+        double actual = BoatWaterSurface.sample(-0.2, hullY, -1.2, buoyantOnly,
+                (x, y, z) -> x == -1 && z == -2 ? column.get(y) : null).height();
         if (Double.compare(expected, actual) != 0) {
             throw new AssertionError(scenario + ": expected water surface " + expected + ", got " + actual);
         }
@@ -189,15 +193,21 @@ public final class BoatShorelineChecks {
         }
     }
 
-    private static void checkSurfaceSettings(boolean ice, boolean land) {
+    private static BoatPhysicsSettings.State surfaceSettings(boolean ice, boolean land, boolean mud) {
         var defaults = BoatPhysicsSettings.IceTuning.DEFAULT;
-        var settings = new BoatPhysicsSettings.State(true,
+        return new BoatPhysicsSettings.State(true,
                 new BoatPhysicsSettings.IceTuning(ice, defaults.acceleration(), defaults.maxSpeed(),
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
-                new BoatPhysicsSettings.LandTuning(land, 100, 100), true);
-        String scenario = "Ice enabled=" + ice + ", land enabled=" + land;
+                new BoatPhysicsSettings.LandTuning(land, 100, 100), true,
+                new BoatPhysicsSettings.FluidTuning(mud, 80), new BoatPhysicsSettings.FluidTuning(true, 50));
+    }
+
+    private static void checkSurfaceSettings(boolean ice, boolean land, boolean mud) {
+        var settings = surfaceSettings(ice, land, mud);
+        String scenario = "Ice enabled=" + ice + ", land enabled=" + land + ", mud enabled=" + mud;
         expectPickup(scenario + ", on ice", settings, BoatHull.Support.ICE, false, false, !ice);
+        expectPickup(scenario + ", on mud", settings, BoatHull.Support.MUD, false, false, !mud);
         expectPickup(scenario + ", on land", settings, BoatHull.Support.SOLID, false, false, !land);
         expectPickup(scenario + ", ice support with a wet tip", settings, BoatHull.Support.ICE, false, true, !ice);
         expectPickup(scenario + ", land support with a wet tip", settings, BoatHull.Support.SOLID, false, true, !land);
@@ -213,7 +223,8 @@ public final class BoatShorelineChecks {
         BoatHull.WaterColumn water = (_, z, minY, maxY, keel) -> z >= 0 && minY <= -1 && maxY > -1 && keel <= 0;
         var defaults = new BoatPhysicsSettings.State(true, BoatPhysicsSettings.IceTuning.DEFAULT,
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
-                BoatPhysicsSettings.LandTuning.DEFAULT, true);
+                BoatPhysicsSettings.LandTuning.DEFAULT, true,
+                new BoatPhysicsSettings.FluidTuning(true, 100), new BoatPhysicsSettings.FluidTuning(true, 50));
         expectPickup(scenario, defaults, support, hull.centerTouchesWater(position, water),
                 hull.touchesWater(position, water), collectible);
     }

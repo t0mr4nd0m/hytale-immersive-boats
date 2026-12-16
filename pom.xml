@@ -4,7 +4,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>T0mR4nD0m</groupId>
     <artifactId>immersive-boats</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.2</version>
     <name>Immersive Boats</name>
     <description>Overhauls navigation in Hytale by turning boats into dynamic, physical objects with real weight, momentum, and environmental interactions — plus a few quality-of-life improvements and visual details that bring sailing to life.</description>
 

@@ -25,8 +25,13 @@ public final class BoatPhysicsSettings {
     private static final String LAND_SPEED = "land-speed-percent";
     private static final String LAND_STAMINA = "land-stamina-percent";
 
+    private static final String MUD_ENABLED = "boats-on-mud";
+    private static final String MUD_SPEED = "mud-speed-percent";
+    private static final String SLIME_ENABLED = "boats-on-slime";
+    private static final String SLIME_SPEED = "slime-speed-percent";
+
     static final State DEFAULTS = new State(true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
-            LandTuning.DEFAULT, true);
+            LandTuning.DEFAULT, true, new FluidTuning(true, 100), new FluidTuning(true, 50));
 
     private final Path file;
     private volatile State state = DEFAULTS;
@@ -48,6 +53,8 @@ public final class BoatPhysicsSettings {
             properties.load(input);
         }
         var defaults = IceTuning.DEFAULT;
+        int landSpeed = readNumber(properties, LAND_SPEED, LandTuning.DEFAULT.speedPercent(),
+                LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT);
         state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)), new IceTuning(
                 !"false".equalsIgnoreCase(properties.getProperty(ICE_ENABLED)),
                 readNumber(properties, ICE_ACCELERATION, defaults.acceleration(), 1, 15),
@@ -61,9 +68,13 @@ public final class BoatPhysicsSettings {
                 new FallTuning(!"false".equalsIgnoreCase(properties.getProperty(DISMOUNT_ON_FALL)),
                         readNumber(properties, FALL_HEIGHT, FallTuning.DEFAULT.height(), 0, FallTuning.MAX_HEIGHT)),
                 new LandTuning(!"false".equalsIgnoreCase(properties.getProperty(LAND_ENABLED)),
-                        readNumber(properties, LAND_SPEED, LandTuning.DEFAULT.speedPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT),
+                        landSpeed,
                         readNumber(properties, LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
-                !"false".equalsIgnoreCase(properties.getProperty(BURN_ON_LAVA)));
+                !"false".equalsIgnoreCase(properties.getProperty(BURN_ON_LAVA)),
+                new FluidTuning(!"false".equalsIgnoreCase(properties.getProperty(MUD_ENABLED)),
+                        readNumber(properties, MUD_SPEED, landSpeed, LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
+                new FluidTuning(!"false".equalsIgnoreCase(properties.getProperty(SLIME_ENABLED)),
+                        readNumber(properties, SLIME_SPEED, DEFAULTS.slime().speedPercent(), 1, 100)));
     }
 
     synchronized void saveChanges(State initial, State submitted) throws IOException {
@@ -88,6 +99,10 @@ public final class BoatPhysicsSettings {
         properties.setProperty(LAND_ENABLED, Boolean.toString(updated.land().enabled()));
         properties.setProperty(LAND_SPEED, Integer.toString(updated.land().speedPercent()));
         properties.setProperty(LAND_STAMINA, Integer.toString(updated.land().staminaPercent()));
+        properties.setProperty(MUD_ENABLED, Boolean.toString(updated.mud().enabled()));
+        properties.setProperty(MUD_SPEED, Integer.toString(updated.mud().speedPercent()));
+        properties.setProperty(SLIME_ENABLED, Boolean.toString(updated.slime().enabled()));
+        properties.setProperty(SLIME_SPEED, Integer.toString(updated.slime().speedPercent()));
         Files.createDirectories(file.getParent());
         Path temporary = Files.createTempFile(file.getParent(), file.getFileName() + "-", ".tmp");
         try {
@@ -133,7 +148,9 @@ public final class BoatPhysicsSettings {
                         oldLand.enabled() == newLand.enabled() ? currentLand.enabled() : newLand.enabled(),
                         oldLand.speedPercent() == newLand.speedPercent() ? currentLand.speedPercent() : newLand.speedPercent(),
                         oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()),
-                initial.burnOnLava() == submitted.burnOnLava() ? currentState.burnOnLava() : submitted.burnOnLava());
+                initial.burnOnLava() == submitted.burnOnLava() ? currentState.burnOnLava() : submitted.burnOnLava(),
+                currentState.mud().merge(initial.mud(), submitted.mud()),
+                currentState.slime().merge(initial.slime(), submitted.slime()));
     }
 
     private static int readNumber(Properties properties, String key, int fallback, int min, int max) {
@@ -172,8 +189,31 @@ public final class BoatPhysicsSettings {
         public static final LandTuning DEFAULT = new LandTuning(true, DEFAULT_PERCENT, DEFAULT_PERCENT);
     }
 
+    public record FluidTuning(boolean enabled, int speedPercent) {
+        private FluidTuning merge(FluidTuning initial, FluidTuning submitted) {
+            return new FluidTuning(initial.enabled == submitted.enabled ? enabled : submitted.enabled,
+                    initial.speedPercent == submitted.speedPercent ? speedPercent : submitted.speedPercent);
+        }
+
+        public double speedFactor() {
+            return enabled ? speedPercent / 100.0 : 0;
+        }
+    }
+
     public record State(boolean enabled, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,
-                        boolean burnOnLava) {
+                        boolean burnOnLava, FluidTuning mud, FluidTuning slime) {
+        public boolean canBurnOnLava() {
+            return enabled && burnOnLava;
+        }
+
+        public boolean canDriveOnMud() {
+            return enabled && mud.enabled();
+        }
+
+        public boolean canDriveOnSlime() {
+            return enabled && slime.enabled();
+        }
+
         public boolean canDriveOnIce() {
             return enabled && ice.enabled();
         }

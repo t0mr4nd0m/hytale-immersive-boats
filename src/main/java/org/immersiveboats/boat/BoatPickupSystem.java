@@ -142,12 +142,12 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         var hull = BoatHull.forBoat(bounds, yaw);
         var burnState = accessor.getComponent(target, burning);
         if ((burnState != null && burnState.hasIgnited())
-                || (settings.burnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(chunks, position, hull)))) {
+                || (settings.canBurnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(chunks, position, hull)))) {
             return true;
         }
-        return isPickupBlocked(hull.centerTouchesWater(chunks, position), settings,
+        return isPickupBlocked(hull.centerTouchesWater(chunks, position, settings.canDriveOnSlime()), settings,
                 () -> BoatHull.supportBelow(accessor, position, bounds, yaw),
-                () -> hull.touchesWater(chunks, position, true));
+                () -> hull.touchesWater(chunks, position, true, settings.canDriveOnSlime()));
     }
 
     static boolean isPickupBlocked(boolean centerTouchesWater, BoatPhysicsSettings.State settings,
@@ -157,6 +157,7 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         }
         return switch (support.get()) {
             case ICE -> settings.canDriveOnIce();
+            case MUD -> settings.canDriveOnMud();
             case SOLID -> settings.canDriveOnLand();
             case NONE -> touchesWater.getAsBoolean();
         };
