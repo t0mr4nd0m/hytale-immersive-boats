@@ -53,8 +53,7 @@ final class BoatEnvironment {
         if (iceEnabled && support == BoatHull.Support.ICE) {
             afloat = false;
         }
-        var handoffSupport = serverDriver && afloat && support == BoatHull.Support.NONE ? probeSupport.get() : support;
-        return new Contact(surface, afloat, support, handoffSupport);
+        return new Contact(surface, afloat, support);
     }
 
     boolean hasBuoyantWater(boolean serverDriver, Contact contact) {
@@ -72,12 +71,12 @@ final class BoatEnvironment {
     }
 
     boolean hullTouchesWater() {
-        return hull.touchesWater(chunks, position, false, true);
+        return hull.touchesWater(chunks, position, false);
     }
 
     BoatHull.Support supportBelow() {
         return BoatHull.supportBelow(commands, position, bounds, yaw);
     }
 
-    record Contact(double waterSurface, boolean afloat, BoatHull.Support support, BoatHull.Support handoffSupport) {}
+    record Contact(double waterSurface, boolean afloat, BoatHull.Support support) {}
 }

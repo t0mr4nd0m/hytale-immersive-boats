@@ -3,13 +3,10 @@ package org.immersiveboats.boat;
 enum BoatMovement {
     NONE, STEP, DRIVE, COAST, DRIFT_WITH_IMPACTS, AIR;
 
-    static BoatMovement piloted(boolean serverDriven, boolean nativeNpcHit, boolean steppingAshore,
+    static BoatMovement piloted(boolean serverDriven, boolean nativeNpcHit,
                                 boolean landDriveBlocked, boolean canGlide, BoatHull.Support support) {
         if (!serverDriven || nativeNpcHit) {
             return NONE;
-        }
-        if (steppingAshore) {
-            return STEP;
         }
         if (!landDriveBlocked && canGlide) {
             return DRIVE;

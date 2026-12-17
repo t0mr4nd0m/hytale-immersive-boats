@@ -18,7 +18,7 @@ import com.hypixel.hytale.component.dependency.Order;
 import com.hypixel.hytale.component.dependency.SystemDependency;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.tick.EntityTickingSystem;
-import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
+import com.hypixel.hytale.protocol.packets.interaction.Dismount;
 import com.hypixel.hytale.server.core.asset.type.entityeffect.config.EntityEffect;
 import com.hypixel.hytale.server.core.entity.effect.EffectControllerComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
@@ -26,7 +26,9 @@ import com.hypixel.hytale.server.core.modules.entity.component.Interactable;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.system.TransformSystems;
+import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.modules.physics.component.Velocity;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.ParticleUtil;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
@@ -50,12 +52,15 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
             new SystemDependency<>(Order.BEFORE, TransformSystems.EntityTrackerUpdate.class));
 
     private final ComponentType<EntityStore, Burning> burning;
+    private final ComponentType<EntityStore, BoatInertiaSystem.Inertia> inertia;
     private final BoatPhysicsSettings physics;
     private final Query<EntityStore> query = Query.and(
             BoatComponent.getComponentType(), TransformComponent.getComponentType());
 
-    public BoatBurnSystem(ComponentType<EntityStore, Burning> burning, BoatPhysicsSettings physics) {
+    public BoatBurnSystem(ComponentType<EntityStore, Burning> burning,
+                          ComponentType<EntityStore, BoatInertiaSystem.Inertia> inertia, BoatPhysicsSettings physics) {
         this.burning = burning;
+        this.inertia = inertia;
         this.physics = physics;
     }
 
@@ -107,15 +112,15 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
             applyFireEffect(boat, index, chunk, commands);
         } else {
             state.secondsLeft -= dt;
-            if (state.secondsLeft <= 0) {
-                var surface = finalFlamePosition(chunks, position, hull);
-                commands.tryRemoveEntity(boat, RemoveReason.REMOVE);
-                commands.run(currentStore -> ParticleUtil.spawnParticleEffect(FINAL_FLAME, surface, currentStore));
-                return;
-            }
         }
 
         disableBoarding(boat, index, chunk, commands);
+        if (state.secondsLeft <= 0) {
+            var surface = finalFlamePosition(chunks, position, hull);
+            commands.tryRemoveEntity(boat, RemoveReason.REMOVE);
+            commands.run(currentStore -> ParticleUtil.spawnParticleEffect(FINAL_FLAME, surface, currentStore));
+            return;
+        }
         if (hull == null) {
             return;
         }
@@ -142,8 +147,8 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         }
     }
 
-    private static void disableBoarding(Ref<EntityStore> boat, int index, ArchetypeChunk<EntityStore> chunk,
-                                        CommandBuffer<EntityStore> commands) {
+    private void disableBoarding(Ref<EntityStore> boat, int index, ArchetypeChunk<EntityStore> chunk,
+                                 CommandBuffer<EntityStore> commands) {
         var interactableType = Interactable.getComponentType();
         if (chunk.getComponent(index, interactableType) != null) {
             commands.tryRemoveComponent(boat, interactableType);
@@ -153,15 +158,25 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         if (riders == null) {
             return;
         }
-        var mountedType = MountedComponent.getComponentType();
+        var networkId = chunk.getComponent(index, NetworkId.getComponentType());
         for (var rider : riders.getPassengers()) {
-            if (!rider.isValid()) {
-                continue;
-            }
-            var mounted = commands.getComponent(rider, mountedType);
-            if (mounted != null && boat.equals(mounted.getMountedToEntity())) {
-                commands.tryRemoveComponent(rider, mountedType);
-            }
+            commands.run(store -> {
+                if (!rider.isValid() || rider.getStore() != store) return;
+                var mountedType = MountedComponent.getComponentType();
+                var mounted = store.getComponent(rider, mountedType);
+                if (mounted == null || !boat.equals(mounted.getMountedToEntity())) return;
+                var state = boat.isValid() ? store.getComponent(boat, inertia) : null;
+                if (state != null && rider.equals(state.serverDriver())) {
+                    state.stopRowing(store, boat);
+                    state.setServerDriver(null);
+                }
+                var player = store.getComponent(rider, PlayerRef.getComponentType());
+                store.removeComponent(rider, mountedType);
+                // Notify the local rider directly, even if they don't track their own entity.
+                if (player != null && networkId != null) {
+                    player.getPacketHandler().writeNoCache(new Dismount(networkId.getId()));
+                }
+            });
         }
     }
 
@@ -240,10 +255,7 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
             return 0;
         }
         var store = chunks.getStore();
-        // Hytale also stores full lava blocks (Fluid_Lava) separately from flowing lava.
-        var blocks = store.getComponent(ref, BlockSection.getComponentType());
-        var block = blocks == null ? null : BlockType.getAssetMap().getAsset(blocks.get(x, y, z));
-        if (block != null && "Lava".equals(block.getGroup())) {
+        if (BoatWaterSurface.isLavaBlock(store.getComponent(ref, BlockSection.getComponentType()), x, y, z)) {
             return 1;
         }
         var section = store.getComponent(ref, FluidSection.getComponentType());

@@ -16,6 +16,14 @@ public final class BoatShorelineChecks {
 
     static void main() throws IOException {
         FluidSettingsChecks.verify();
+        for (boolean physics : new boolean[]{false, true}) {
+            var state = new BoatPhysicsSettings.State(physics, BoatPhysicsSettings.IceTuning.DEFAULT,
+                    BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
+                    BoatPhysicsSettings.LandTuning.DEFAULT, true, new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50);
+            boolean slime = BoatWaterSurface.isNavigable("Slime");
+            expectPickup("center on slime", state, BoatHull.Support.SOLID, slime, slime, false);
+            expectPickup("hull on slime", state, BoatHull.Support.NONE, false, slime, false);
+        }
         var waterSide = new Vector3d(0.5, 0, 1.5);
         check("bow over shore", waterSide, BOW_TOWARD_LAND, BoatHull.Support.NONE, false);
         check("stern short of shore", waterSide, BOW_TOWARD_WATER, BoatHull.Support.NONE, false);
@@ -41,66 +49,124 @@ public final class BoatShorelineChecks {
         checkLavaHeating();
         checkWaterSurfaces();
         checkShorelineTransitions();
-        checkResidualCurrentHandoff();
-        System.out.println("Passed 4 shoreline movement scenarios.");
-        System.out.println("Passed 8 shoreline, 72 surface interaction, 8 lava contact and heating, and 13 water surface cases.");
+        checkDiagonalBankStart();
+        System.out.println("Passed shoreline movement scenarios.");
+        System.out.println("Passed shoreline, surface interaction, lava contact and heating, and water surface cases.");
     }
 
-    private static void checkResidualCurrentHandoff() {
-        double dt = 0.0625;
-        double landingTime = BoatInertiaSystem.shoreLandingTime(0, true, BoatTrajectory.StepStatus.COMPLETED);
-        double handoffTime = 0;
-        boolean serverDriver = true;
-        var velocity = new Vector3d();
-        var solid = BoatHull.Support.SOLID;
-        var none = BoatHull.Support.NONE;
-        var supports = new BoatHull.Support[]{solid, solid, solid, solid, none, solid, none, none, none, none, none, none};
-        int handoffs = 0;
-        for (int tick = 0; tick < supports.length; tick++) {
-            var support = supports[tick];
-            var contact = BoatEnvironment.classify(1, 0.95, serverDriver, false, false, false, true, () -> support);
-            landingTime = BoatInertiaSystem.advanceShoreLandingTime(landingTime, dt, false, contact.handoffSupport(), false);
-            boolean settling = serverDriver && landingTime > 0;
-            boolean nativeFlow = BoatInertiaSystem.canUseNativeFlow(true, false, settling, contact.handoffSupport(), () -> true);
-            boolean clear = BoatInertiaSystem.isClearOfShore(contact.afloat(), contact.handoffSupport());
-            handoffTime = BoatInertiaSystem.advanceWaterHandoff(handoffTime, dt,
-                    serverDriver && clear && !settling && !nativeFlow, false, velocity);
-            boolean coasting = contact.afloat() && serverDriver && !nativeFlow && handoffTime < 0.25;
-            boolean requested = !nativeFlow
-                    && (coasting || BoatInertiaSystem.keepsServerControl(serverDriver, contact.afloat(), contact.support()));
-            if (requested != serverDriver) {
-                handoffs++;
-            }
-            serverDriver = requested;
-            if (serverDriver != (tick < 9)) {
-                throw new AssertionError("Unexpected controller at shoreline tick " + tick);
-            }
+    private static void checkDiagonalBankStart() {
+        var hull = BoatHull.forBoat(BOUNDS, Math.PI + 0.25);
+        var position = new Vector3d(0.7, 1, 0.5);
+        BoatHull.WaterColumn water = (x, _, _, _, keel) -> x < 0 && keel <= 1;
+        boolean wet = hull.touchesWater(position, water);
+        if (!wet || hull.centerTouchesWater(position, water)) {
+            throw new AssertionError("Only a corner of the diagonal hull should touch water.");
         }
-        if (handoffs != 1) {
-            throw new AssertionError("Residual current must allow a single handoff once the hull clears the shore.");
+        checkGroundedStart(true, true, true);
+        checkGroundedStart(false, true, false);
+        checkGroundedStart(true, false, false);
+    }
+
+    private static void checkGroundedStart(boolean wet, boolean solid, boolean expectedRowing) {
+        boolean start = BoatInertiaSystem.keepGroundedStart(false, true, solid, false, wet);
+        boolean rowing = BoatInertiaSystem.keepGroundedStart(start, false, solid, false, wet);
+        boolean control = BoatInertiaSystem.keepsServerControl(true, wet && !rowing, BoatHull.Support.SOLID, true);
+        record State(boolean started, boolean rowing, boolean control) {}
+        var expected = new State(expectedRowing, expectedRowing, !wet || expectedRowing);
+        var actual = new State(start, rowing, control);
+        if (!expected.equals(actual)) {
+            throw new AssertionError("Grounded start expected " + expected + ", got " + actual);
+        }
+        checkGroundedExit(rowing, wet);
+    }
+
+    private static void checkGroundedExit(boolean rowing, boolean wet) {
+        record Transition(boolean active, boolean solid, boolean afloat, boolean contact) {}
+        for (var step : new Transition[]{
+                new Transition(false, true, false, wet),
+                new Transition(rowing, true, true, wet),
+                new Transition(rowing, false, false, wet),
+                new Transition(rowing, true, false, false)}) {
+            if (BoatInertiaSystem.keepGroundedStart(step.active(), false, step.solid(), step.afloat(), step.contact())) {
+                throw new AssertionError("Unexpected grounded override for " + step);
+            }
         }
     }
 
     private static void checkShorelineTransitions() {
-        var wetBank = BoatEnvironment.classify(1, 0.9, true, false, false, false, true,
-                () -> BoatHull.Support.SOLID);
-        if (!wetBank.afloat() || BoatInertiaSystem.isClearOfShore(true, wetBank.handoffSupport())) {
-            throw new AssertionError("A wet bank or the landing interval must prevent a premature handoff.");
-        } else {
-            BoatInertiaSystem.canUseNativeFlow(true, false, true, BoatHull.Support.NONE, () -> true);
+        var hull = BoatHull.forBoat(BOUNDS, BOW_TOWARD_LAND);
+        var position = new Vector3d(0.5, 1, 0.5);
+        BoatHull.WaterColumn water = (_, z, _, _, keel) -> z < 0 && keel <= 1;
+        if (hull.centerTouchesWater(position, water) || !hull.touchesWater(position, water)) {
+            throw new AssertionError("Only one end of the hull should still be in water.");
+        }
+        expectPickup("grounded with one wet end", surfaceSettings(false, false, false), BoatHull.Support.SOLID,
+                hull.centerTouchesWater(position, water), hull.touchesWater(position, water), false);
+        var noDrive = surfaceSettings(false, false, false);
+        for (boolean serverDriver : new boolean[]{true, false}) {
+            for (double z : new double[]{2.01, 1.99, 1.79, 1.71, 1.69, 1.5, 1, 0.5}) {
+                position.z = z;
+                // The model reaches 2 blocks forward, the navigation probe reaches 1.7.
+                boolean overhangOnlyOrDry = z > 1.7;
+                expectPickup("bow at " + z, noDrive, BoatHull.Support.SOLID,
+                        hull.centerTouchesWater(position, water), hull.touchesWater(position, water), overhangOnlyOrDry);
+                boolean wet = BoatInertiaSystem.touchesNavigableFluid(false,
+                        () -> hull.touchesWater(position, water), () -> false);
+                boolean takeControl = BoatInertiaSystem.keepsServerControl(serverDriver, wet, BoatHull.Support.SOLID, true);
+                if (takeControl != overhangOnlyOrDry) {
+                    throw new AssertionError("Land rowing must continue until the navigation probe reaches fluid.");
+                }
+            }
+        }
+        record Fluid(boolean afloat, boolean hull, boolean current, boolean expected) {}
+        for (var sample : new Fluid[]{
+                new Fluid(true, false, false, true),
+                new Fluid(false, false, true, true),
+                new Fluid(false, true, false, true),
+                new Fluid(false, false, false, false)}) {
+            if (BoatInertiaSystem.touchesNavigableFluid(sample.afloat(), sample::hull, sample::current) != sample.expected()) {
+                throw new AssertionError("Unexpected navigation result for " + sample);
+            }
         }
 
-        var openWater = BoatEnvironment.classify(1, 0.9, true, false, false, false, true,
-                () -> BoatHull.Support.NONE);
-        if (!BoatInertiaSystem.isClearOfShore(openWater.afloat(), openWater.handoffSupport())
-                || !BoatInertiaSystem.canUseNativeFlow(true, false, false, openWater.handoffSupport(), () -> true)
-                || BoatInertiaSystem.advanceWaterHandoff(0, 0.25, true, false, new Vector3d()) != 0.25) {
-            throw new AssertionError("The controller should return to Hytale once the boat is back in open water.");
+        for (var support : new BoatHull.Support[]{BoatHull.Support.MUD, BoatHull.Support.ICE, BoatHull.Support.NONE}) {
+            for (boolean contact : new boolean[]{true, false, true}) {
+                boolean allowed = BoatInertiaSystem.allowsNativeFluid(support == BoatHull.Support.ICE, support == BoatHull.Support.MUD);
+                boolean control = BoatInertiaSystem.keepsServerControl(true, allowed && contact, support, false);
+                if (allowed != (support == BoatHull.Support.NONE) || control == (allowed && contact)) {
+                    throw new AssertionError("Unexpected control on " + support + " with fluid contact " + contact);
+                }
+            }
         }
 
         var dryBank = BoatEnvironment.classify(Double.NaN, 1, false, false, false, false, true,
                 () -> BoatHull.Support.SOLID);
         var approach = new Vector3d(0, 0, 6);
+        var solid = BoatHull.Support.SOLID;
+        for (boolean wet : new boolean[]{true, false}) {
+            for (boolean requested : new boolean[]{true, false}) {
+                if (BoatInertiaSystem.keepsServerControl(false, wet, solid, requested) != (!wet && requested)) {
+                    throw new AssertionError("Land drive requires dry ground and a movement request.");
+                }
+            }
+        }
+        var previous = new Vector3d(position);
+        if (!BoatInertiaSystem.stoppedOnLand(previous, position)
+                || BoatInertiaSystem.stoppedOnLand(previous, new Vector3d(position).add(0, 0, 0.0006))
+                || BoatInertiaSystem.stoppedOnLand(previous, new Vector3d(position).add(0, 0.02, 0))) {
+            throw new AssertionError("Land drive should start on the first stationary sample after native braking.");
+        }
+        if (BoatTrajectory.canStepOnto(solid, true, true, true, 1)
+                || !BoatTrajectory.canStepOnto(solid, false, true, true, 0)
+                || BoatTrajectory.canStepOnto(BoatHull.Support.ICE, true, true, true, 1)
+                || !BoatTrajectory.canStepOnto(BoatHull.Support.ICE, false, true, true, 0)) {
+            throw new AssertionError("Hytale must control piloted climbs onto land and ice.");
+        }
+        for (boolean piloted : new boolean[]{true, false}) {
+            if (BoatInertiaSystem.canPlanSurfaceStep(true, 0.1, piloted, approach) == piloted) {
+                throw new AssertionError("Only unpiloted boats may plan a surface step.");
+            }
+        }
         var entry = BoatInertiaSystem.surfaceEntryVelocity(new Vector3d(), approach, 0.1, 0, 0);
         if (dryBank.support() != BoatHull.Support.SOLID
                 || !BoatInertiaSystem.canPlanSurfaceStep(dryBank.afloat(), 0.1, false, entry)
@@ -200,7 +266,7 @@ public final class BoatShorelineChecks {
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 new BoatPhysicsSettings.LandTuning(land, 100, 100), true,
-                new BoatPhysicsSettings.FluidTuning(mud, 80), new BoatPhysicsSettings.FluidTuning(true, 50));
+                new BoatPhysicsSettings.FluidTuning(mud, 80), 50, 50);
     }
 
     private static void checkSurfaceSettings(boolean ice, boolean land, boolean mud) {
@@ -209,8 +275,9 @@ public final class BoatShorelineChecks {
         expectPickup(scenario + ", on ice", settings, BoatHull.Support.ICE, false, false, !ice);
         expectPickup(scenario + ", on mud", settings, BoatHull.Support.MUD, false, false, !mud);
         expectPickup(scenario + ", on land", settings, BoatHull.Support.SOLID, false, false, !land);
-        expectPickup(scenario + ", ice support with a wet tip", settings, BoatHull.Support.ICE, false, true, !ice);
-        expectPickup(scenario + ", land support with a wet tip", settings, BoatHull.Support.SOLID, false, true, !land);
+        expectPickup(scenario + ", ice support with a wet tip", settings, BoatHull.Support.ICE, false, true, false);
+        expectPickup(scenario + ", mud support with a wet tip", settings, BoatHull.Support.MUD, false, true, false);
+        expectPickup(scenario + ", land support with a wet tip", settings, BoatHull.Support.SOLID, false, true, false);
         expectPickup(scenario + ", center in water near ice", settings, BoatHull.Support.ICE, true, true, false);
         expectPickup(scenario + ", center in water near land", settings, BoatHull.Support.SOLID, true, true, false);
         expectPickup(scenario + ", dry with no support", settings, BoatHull.Support.NONE, false, false, true);
@@ -224,7 +291,7 @@ public final class BoatShorelineChecks {
         var defaults = new BoatPhysicsSettings.State(true, BoatPhysicsSettings.IceTuning.DEFAULT,
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 BoatPhysicsSettings.LandTuning.DEFAULT, true,
-                new BoatPhysicsSettings.FluidTuning(true, 100), new BoatPhysicsSettings.FluidTuning(true, 50));
+                new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50);
         expectPickup(scenario, defaults, support, hull.centerTouchesWater(position, water),
                 hull.touchesWater(position, water), collectible);
     }

@@ -47,10 +47,7 @@ final class BoatTrajectory {
                 blockTop = hit.y + 1.0;
             }
         }
-        if (targetSupport == BoatHull.Support.NONE) {
-            return null;
-        }
-        if (targetSupport == BoatHull.Support.ICE ? !iceEnabled : !hasMomentum || throttle < 0) {
+        if (!canStepOnto(targetSupport, false, iceEnabled, hasMomentum, throttle)) {
             return null;
         }
         double rise = blockTop - (position.y + bounds.min.y);
@@ -77,6 +74,15 @@ final class BoatTrajectory {
         return new SurfaceStep(new Vector3d(position),
                 BoatHull.supportBelow(commands, destination, bounds, yaw) == targetSupport ? destination : lip,
                 SURFACE_STEP_TIME, targetSupport);
+    }
+
+    static boolean canStepOnto(BoatHull.Support support, boolean piloted, boolean iceEnabled,
+                               boolean hasMomentum, int throttle) {
+        return switch (support) {
+            case ICE -> !piloted && iceEnabled;
+            case SOLID -> !piloted && hasMomentum && throttle >= 0;
+            default -> false;
+        };
     }
 
     static StepMotion stepMotion(SurfaceStep step, Vector3d position, double dt) {
@@ -129,15 +135,7 @@ final class BoatTrajectory {
         return result;
     }
 
-    record SurfaceStep(Vector3dc start, Vector3dc destination, double remaining, BoatHull.Support support) {
-        boolean isStillApproaching(Vector3dc velocity) {
-            double dx = destination.x() - start.x();
-            double dz = destination.z() - start.z();
-            // Let the native controller finish its approach before taking over a land step.
-            return support == BoatHull.Support.SOLID
-                    && velocity.x() * dx + velocity.z() * dz > SHORE_COAST_SPEED * Math.hypot(dx, dz);
-        }
-    }
+    record SurfaceStep(Vector3dc start, Vector3dc destination, double remaining, BoatHull.Support support) {}
 
     record StepMotion(Vector3d lift, Vector3d travel, @Nullable SurfaceStep remaining) {}
 

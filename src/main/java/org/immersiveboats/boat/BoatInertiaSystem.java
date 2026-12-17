@@ -36,7 +36,6 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.immersiveboats.boat.BoatTrajectory.SurfaceStep;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.joml.Vector3d;
-import org.joml.Vector3dc;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -51,7 +50,6 @@ import static org.immersiveboats.boat.BoatTrajectory.STOP_SPEED;
 public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     private static final double BOAT_TURN_SPEED = 2.2;
     private static final double WATER_APPROACH_TIME = 0.15;
-    private static final double WATER_HANDOFF_TIME = 0.25;
     static final double MAX_SPEED = 12.0;
     private static final double LAND_MAX_SPEED = 0.65;
     private static final float LAND_STAMINA_PER_SECOND = 1.0f;
@@ -159,7 +157,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 if (state.serverDriver == null) {
                     commands.removeComponent(boat, inertia);
                 } else {
-                    controllerHandoff.queueControllerChange(commands, state, state.serverDriver, boat, false);
+                    controllerHandoff.queueControllerChange(commands, state, state.serverDriver, boat, BoatControllerHandoff.Target.NATIVE);
                 }
             }
             return;
@@ -185,12 +183,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         boolean iceEnabled = settings.canDriveOnIce();
         var npcTuning = settings.npc();
         state.trackDriver(piloted ? driver : null);
-        if (!iceEnabled && state.shore.surfaceStep != null && state.shore.surfaceStep.support() == BoatHull.Support.ICE) {
+        // A driver can board while an empty hull is climbing. Vanilla owns the rest of the climb.
+        if (piloted || (!iceEnabled && state.shore.surfaceStep != null && state.shore.surfaceStep.support() == BoatHull.Support.ICE)) {
             state.shore.surfaceStep = null;
         }
         float yaw = transform.getRotation().yaw();
-        boolean sameServerDriver = BoatControllerHandoff.hasServerControl(state.serverDriver, driver, boat, driverMount);
         boolean nativeDriver = piloted && BoatControllerHandoff.isNativeController(driverMount);
+        boolean sameServerDriver = BoatControllerHandoff.hasServerControl(state.serverDriver, driver, boat, driverMount);
         int throttle = (state.controls.contains(BoatControl.FORWARD) ? 1 : 0)
                 - (state.controls.contains(BoatControl.REVERSE) ? 1 : 0);
         if (throttle < 0) {
@@ -206,11 +205,17 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         state.shore.waterApproachTime = Math.max(0, state.shore.waterApproachTime - dt);
         if (nativeDriver) {
             if (state.piloted && canSampleVelocity(state.previous, position)) {
-                // Native steering has already moved the boat. Scale travel before measuring momentum and collisions.
-                var startSurface = BoatWaterSurface.sample(chunks, hull.worldX(state.previous, hull.x(), hull.z()),
-                        state.previous.y + hull.bottom(), hull.worldZ(state.previous, hull.x(), hull.z()), false);
-                if (startSurface.slime()) {
-                    scaleSlimeTravel(state.previous, position, settings.slime().speedFactor());
+                if (settings.slimeSpeedPercent() < 100 || settings.lavaSpeedPercent() < 100) {
+                    var start = BoatWaterSurface.sample(chunks, hull.worldX(state.previous, hull.x(), hull.z()),
+                            state.previous.y + hull.bottom(), hull.worldZ(state.previous, hull.x(), hull.z()), false);
+                    int speed = switch (start.fluid()) {
+                        case SLIME -> settings.slimeSpeedPercent();
+                        case LAVA -> settings.lavaSpeedPercent();
+                        default -> 100;
+                    };
+                    if (speed < 100) {
+                        scaleFluidTravel(state.previous, position, speed);
+                    }
                 }
                 sampleVelocity(state.previous, position, dt, state.velocity);
                 var travel = position.sub(state.previous, new Vector3d());
@@ -249,33 +254,16 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 (piloted && throttle < 0) || state.shore.shoreMomentum, piloted || iceEnabled || state.shore.waterApproachTime > 0);
         boolean afloat = contact.afloat();
         var support = contact.support();
-        var handoffSupport = contact.handoffSupport();
-        boolean clearOfShore = isClearOfShore(afloat, handoffSupport);
         int turn = (state.controls.contains(BoatControl.LEFT) ? 1 : 0)
                 - (state.controls.contains(BoatControl.RIGHT) ? 1 : 0);
         // The native water controller can report a shortened or zero step when it hits the bank.
         var entryVelocity = surfaceEntryVelocity(state.velocity, state.shore.waterApproach, state.shore.waterApproachTime, yaw, throttle);
         if (state.shore.surfaceStep == null && !nativeNpcHit
                 && canPlanSurfaceStep(afloat, state.shore.waterApproachTime, piloted, entryVelocity)) {
-            var step = BoatTrajectory.planSurfaceStep(commands, position, bounds, yaw, entryVelocity, throttle, iceEnabled);
-            if (step != null) {
-                if (nativeDriver && afloat && step.isStillApproaching(state.velocity)) {
-                    // Keep the approach speed while Hytale is still taking the boat to the bank.
-                    state.shore.rememberApproach(entryVelocity);
-                } else {
-                    state.setSurfaceStep(step);
-                }
-            }
+            state.setSurfaceStep(BoatTrajectory.planSurfaceStep(commands, position, bounds, yaw, entryVelocity,
+                    throttle, iceEnabled));
         }
         boolean steppingAshore = state.shore.surfaceStep != null;
-        // Let Hytale handle a piloted boat in a current. Its idle physics can sink in full-flow water.
-        state.shore.shoreLandingTime = advanceShoreLandingTime(state.shore.shoreLandingTime, dt, throttle < 0,
-                handoffSupport, state.shore.shoreMomentum);
-        boolean settlingOnShore = sameServerDriver && state.shore.shoreLandingTime > 0;
-        // Native clients send absolute positions, so they can overwrite a server-side speed correction.
-        boolean slimeDrive = afloat && fluid.slime() && !fluid.falling();
-        boolean useNativeFlow = !slimeDrive && canUseNativeFlow(piloted, steppingAshore, settlingOnShore,
-                handoffSupport, environment::touchesCurrent);
         // The native water controller moves the hull directly and leaves server Velocity at zero.
         boolean unsupported = false;
         boolean trackFall = settings.fall().enabled() && riders != null && !steppingAshore
@@ -301,67 +289,71 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             // The probe can see a block just before IdlePhysics actually lands on it.
             support = BoatHull.Support.NONE;
         }
-        // Reverse out of the shallows even when the centre probe still reports open water.
-        boolean reversingOffShore = piloted && !dismountDriver && !nativeNpcHit && throttle < 0
-                && support == BoatHull.Support.SOLID && environment.hullTouchesWater();
         boolean onMud = !afloat && support == BoatHull.Support.MUD;
-        boolean onLand = !onMud && (!afloat || reversingOffShore || state.shore.shoreMomentum)
+        boolean onLand = !onMud && (!afloat || state.shore.shoreMomentum)
                 && !onIce && support != BoatHull.Support.NONE;
         boolean hasDriveInput = throttle != 0 || turn != 0;
+        boolean landInput = state.controls.contains(BoatControl.SPRINT) && hasDriveInput;
+        // Keep vanilla braking until the first stationary sample, without a settling timer.
+        boolean landStart = settings.canDriveOnLand() && nativeDriver && landInput && onLand
+                && stoppedOnLand(state.previous, position);
+        boolean landControl = landStart || (settings.canDriveOnLand() && sameServerDriver);
+        boolean fluidContact = piloted && allowsNativeFluid(onIce, onMud)
+                && touchesNavigableFluid(afloat, environment::hullTouchesWater, environment::touchesCurrent);
+        // A wet corner can stop vanilla propulsion while the hull is still resting on the bank.
+        // Only override a stalled start, never a normal approach from dry land.
+        state.shore.groundedStart = keepGroundedStart(state.shore.groundedStart, landStart,
+                landControl && landInput && support == BoatHull.Support.SOLID, afloat, fluidContact);
+        boolean nativeFluid = fluidContact && !state.shore.groundedStart;
         boolean steppingOntoLand = steppingAshore && state.shore.surfaceStep.support() == BoatHull.Support.SOLID;
-        if (dismountDriver || nativeNpcHit || throttle < 0 || (!onLand && !steppingOntoLand)) {
+        if (piloted || nativeNpcHit || throttle < 0 || (!onLand && !steppingOntoLand)) {
             state.shore.shoreMomentum = false;
         } else if (!state.shore.shoreMomentum && (steppingOntoLand || (support == BoatHull.Support.SOLID
-                && (state.shore.waterApproachTime > 0 || nativeDriver)))) {
+                && state.shore.waterApproachTime > 0))) {
             state.velocity.set(shoreCoastVelocity(entryVelocity));
             state.shore.shoreMomentum = state.velocity.lengthSquared() >= STOP_SPEED * STOP_SPEED;
             state.shore.waterApproachTime = 0;
         }
         boolean coastingOnLand = onLand && state.shore.shoreMomentum;
-        if (onLand) {
+        if (onLand && !nativeFluid) {
             state.sprinting = false;
         }
         state.iceMomentum = iceEnabled && !afloat
                 && (onIce || state.iceMomentum && support == BoatHull.Support.NONE);
-        state.shore.waterHandoffTime = advanceWaterHandoff(state.shore.waterHandoffTime, dt,
-                sameServerDriver && clearOfShore && !steppingAshore && !settlingOnShore && !useNativeFlow,
-                hasDriveInput, state.velocity);
-        boolean fluidDrive = usesServerFluidDrive(afloat, slimeDrive, sameServerDriver, useNativeFlow,
-                state.shore.waterHandoffTime);
-        boolean wantsServerControl = piloted && !dismountDriver && !useNativeFlow
-                && (nativeNpcHit || fluidDrive || reversingOffShore || steppingAshore
-                || keepsServerControl(sameServerDriver, afloat, support));
-        // A queued mount change is only visible after the command buffer drains.
-        boolean serverDriven = sameServerDriver && wantsServerControl;
-        boolean fluidBlocked = (onMud && !settings.canDriveOnMud())
-                || (afloat && fluid.slime() && !settings.canDriveOnSlime());
-        boolean landDriveBlocked = onLand && !coastingOnLand && !reversingOffShore
+        boolean wantsServerControl = piloted && !dismountDriver
+                && ((nativeNpcHit && !nativeFluid)
+                || keepsServerControl(sameServerDriver, nativeFluid, support, landControl));
+        boolean serverDriven = wantsServerControl && sameServerDriver;
+        boolean mudBlocked = onMud && !settings.canDriveOnMud();
+        boolean landDriveBlocked = onLand && !coastingOnLand
                 && !(serverDriven && support == BoatHull.Support.SOLID && settings.canDriveOnLand()
-                && !nativeNpcHit && state.controls.contains(BoatControl.SPRINT) && hasDriveInput
+                && !nativeNpcHit && landInput
                 && spendLandStamina(commands, driver, dt, settings.land().staminaPercent()));
-        boolean driveBlocked = landDriveBlocked || fluidBlocked;
-        if (serverDriven && driveBlocked) {
+        boolean driveBlocked = landDriveBlocked || mudBlocked;
+        if ((serverDriven && driveBlocked) || (nativeDriver && wantsServerControl && onLand)) {
             state.velocity.zero();
-        } else if (wantsServerControl && !sameServerDriver && !state.shore.shoreMomentum) {
+        } else if (wantsServerControl && !sameServerDriver && !onLand && !state.shore.shoreMomentum) {
             state.velocity.set(entryVelocity);
         }
         if (afloat && !onLand && !steppingAshore && !nativeNpcHit
                 && entryVelocity == state.velocity && state.velocity.lengthSquared() >= STOP_SPEED * STOP_SPEED) {
             state.shore.rememberApproach(state.velocity);
         }
-        if (state.serverDriver != null && !(dismountDriver && driver.equals(state.serverDriver)) && !serverDriven) {
-            controllerHandoff.queueControllerChange(commands, state, state.serverDriver, boat, false);
+        if (state.serverDriver != null && !(dismountDriver && driver.equals(state.serverDriver))
+                && !serverDriven) {
+            controllerHandoff.queueControllerChange(commands, state, state.serverDriver, boat, BoatControllerHandoff.Target.NATIVE);
         }
-        if (wantsServerControl && nativeDriver) {
-            controllerHandoff.queueControllerChange(commands, state, driver, boat, true);
+        if (state.readyForPassenger(wantsServerControl && nativeDriver ? driver : null)) {
+            controllerHandoff.queueControllerChange(commands, state, driver, boat, BoatControllerHandoff.Target.PASSENGER);
         }
         state.animations.update(commands, boat, driver, state.serverDriver, dismountDriver, wantsServerControl,
-                serverDriven, !afloat && support != BoatHull.Support.NONE, iceEnabled, piloted,
-                throttle, turn, state.sprinting, fluidDrive && clearOfShore);
+                serverDriven, !nativeFluid && !afloat && support != BoatHull.Support.NONE
+                        && !(piloted && support == BoatHull.Support.SOLID && !wantsServerControl), iceEnabled, piloted,
+                throttle, turn, state.sprinting);
         if (!onIce || settings.ice().impactSpin() == 0 || !canSampleVelocity(state.previous, position)) {
             state.angularVelocity = 0;
         }
-        if ((!piloted || serverDriven) && !driveBlocked && !steppingAshore && (onIce || onMud || onLand || fluidDrive)) {
+        if ((!piloted || serverDriven) && !driveBlocked && !steppingAshore && (onIce || onMud || onLand)) {
             // Keep the native heading on the tick we take over the mount.
             float nextYaw = sameServerDriver ? steerBoat(yaw, turn, dt) : yaw;
             if (onIce && state.angularVelocity != 0) {
@@ -383,30 +375,24 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             }
         }
         if (piloted) {
-            var motion = BoatMovement.piloted(serverDriven, nativeNpcHit, steppingAshore,
-                    driveBlocked, onIce || onMud || onLand || fluidDrive, support);
-            if (motion == BoatMovement.STEP) {
-                var step = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning);
-                state.shore.surfaceStep = step.remaining();
-                state.shore.shoreLandingTime = shoreLandingTime(state.shore.shoreLandingTime, steppingOntoLand, step.status());
-            } else if (motion == BoatMovement.DRIVE) {
-                boolean accelerating = throttle != 0 && !coastingOnLand;
+            var motion = BoatMovement.piloted(serverDriven, nativeNpcHit,
+                    driveBlocked, onIce || onMud || onLand, support);
+            if (motion == BoatMovement.DRIVE) {
+                boolean accelerating = throttle != 0;
                 var surface = GlideSurface.forContact(onIce, onMud, onLand);
-                if (surface == GlideSurface.LAND && !coastingOnLand) {
-                    var landTuning = reversingOffShore ? BoatPhysicsSettings.LandTuning.DEFAULT : settings.land();
-                    int speed = onMud ? settings.mud().speedPercent() : landTuning.speedPercent();
-                    GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, speed);
+                if (surface == GlideSurface.LAND) {
+                    int speed = onMud ? settings.mud().speedPercent() : settings.land().speedPercent();
+                    GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, speed, onLand);
                 } else if (accelerating) {
-                    double thrust = rowingThrust(throttle, state.sprinting,
-                            surface == GlideSurface.WATER && slimeDrive, settings.slime());
+                    double thrust = state.sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
                     surface.accelerate(state.velocity, yaw, thrust, dt, settings.ice());
                 }
                 drift(commands, boat, state, position, bounds, yaw, dt, surface, accelerating, settings);
-                if (coastingOnLand && state.velocity.lengthSquared() < STOP_SPEED * STOP_SPEED) {
-                    state.shore.shoreMomentum = false;
+                if (onLand && !state.shore.groundedStart && hull.touchesWater(chunks, position, false)) {
+                    controllerHandoff.queueControllerChange(commands, state, driver, boat, BoatControllerHandoff.Target.NATIVE);
                 }
             } else if (motion == BoatMovement.AIR) {
-                // IdlePhysics has already applied gravity. Carry the horizontal momentum over the edge.
+                // Hytale handles vertical motion. Carry the horizontal momentum over the edge.
                 drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
             } else if (!serverDriven && sameServerDriver) {
                 sampleVelocity(state.previous, position, dt, state.velocity);
@@ -414,7 +400,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             if (serverDriven) {
                 var riderTransform = commands.getComponent(driver, TransformComponent.getComponentType());
                 if (riderTransform != null) {
-                    // The client uses the mount's seat for rendering. Track the rider at the mount on the server.
                     riderTransform.getPosition().set(position);
                 }
             }
@@ -506,30 +491,26 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 state.velocity, cooldown -> state.npcImpactCooldown = cooldown);
     }
 
-
-    static boolean keepsServerControl(boolean alreadyServerDriven, boolean afloat, BoatHull.Support support) {
-        // A probe can see a dry block at the lip of a drop. Only hand control back in water.
-        return !afloat && (alreadyServerDriven || support != BoatHull.Support.NONE);
+    static boolean keepsServerControl(boolean alreadyServerDriven, boolean touchesFluid, BoatHull.Support support,
+                                      boolean landControl) {
+        return !touchesFluid && switch (support) {
+            case SOLID -> landControl;
+            case NONE -> alreadyServerDriven;
+            case ICE, MUD -> true;
+        };
     }
 
-    static boolean usesServerFluidDrive(boolean afloat, boolean slimeDrive, boolean sameServerDriver,
-                                        boolean useNativeFlow, double handoffTime) {
-        return afloat && !useNativeFlow && (slimeDrive || (sameServerDriver && handoffTime < WATER_HANDOFF_TIME));
+    // At a muddy bank the hull can overlap fluid while the boat is still grounded.
+    static boolean allowsNativeFluid(boolean onIce, boolean onMud) {
+        return !onIce && !onMud;
     }
 
-    static boolean canUseNativeFlow(boolean piloted, boolean steppingAshore, boolean settlingOnShore,
-                                    BoatHull.Support support, BooleanSupplier touchesCurrent) {
-        return piloted && !steppingAshore && !settlingOnShore && support == BoatHull.Support.NONE
-                && touchesCurrent.getAsBoolean();
+    static boolean touchesNavigableFluid(boolean afloat, BooleanSupplier hullTouchesWater, BooleanSupplier touchesCurrent) {
+        return afloat || hullTouchesWater.getAsBoolean() || touchesCurrent.getAsBoolean();
     }
 
     static boolean canPlanSurfaceStep(boolean afloat, double approachTime, boolean piloted, Vector3d entryVelocity) {
-        return (afloat || approachTime > 0) && (piloted || entryVelocity.lengthSquared() >= STOP_SPEED * STOP_SPEED);
-    }
-
-    static boolean isClearOfShore(boolean afloat, BoatHull.Support support) {
-        // A centre sample can see water while the edge of the hull is still on the shore.
-        return afloat && support != BoatHull.Support.SOLID;
+        return !piloted && (afloat || approachTime > 0) && entryVelocity.lengthSquared() >= STOP_SPEED * STOP_SPEED;
     }
 
     static Vector3d shoreCoastVelocity(Vector3d approach) {
@@ -538,15 +519,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             coast.normalize(SHORE_COAST_SPEED);
         }
         return coast;
-    }
-
-    static double advanceWaterHandoff(double elapsed, double dt, boolean afloat,
-                                      boolean hasDriveInput, Vector3d velocity) {
-        // A brief water sample at the shoreline must not switch the mount controller.
-        if (!afloat || hasDriveInput || velocity.lengthSquared() >= STOP_SPEED * STOP_SPEED) {
-            return 0;
-        }
-        return Math.min(WATER_HANDOFF_TIME, elapsed + dt);
     }
 
     static Vector3d surfaceEntryVelocity(Vector3d current, Vector3d approach, double remaining, float yaw, int throttle) {
@@ -563,21 +535,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         return remaining > 0 && (current.dot(approach) < 0 || current.lengthSquared() < approach.lengthSquared())
                 ? approach : current;
-    }
-
-    static double shoreLandingTime(double remaining, boolean steppingOntoLand, BoatTrajectory.StepStatus status) {
-        // A finished or blocked shore attempt can leave the hull in the current.
-        // Let it settle before handing control back to the client.
-        return steppingOntoLand && status != BoatTrajectory.StepStatus.IN_PROGRESS ? WATER_HANDOFF_TIME : remaining;
-    }
-
-    static double advanceShoreLandingTime(double remaining, double dt, boolean reversing,
-                                          BoatHull.Support support, boolean shoreMomentum) {
-        if (reversing || remaining <= 0) {
-            return 0;
-        }
-        // Count clear time only after the hull is no longer settling on the bank.
-        return support == BoatHull.Support.SOLID || shoreMomentum ? WATER_HANDOFF_TIME : Math.max(0, remaining - dt);
     }
 
     private BoatTrajectory.StepResult advanceSurfaceStep(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state,
@@ -619,12 +576,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 yaw + turn * BOAT_TURN_SPEED * Math.min(dt, 0.1), Math.TAU);
     }
 
-    static double rowingThrust(int throttle, boolean sprinting, boolean slime, BoatPhysicsSettings.FluidTuning tuning) {
-        double thrust = sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
-        return slime ? thrust * tuning.speedFactor() : thrust;
-    }
-
-    static void scaleSlimeTravel(Vector3d before, Vector3d after, double factor) {
+    static void scaleFluidTravel(Vector3d before, Vector3d after, int speedPercent) {
+        // Leave buoyancy and the native climb onto the bank untouched.
+        double factor = speedPercent / 100.0;
         after.x = before.x + (after.x - before.x) * factor;
         after.z = before.z + (after.z - before.z) * factor;
     }
@@ -741,9 +695,14 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
 
         static void accelerateOnLand(Vector3d velocity, float yaw, double throttle, double dt,
-                                     int speedPercent) {
+                                     int speedPercent, boolean carryMomentum) {
             double speedMultiplier = speedPercent / 100.0;
-            applyThrust(velocity, yaw, throttle, dt, 2.5 * speedMultiplier, LAND_MAX_SPEED * speedMultiplier);
+            double limit = LAND_MAX_SPEED * speedMultiplier;
+            // Thrust cannot increase excess speed. Land friction dissipates it after each step.
+            if (carryMomentum) {
+                limit = Math.max(limit, velocity.length());
+            }
+            applyThrust(velocity, yaw, throttle, dt, 2.5 * speedMultiplier, limit);
         }
 
         private static void applyThrust(Vector3d velocity, float yaw, double throttle, double dt,
@@ -778,12 +737,20 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
     }
 
+    static boolean stoppedOnLand(Vector3d previous, Vector3d position) {
+        return previous.distanceSquared(position) <= 1e-10;
+    }
+
+    static boolean keepGroundedStart(boolean active, boolean landStart, boolean rowingOnSolid,
+                                     boolean afloat, boolean fluidContact) {
+        return (active || landStart) && rowingOnSolid && !afloat && fluidContact;
+    }
+
     private static final class ShoreState {
         private boolean shoreMomentum;
+        private boolean groundedStart;
         private final Vector3d waterApproach = new Vector3d();
         private double waterApproachTime;
-        private double waterHandoffTime;
-        private double shoreLandingTime;
         private SurfaceStep surfaceStep;
 
         private void rememberApproach(Vector3d velocity) {
@@ -799,18 +766,16 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
 
         private void reset() {
             shoreMomentum = false;
+            groundedStart = false;
             waterApproachTime = 0;
-            waterHandoffTime = 0;
-            shoreLandingTime = 0;
             surfaceStep = null;
         }
 
         private void copyFrom(ShoreState source) {
             shoreMomentum = source.shoreMomentum;
+            groundedStart = source.groundedStart;
             waterApproach.set(source.waterApproach);
             waterApproachTime = source.waterApproachTime;
-            waterHandoffTime = source.waterHandoffTime;
-            shoreLandingTime = source.shoreLandingTime;
             surfaceStep = source.surfaceStep;
         }
     }
@@ -827,6 +792,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         private BoatAnimations animations = new BoatAnimations();
         private boolean piloted;
         private Ref<EntityStore> serverDriver;
+        private Ref<EntityStore> refreshDriver;
         private Ref<EntityStore> inputDriver;
         private final EnumSet<BoatControl> controls = EnumSet.noneOf(BoatControl.class);
         private double splashCooldown;
@@ -835,6 +801,22 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         @Nullable
         Ref<EntityStore> serverDriver() {
             return serverDriver;
+        }
+
+        void stopRowing(Store<EntityStore> store, Ref<EntityStore> boat) {
+            animations.clear(store, boat, serverDriver);
+        }
+
+        @Nullable
+        Ref<EntityStore> refreshDriver() {
+            return refreshDriver;
+        }
+
+        // Give the tracker one tick to recreate the hull before changing controller.
+        boolean readyForPassenger(@Nullable Ref<EntityStore> driver) {
+            boolean ready = driver != null && driver.equals(refreshDriver);
+            refreshDriver = ready ? null : driver;
+            return ready;
         }
 
         void setServerDriver(@Nullable Ref<EntityStore> rider) {
@@ -850,22 +832,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             shore.surfaceStep = step;
         }
 
-        void resetAfterTeleport(Vector3dc position) {
-            previous.set(position);
-            velocity.zero();
-            angularVelocity = 0;
-            fallStartY = Double.NaN;
-            iceMomentum = false;
-            shore.reset();
-            impacts.reset();
-        }
-
         void cancelStepForReverse() {
             shore.cancelLandStep();
         }
 
         void trackDriver(@Nullable Ref<EntityStore> driver) {
             if (!Objects.equals(inputDriver, driver)) {
+                refreshDriver = null;
                 controls.clear();
                 shore.reset();
                 inputDriver = driver;

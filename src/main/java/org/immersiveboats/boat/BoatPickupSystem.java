@@ -145,21 +145,22 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
                 || (settings.canBurnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(chunks, position, hull)))) {
             return true;
         }
-        return isPickupBlocked(hull.centerTouchesWater(chunks, position, settings.canDriveOnSlime()), settings,
+        return isPickupBlocked(hull.centerTouchesWater(chunks, position), settings,
                 () -> BoatHull.supportBelow(accessor, position, bounds, yaw),
-                () -> hull.touchesWater(chunks, position, true, settings.canDriveOnSlime()));
+                () -> hull.touchesWater(chunks, position, true));
     }
 
     static boolean isPickupBlocked(boolean centerTouchesWater, BoatPhysicsSettings.State settings,
                                    Supplier<BoatHull.Support> support, BooleanSupplier touchesWater) {
-        if (centerTouchesWater) {
+        // A grounded bow does not prevent the driver from backing into the fluid.
+        if (centerTouchesWater || touchesWater.getAsBoolean()) {
             return true;
         }
         return switch (support.get()) {
             case ICE -> settings.canDriveOnIce();
             case MUD -> settings.canDriveOnMud();
             case SOLID -> settings.canDriveOnLand();
-            case NONE -> touchesWater.getAsBoolean();
+            case NONE -> false;
         };
     }
 }

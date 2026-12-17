@@ -30,11 +30,6 @@ final class BoatImpacts {
         neighbors.clear();
     }
 
-    void reset() {
-        clearHistory();
-        nextNeighbors.clear();
-    }
-
     void copyHistoryFrom(BoatImpacts source) {
         source.neighbors.forEach((entity, point) -> neighbors.put(entity, new Vector3d(point)));
     }

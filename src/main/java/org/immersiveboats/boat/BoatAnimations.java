@@ -1,6 +1,7 @@
 package org.immersiveboats.boat;
 
 import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.ComponentAccessor;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.packets.entities.PlayAnimation;
@@ -28,7 +29,7 @@ final class BoatAnimations {
         return copy;
     }
 
-    void clear(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Ref<EntityStore> serverDriver) {
+    void clear(ComponentAccessor<EntityStore> commands, Ref<EntityStore> boat, Ref<EntityStore> serverDriver) {
         updateBoatAnimation(commands, boat, null);
         updateRiderAnimation(serverDriver, null, null, (rider, animation) -> sendRiderAnimation(commands, rider, animation));
     }
@@ -36,7 +37,7 @@ final class BoatAnimations {
     void update(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Ref<EntityStore> driver,
                 Ref<EntityStore> serverDriver, boolean dismountDriver, boolean wantsServerControl,
                 boolean serverDriven, boolean grounded, boolean iceEnabled, boolean piloted,
-                int throttle, int turn, boolean sprinting, boolean floatingIdle) {
+                int throttle, int turn, boolean sprinting) {
         // Wait for the new controller before replacing the native animation.
         String riderAnimation = null;
         if (dismountDriver) {
@@ -45,9 +46,6 @@ final class BoatAnimations {
             boolean animate = serverDriven || (iceEnabled && grounded
                     && (piloted || hasBoatAnimation() || serverDriver != null));
             String animation = rowingAnimation(throttle, turn, sprinting);
-            if (floatingIdle && "Idle".equals(animation)) {
-                animation = "FloatIdle";
-            }
             updateBoatAnimation(commands, boat, animate ? animation : null);
             if (serverDriven) {
                 riderAnimation = riderRowingAnimation(animation);
@@ -77,12 +75,12 @@ final class BoatAnimations {
         };
     }
 
-    void updateRiderAnimation(Ref<EntityStore> serverDriver,
-                                             Ref<EntityStore> rider, String animation, BiConsumer<Ref<EntityStore>, String> send) {
+    void updateRiderAnimation(Ref<EntityStore> serverDriver, Ref<EntityStore> rider, String animation,
+                              BiConsumer<Ref<EntityStore>, String> send) {
         if (Objects.equals(serverDriver, rider) && Objects.equals(riderAnimation, animation)) {
             return;
         }
-        if (riderAnimation != null && !Objects.equals(serverDriver, rider)) {
+        if (riderAnimation != null && !Objects.equals(serverDriver, rider) && serverDriver != null) {
             send.accept(serverDriver, null);
         }
         if (rider != null) {
@@ -91,7 +89,7 @@ final class BoatAnimations {
         riderAnimation = animation;
     }
 
-    private static void sendRiderAnimation(CommandBuffer<EntityStore> commands, Ref<EntityStore> rider,
+    private static void sendRiderAnimation(ComponentAccessor<EntityStore> commands, Ref<EntityStore> rider,
                                            String animation) {
         if (rider == null || !rider.isValid()) {
             return;
@@ -101,7 +99,7 @@ final class BoatAnimations {
         if (player == null || networkId == null) {
             return;
         }
-        // The passenger controller owns the rider's Movement slot.
+        // Keep the rider's native Movement slot available.
         var slot = AnimationSlot.ServerAction;
         if (animation == null) {
             AnimationUtils.stopAnimation(rider, slot, commands);
@@ -112,7 +110,7 @@ final class BoatAnimations {
         player.getPacketHandler().writeNoCache(new PlayAnimation(networkId.getId(), null, animation, slot));
     }
 
-    void updateBoatAnimation(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat,
+    void updateBoatAnimation(ComponentAccessor<EntityStore> commands, Ref<EntityStore> boat,
                                             String animation) {
         if (Objects.equals(boatAnimation, animation)) {
             return;

@@ -24,7 +24,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 - Land: Boats can be dragged across solid ground, though high friction makes movement slow and heavy.
 
-- Slime & Wet Mud: Boat speed adjusts realistically to the viscosity of red slime, green slime, and wet mud.
+- Mud: Push through thick mud, where heavy resistance slows your boat and makes steering sluggish.
 
 ### Enhanced Physics
 - Real Collisions: Boats are no longer static; they feature real collision boxes and can be dynamically pushed by both players and other entities.
@@ -98,7 +98,7 @@ Open `/boat_settings` to choose how you interact with stranded boats, hide held 
 
 Everyone can view the server settings. Players with the `immersiveboats.settings.admin` permission can edit them. Inactive controls keep their saved values.
 
-**Enable Immersive Boats physics** controls inertia, collisions, ramming, dismounting on falls, and movement on wet mud, slime, ice, and land. Turn it off to use Hytale’s default boat physics.
+**Enable Immersive Boats physics** controls inertia, collisions, ramming, fall ejection, lava ignition, fluid speed limits and movement on wet mud, ice and land. Turn it off to use Hytale’s default boat physics. Player preferences still apply.
 
 #### General physics
 - Choose the minimum fall height at which everyone aboard dismounts.
@@ -109,9 +109,8 @@ Everyone can view the server settings. Players with the `immersiveboats.settings
 #### Collisions
 - Enable NPC collisions, allow ramming damage, and set damage per impact. Ramming requires sprinting at 3 blocks per second or faster.
 
-#### Fluid navigation
-- Enable or disable movement separately for wet mud and slime. Both are enabled by default.
-- A single switch controls both red and green slime.
+#### Mud movement
+- Enable or disable movement on wet mud. It is enabled by default.
 
 #### Ice movement
 - Enable movement on ice and tune acceleration, top speed, inertia, rebound strength, and spin from glancing impacts.
@@ -120,10 +119,17 @@ Everyone can view the server settings. Players with the `immersiveboats.settings
 
 #### Land movement
 - Enable movement on solid ground while holding sprint and adjust speed and stamina consumption.
+- Keep holding sprint and forward while landing. Once the boat stops, it starts moving on land automatically.
 
 <img src="assets/config_server_on-land.png" alt="Land movement settings"/>
 
 The ice and land sliders use a scale from 0 to 100, with 50 as the default.
+
+### Configuration files
+
+The mod stores world settings in `server.properties` and individual preferences under `players/` in its data directory.
+
+On a local save, look under `Saves/<world>/mods/T0mR4nD0m_Immersive Boats/`.
 
 ---
 
@@ -131,22 +137,28 @@ The ice and land sliders use a scale from 0 to 100, with 50 as the default.
 
 ```text
 .
-├── pom.xml                                       # Maven build and Hytale API dependency
+├── pom.xml                                       # Maven build, Hytale API and test executions
+├── assets/                                       # Documentation images
 ├── build/
 │   └── GenerateFoamOpacity.java                  # Generates foam opacity variants during the build
 ├── src/
 │   ├── main/
 │   │   ├── java/org/immersiveboats/
-│   │   │   ├── Plugin.java                       # Plugin entry point
-│   │   │   ├── boat/                             # Boat logic
-│   │   │   └── settings/                         # Settings, command, and UI logic
+│   │   │   ├── Plugin.java                       # Registers systems, components and commands
+│   │   │   ├── boat/                             # Movement, interactions, hazards and visuals
+│   │   │   └── settings/                         # Player preferences, physics settings and menu
 │   │   └── resources/
 │   │       ├── Common/UI/Custom/ImmersiveBoats/  # In-game settings page layout
-│   │       ├── Server/Languages/                 # English and Spanish translations
-│   │       ├── Server/Particles/ImmersiveBoats/  # Wake, foam, and splash particle definitions
+│   │       ├── Server/
+│   │       │   ├── Entity/Effects/               # Boat fire, impact stun and knockdown
+│   │       │   ├── InputActions/                 # Forward, reverse, steering and sprint
+│   │       │   ├── Languages/                    # English and Spanish translations
+│   │       │   └── Particles/ImmersiveBoats/    # Wake, foam, splash and fire particles
 │   │       ├── icon-256.png                      # Mod icon
 │   │       └── manifest.json                     # Hytale plugin metadata
-│   └── test/java/org/immersiveboats/boat/        # Inertia and shoreline checks run by Maven
+│   └── test/java/org/immersiveboats/
+│       ├── boat/                                 # Inertia, controller and shoreline checks
+│       └── settings/                             # Fluid configuration and migration checks
 ├── CHANGELOG.md                                  # Project change log
 └── LICENSE.md                                    # Project licence
 ```
@@ -163,7 +175,7 @@ Run the following command from the project root.
 mvn clean verify
 ```
 
-The build produces `target/immersive-boats-1.0.0.jar`.
+The build produce `target/immersive-boats-<version>.jar`, with the version taken from [pom.xml](pom.xml).
 
 Maven resolves the API from the Hytale release repository. The server provides the API when it loads the plugin.
 

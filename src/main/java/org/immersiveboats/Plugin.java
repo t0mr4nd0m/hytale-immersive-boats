@@ -4,11 +4,11 @@ import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 
 import org.immersiveboats.boat.BoatBurnSystem;
+import org.immersiveboats.boat.BoatHullRefreshSystem;
 import org.immersiveboats.boat.BoatInertiaSystem;
 import org.immersiveboats.boat.BoatKnockdownSystem;
 import org.immersiveboats.boat.BoatPickupSystem;
 import org.immersiveboats.boat.BoatRiderEquipmentSystem;
-import org.immersiveboats.boat.BoatTeleportSystem;
 import org.immersiveboats.boat.BoatWakeSystem;
 import org.immersiveboats.boat.LocalBoatControls;
 import org.immersiveboats.settings.BoatPhysicsSettings;
@@ -51,13 +51,14 @@ public class Plugin extends JavaPlugin {
         registry.registerSystem(wake);
         var inertiaSystem = new BoatInertiaSystem(inertia, pendingKnockdown, physics, wake);
         registry.registerSystem(inertiaSystem);
-        registry.registerSystem(new BoatTeleportSystem(inertia));
+        registry.registerSystem(new BoatHullRefreshSystem(inertia));
+        registry.registerSystem(new BoatHullRefreshSystem.RemoveBeforeSend(inertia));
         inertiaSystem.registerControls(this);
         registry.registerSystem(new BoatKnockdownSystem(pendingKnockdown));
         getCommandRegistry().registerCommand(new BoatSettingsCommand(playerSettings, physics));
         var burning = registry.registerComponent(BoatBurnSystem.Burning.class, "ImmersiveBoats_BurningBoat",
                 BoatBurnSystem.Burning.CODEC);
-        registry.registerSystem(new BoatBurnSystem(burning, physics));
+        registry.registerSystem(new BoatBurnSystem(burning, inertia, physics));
         registry.registerSystem(new BoatPickupSystem(playerSettings, physics, burning));
         var hiddenHeldItems = registry.registerComponent(BoatRiderEquipmentSystem.HiddenHeldItems.class,
                 BoatRiderEquipmentSystem.HiddenHeldItems::new);

@@ -234,18 +234,6 @@ $C.@PageOverlay {
           @InactiveShade #MudEnabledShade {}
         }
 
-        @DependentRow {
-          @SettingRow {
-            Anchor: (Height: 42);
-            @SettingLabel #SlimeEnabledLabel {
-              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
-            }
-            $C.@CheckBox #SlimeEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
-            @SettingStatus #SlimeEnabledStatus { Visible: false; }
-          }
-          @InactiveShade #SlimeEnabledShade {}
-        }
-
         @SectionHeading #IceHeading {}
 
         @DependentRow {

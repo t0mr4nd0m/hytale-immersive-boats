@@ -27,11 +27,11 @@ public final class BoatPhysicsSettings {
 
     private static final String MUD_ENABLED = "boats-on-mud";
     private static final String MUD_SPEED = "mud-speed-percent";
-    private static final String SLIME_ENABLED = "boats-on-slime";
     private static final String SLIME_SPEED = "slime-speed-percent";
+    private static final String LAVA_SPEED = "lava-speed-percent";
 
     static final State DEFAULTS = new State(true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
-            LandTuning.DEFAULT, true, new FluidTuning(true, 100), new FluidTuning(true, 50));
+            LandTuning.DEFAULT, true, new FluidTuning(true, 100), 50, 50);
 
     private final Path file;
     private volatile State state = DEFAULTS;
@@ -73,8 +73,8 @@ public final class BoatPhysicsSettings {
                 !"false".equalsIgnoreCase(properties.getProperty(BURN_ON_LAVA)),
                 new FluidTuning(!"false".equalsIgnoreCase(properties.getProperty(MUD_ENABLED)),
                         readNumber(properties, MUD_SPEED, landSpeed, LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
-                new FluidTuning(!"false".equalsIgnoreCase(properties.getProperty(SLIME_ENABLED)),
-                        readNumber(properties, SLIME_SPEED, DEFAULTS.slime().speedPercent(), 1, 100)));
+                readNumber(properties, SLIME_SPEED, DEFAULTS.slimeSpeedPercent(), 1, 100),
+                readNumber(properties, LAVA_SPEED, DEFAULTS.lavaSpeedPercent(), 1, 100));
     }
 
     synchronized void saveChanges(State initial, State submitted) throws IOException {
@@ -101,8 +101,8 @@ public final class BoatPhysicsSettings {
         properties.setProperty(LAND_STAMINA, Integer.toString(updated.land().staminaPercent()));
         properties.setProperty(MUD_ENABLED, Boolean.toString(updated.mud().enabled()));
         properties.setProperty(MUD_SPEED, Integer.toString(updated.mud().speedPercent()));
-        properties.setProperty(SLIME_ENABLED, Boolean.toString(updated.slime().enabled()));
-        properties.setProperty(SLIME_SPEED, Integer.toString(updated.slime().speedPercent()));
+        properties.setProperty(SLIME_SPEED, Integer.toString(updated.slimeSpeedPercent()));
+        properties.setProperty(LAVA_SPEED, Integer.toString(updated.lavaSpeedPercent()));
         Files.createDirectories(file.getParent());
         Path temporary = Files.createTempFile(file.getParent(), file.getFileName() + "-", ".tmp");
         try {
@@ -150,7 +150,10 @@ public final class BoatPhysicsSettings {
                         oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()),
                 initial.burnOnLava() == submitted.burnOnLava() ? currentState.burnOnLava() : submitted.burnOnLava(),
                 currentState.mud().merge(initial.mud(), submitted.mud()),
-                currentState.slime().merge(initial.slime(), submitted.slime()));
+                initial.slimeSpeedPercent() == submitted.slimeSpeedPercent()
+                        ? currentState.slimeSpeedPercent() : submitted.slimeSpeedPercent(),
+                initial.lavaSpeedPercent() == submitted.lavaSpeedPercent()
+                        ? currentState.lavaSpeedPercent() : submitted.lavaSpeedPercent());
     }
 
     private static int readNumber(Properties properties, String key, int fallback, int min, int max) {
@@ -194,24 +197,16 @@ public final class BoatPhysicsSettings {
             return new FluidTuning(initial.enabled == submitted.enabled ? enabled : submitted.enabled,
                     initial.speedPercent == submitted.speedPercent ? speedPercent : submitted.speedPercent);
         }
-
-        public double speedFactor() {
-            return enabled ? speedPercent / 100.0 : 0;
-        }
     }
 
     public record State(boolean enabled, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,
-                        boolean burnOnLava, FluidTuning mud, FluidTuning slime) {
+                        boolean burnOnLava, FluidTuning mud, int slimeSpeedPercent, int lavaSpeedPercent) {
         public boolean canBurnOnLava() {
             return enabled && burnOnLava;
         }
 
         public boolean canDriveOnMud() {
             return enabled && mud.enabled();
-        }
-
-        public boolean canDriveOnSlime() {
-            return enabled && slime.enabled();
         }
 
         public boolean canDriveOnIce() {

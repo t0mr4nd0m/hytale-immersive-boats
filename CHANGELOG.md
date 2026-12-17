@@ -2,7 +2,24 @@
 
 ## 1.0.2
 
-- You can now use boats on red and green slime and wet mud.
+### Navigation and controls
+
+- Hytale now handles steering, buoyancy and shore entry for piloted boats on water, red and green slime, and lava.
+- Added rowing on wet mud without Sprint. Server admins can disable mud movement independently of land and ice movement.
+- Hold Sprint and a movement key as you reach shore to start rowing on land once the boat stops. You can also reverse this way.
+
+### Fixes
+
+- Fixed a camera jump when moving from a fluid onto land, ice or wet mud.
+- Fixed boats repeatedly switching controllers when turning on wet mud at the water's edge.
+- Fixed boats getting stuck diagonally on a bank with one corner still touching water.
+- Fixed the rowing animation continuing after control returned to Hytale.
+- Fixed riders remaining mounted after a boat burned away. Everyone now dismounts when the boat catches fire.
+- Fixed pickup interaction when the hull overlaps a navigable fluid. You can board a boat that can still sail away from shore.
+
+### Settings
+
+- Added independent `slime-speed-percent`, `mud-speed-percent` and `lava-speed-percent` settings in `server.properties`. Both default to 50% of normal horizontal speed and accept values from 1 to 100.
 - The settings menu now groups related controls, explains key options on hover, and dims inactive settings.
 
 ## 1.0.1
