@@ -20,6 +20,12 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
     static final double ICE_CONTACT_TOLERANCE = 0.01;
     static final double FLUID_CONTACT_DEPTH = 0.09;
     private static final double NAVIGATION_INSET = 0.3;
+    // Boat.blockymodel: the flat Base is 35 x 61 model units, stretched by 1.02 on X,
+    // centred at Z=1.75. At scale 2, 32 units span a block. Normalize to the model hitbox.
+    private static final double BASE_WIDTH_RATIO = (35 * 1.02 / 32) / 1.8;
+    // Models/Vehicles/Boat.json at scale 2 spans [-1.08, 2.0] along Z.
+    private static final double BASE_STERN_FRACTION = ((1.75 - 61 / 2.0) / 32 + 1.08) / 3.08;
+    private static final double BASE_FRONT_FRACTION = ((1.75 + 61 / 2.0) / 32 + 1.08) / 3.08;
     private static final double SUPPORT_PROBE_DEPTH = 0.06;
 
     static Support supportBelow(ComponentAccessor<EntityStore> accessor, Vector3d position, Box bounds, float yaw) {
@@ -78,9 +84,93 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
     }
 
     boolean centerTouchesWater(Vector3d position, WaterColumn water) {
-        int centerX = (int) Math.floor(worldX(position, x, z));
-        int centerZ = (int) Math.floor(worldZ(position, x, z));
-        return waterContact(position, water).test(centerX, centerZ);
+        return probe(position, waterContact(position, water), x, z, null);
+    }
+
+    enum WetEnd { NONE, STERN, STERN_EDGE, BOW, BOW_SIDE_WATER }
+
+    WetEnd wetEnd(ChunkStore chunks, Vector3d position) {
+        return wetEnd(position, (x, z, minY, maxY, keel) ->
+                waterInColumn(chunks, x, z, minY, maxY, keel, true),
+                (x, z, minY, maxY, keel) -> fluidInColumn(chunks, x, z, minY, maxY, keel, false)
+                        == BoatWaterSurface.Fluid.WATER);
+    }
+
+    WetEnd wetEnd(Vector3d position, WaterColumn water) {
+        return wetEnd(position, water, water);
+    }
+
+    WetEnd wetEnd(Vector3d position, WaterColumn fluid, WaterColumn waterOnly) {
+        var contact = waterContact(position, fluid);
+        // Approximate rowing contact at the back and front of the flat base, excluding the pointed bow.
+        if (wetCrossSection(position, contact, false, null)) return WetEnd.STERN;
+        if (wetCrossSection(position, contact, true, null)) return WetEnd.BOW;
+        // A lateral water contact can allow rowing along a bank even with a dry centre.
+        var water = waterContact(position, waterOnly);
+        double width = halfWidth * BASE_WIDTH_RATIO;
+        double bow = sectionZ(true);
+        if (probe(position, water, x - width, bow, null) || probe(position, water, x + width, bow, null)) {
+            return WetEnd.BOW_SIDE_WATER;
+        }
+        return continuousSternEdge(position, contact, x - width) || continuousSternEdge(position, contact, x + width)
+                ? WetEnd.STERN_EDGE : WetEnd.NONE;
+    }
+
+    private boolean continuousSternEdge(Vector3d position, ColumnCheck contact, double lateral) {
+        double stern = sectionZ(false);
+        int sx = (int) Math.floor(worldX(position, lateral, stern));
+        int sz = (int) Math.floor(worldZ(position, lateral, stern));
+        // Require a shared block edge. A diagonal contact or a separate pool does not count.
+        return contact.test(sx, sz) && anyColumn(position, (cx, cz) ->
+                Math.abs(cx - sx) + Math.abs(cz - sz) == 1 && contact.test(cx, cz), NAVIGATION_INSET);
+    }
+
+    private double sectionZ(boolean front) {
+        return z - halfLength + 2 * halfLength * (front ? BASE_FRONT_FRACTION : BASE_STERN_FRACTION);
+    }
+
+    private boolean wetCrossSection(Vector3d position, ColumnCheck contact, boolean front, SampleSink sink) {
+        double localZ = sectionZ(front);
+        double width = halfWidth * BASE_WIDTH_RATIO;
+        // Only the middle stern probe is sufficient by itself.
+        boolean matches = true;
+        for (int side = -1; side <= 1; side++) {
+            if (!front && side != 0 && sink == null) continue;
+            boolean wet = probe(position, contact, x + side * width, localZ, sink);
+            if (front || side == 0) matches &= wet;
+            if (sink == null && !matches) break;
+        }
+        return matches;
+    }
+
+    private boolean probe(Vector3d position, ColumnCheck contact, double localX, double localZ, SampleSink sink) {
+        double px = worldX(position, localX, localZ);
+        double pz = worldZ(position, localX, localZ);
+        boolean wet = contact.test((int) Math.floor(px), (int) Math.floor(pz));
+        if (sink != null) sink.mark(px, pz, wet, false);
+        return wet;
+    }
+
+    interface SampleSink {
+        void mark(double x, double z, boolean wet, boolean column);
+    }
+
+    void debugSamples(ChunkStore chunks, Vector3d position, boolean enhanced, SampleSink sink) {
+        debugSamples(position, (x, z, minY, maxY, keel) ->
+                waterInColumn(chunks, x, z, minY, maxY, keel, true), enhanced, sink);
+    }
+
+    void debugSamples(Vector3d position, WaterColumn water, boolean enhanced, SampleSink sink) {
+        var contact = waterContact(position, water);
+        probe(position, contact, x, z, sink);
+        if (!enhanced) {
+            wetCrossSection(position, contact, false, sink);
+            wetCrossSection(position, contact, true, sink);
+        }
+        anyColumn(position, (cx, cz) -> {
+            sink.mark(cx + 0.5, cz + 0.5, contact.test(cx, cz), true);
+            return false;
+        }, NAVIGATION_INSET);
     }
 
     boolean touchesWater(Vector3d position, WaterColumn water) {
@@ -98,28 +188,34 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
 
     private static boolean waterInColumn(ChunkStore chunks, int x, int z, int minY, int maxY, double keel,
                                          boolean assumeWaterInUnloadedSections) {
+        return fluidInColumn(chunks, x, z, minY, maxY, keel, assumeWaterInUnloadedSections)
+                != BoatWaterSurface.Fluid.NONE;
+    }
+
+    private static BoatWaterSurface.Fluid fluidInColumn(ChunkStore chunks, int x, int z, int minY, int maxY,
+                                                        double keel, boolean assumeWaterInUnloadedSections) {
         for (int y = minY; y < maxY; y++) {
             var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
             if (ref == null || !ref.isValid()) {
                 if (assumeWaterInUnloadedSections) {
-                    return true;
+                    return BoatWaterSurface.Fluid.WATER;
                 }
                 continue;
             }
             var store = chunks.getStore();
             if (BoatWaterSurface.isLavaBlock(store.getComponent(ref, BlockSection.getComponentType()), x, y, z)) {
-                return true;
+                return BoatWaterSurface.Fluid.LAVA;
             }
             var section = store.getComponent(ref, FluidSection.getComponentType());
             var fluid = section == null ? null : section.getFluid(x, y, z);
             if (fluid != null && BoatWaterSurface.isNavigable(fluid.getFluidFXId())) {
                 int level = section.getFluidLevel(x, y, z);
                 if (level > 0 && y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel()) >= keel) {
-                    return true;
+                    return BoatWaterSurface.fluidType(fluid.getId(), fluid.getFluidFXId());
                 }
             }
         }
-        return false;
+        return BoatWaterSurface.Fluid.NONE;
     }
 
     @FunctionalInterface

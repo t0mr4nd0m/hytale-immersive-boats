@@ -75,6 +75,10 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#FallHeightLabel.Text", Message.translation(TRANSLATIONS + "fallHeight"));
         commands.set("#BurnOnLavaLabel.Text", Message.translation(TRANSLATIONS + "burnOnLava"));
         commands.set("#CollisionsHeading.Text", Message.translation(TRANSLATIONS + "collisionsHeading"));
+        commands.set("#EntityPushingLabel.Text", Message.translation(TRANSLATIONS + "entityPushing"));
+        commands.set("#BoatCollisionsLabel.Text", Message.translation(TRANSLATIONS + "boatCollisions"));
+        commands.set("#EntityPushingLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.entityPushing"));
+        commands.set("#BoatCollisionsLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.boatCollisions"));
         commands.set("#NpcCollisionsLabel.Text", Message.translation(TRANSLATIONS + "npcCollisions"));
         commands.set("#NpcDamageEnabledLabel.Text", Message.translation(TRANSLATIONS + "npcDamageEnabled"));
         commands.set("#NpcDamageEnabledLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.npcDamageEnabled"));
@@ -151,6 +155,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     .append("@IceImpactSpin", "#IceImpactSpin.Value")
                     .append("@NpcCollisions", "#NpcCollisions.Value")
                     .append("@NpcDamageEnabled", "#NpcDamageEnabled.Value")
+                    .append("@EntityPushing", "#EntityPushing.Value")
+                    .append("@BoatCollisions", "#BoatCollisions.Value")
                     .append("@NpcDamage", "#NpcDamage.Value")
                     .append("@DismountOnFall", "#DismountOnFall.Value")
                     .append("@FallHeight", "#FallHeight.Value")
@@ -182,6 +188,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         status(commands, "DismountOnFall", fall);
         status(commands, "FallHeight", fall, state.fall().height());
         status(commands, "BurnOnLava", state.canBurnOnLava());
+        status(commands, "EntityPushing", state.enabled() && state.entityPushing());
+        status(commands, "BoatCollisions", state.enabled() && state.boatCollisions());
         status(commands, "NpcCollisions", collisions);
         status(commands, "NpcDamageEnabled", damage);
         status(commands, "NpcDamage", damage, state.npc().damage());
@@ -220,7 +228,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     private static void updateDependencies(UICommandBuilder commands, boolean physics, boolean fall,
                                            boolean collisions, boolean damage, boolean fluids,
                                            boolean mud, boolean ice, boolean land) {
-        setActive(commands, physics, "DismountOnFall", "BurnOnLava", "NpcCollisions", "FluidSpeedControl",
+        setActive(commands, physics, "DismountOnFall", "BurnOnLava", "EntityPushing", "BoatCollisions", "NpcCollisions", "FluidSpeedControl",
                 "IceEnabled", "LandEnabled");
         setActive(commands, physics && fluids, "LavaSpeed", "SlimeSpeed", "TarSpeed", "MudEnabled");
         setActive(commands, physics && fluids && mud, "MudSpeed");
@@ -256,6 +264,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             commands.set("#IceInertia.Value", ICE_INERTIA.toPercent(physicsValues.ice().inertia()));
             commands.set("#IceRebound.Value", ICE_REBOUND.toPercent(physicsValues.ice().rebound()));
             commands.set("#IceImpactSpin.Value", ICE_IMPACT_SPIN.toPercent(physicsValues.ice().impactSpin()));
+            commands.set("#EntityPushing.Value", physicsValues.entityPushing());
+            commands.set("#BoatCollisions.Value", physicsValues.boatCollisions());
             commands.set("#NpcCollisions.Value", physicsValues.npc().collisions());
             commands.set("#NpcDamageEnabled.Value", physicsValues.npc().damageEnabled());
             commands.set("#NpcDamage.Value", physicsValues.npc().damage());
@@ -346,7 +356,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     || isInvalidPercentage(input.iceRebound) || isInvalidPercentage(input.iceImpactSpin)) {
                 return "invalidIceTuning";
             }
-            if (input.npcCollisions == null || input.npcDamageEnabled == null
+            if (input.entityPushing == null || input.boatCollisions == null || input.npcCollisions == null || input.npcDamageEnabled == null
                     || isOutsideRange(input.npcDamage, 1, BoatPhysicsSettings.NpcTuning.MAX_DAMAGE)) {
                 return "invalidNpcTuning";
             }
@@ -359,7 +369,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             }
             var initialIce = initialPhysics.ice();
             var initialLand = initialPhysics.land();
-            submittedPhysics = new BoatPhysicsSettings.State(input.enhancedPhysics,
+            submittedPhysics = new BoatPhysicsSettings.State(input.enhancedPhysics, input.entityPushing, input.boatCollisions,
                     new BoatPhysicsSettings.IceTuning(input.iceEnabled,
                             ICE_ACCELERATION.fromPercent(input.iceAcceleration, initialIce.acceleration()),
                             input.iceMaxSpeed,
@@ -468,6 +478,10 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                         (data, value) -> data.iceRebound = value, data -> data.iceRebound).add()
                 .append(new KeyedCodec<>("@IceImpactSpin", Codec.INTEGER),
                         (data, value) -> data.iceImpactSpin = value, data -> data.iceImpactSpin).add()
+                .append(new KeyedCodec<>("@EntityPushing", Codec.BOOLEAN),
+                        (data, value) -> data.entityPushing = value, data -> data.entityPushing).add()
+                .append(new KeyedCodec<>("@BoatCollisions", Codec.BOOLEAN),
+                        (data, value) -> data.boatCollisions = value, data -> data.boatCollisions).add()
                 .append(new KeyedCodec<>("@NpcCollisions", Codec.BOOLEAN),
                         (data, value) -> data.npcCollisions = value, data -> data.npcCollisions).add()
                 .append(new KeyedCodec<>("@NpcDamageEnabled", Codec.BOOLEAN),
@@ -511,6 +525,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         private Integer iceInertia;
         private Integer iceRebound;
         private Integer iceImpactSpin;
+        private Boolean entityPushing;
+        private Boolean boatCollisions;
         private Boolean npcCollisions;
         private Boolean npcDamageEnabled;
         private Integer npcDamage;

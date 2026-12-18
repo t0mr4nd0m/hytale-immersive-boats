@@ -191,6 +191,30 @@ $C.@PageOverlay {
         @DependentRow {
           @SettingRow {
             Anchor: (Height: 42);
+            @SettingLabel #EntityPushingLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            $C.@CheckBox #EntityPushing { Anchor: (Width: 22, Height: 22, Right: 12); }
+            @SettingStatus #EntityPushingStatus { Visible: false; }
+          }
+          @InactiveShade #EntityPushingShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #BoatCollisionsLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            $C.@CheckBox #BoatCollisions { Anchor: (Width: 22, Height: 22, Right: 12); }
+            @SettingStatus #BoatCollisionsStatus { Visible: false; }
+          }
+          @InactiveShade #BoatCollisionsShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
             @SettingLabel #NpcCollisionsLabel {}
             $C.@CheckBox #NpcCollisions { Anchor: (Width: 22, Height: 22, Right: 12); }
             @SettingStatus #NpcCollisionsStatus { Visible: false; }

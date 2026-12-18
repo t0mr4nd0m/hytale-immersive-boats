@@ -7,7 +7,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Properties;
 
 public final class BoatPhysicsSettings {
-    static final String EDIT_PERMISSION = "immersiveboats.settings.admin";
+    public static final String EDIT_PERMISSION = "immersiveboats.settings.admin";
     private static final String ENABLED = "enhanced-physics";
     private static final String BURN_ON_LAVA = "boats-burn-on-lava";
     private static final String ICE_ENABLED = "boats-on-ice";
@@ -16,6 +16,8 @@ public final class BoatPhysicsSettings {
     private static final String ICE_INERTIA = "ice-inertia";
     private static final String ICE_REBOUND = "ice-rebound";
     private static final String ICE_IMPACT_SPIN = "ice-impact-spin";
+    private static final String BOAT_COLLISIONS = "boat-collisions";
+    private static final String ENTITY_PUSHING = "entity-pushing";
     private static final String NPC_COLLISIONS = "npc-collisions";
     private static final String NPC_DAMAGE_ENABLED = "npc-damage-enabled";
     private static final String NPC_DAMAGE = "npc-damage";
@@ -32,7 +34,7 @@ public final class BoatPhysicsSettings {
     private static final String TAR_SPEED = "tar-speed-percent";
     private static final String LAVA_SPEED = "lava-speed-percent";
 
-    static final State DEFAULTS = new State(true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
+    static final State DEFAULTS = new State(true, true, true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
             LandTuning.DEFAULT, true, new FluidTuning(true, 10), 10, 20, 25, true);
 
     private final Path file;
@@ -61,7 +63,10 @@ public final class BoatPhysicsSettings {
             int legacy = readNumber(properties, "land-speed-percent", 100, 10, 200);
             landSpeed = legacy < 100 ? Math.max(1, Math.round((legacy - 10) * 50f / 90)) : Math.round(legacy / 2f);
         }
-        state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)), new IceTuning(
+        state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)),
+                !"false".equalsIgnoreCase(properties.getProperty(ENTITY_PUSHING)),
+                !"false".equalsIgnoreCase(properties.getProperty(BOAT_COLLISIONS)),
+                new IceTuning(
                 !"false".equalsIgnoreCase(properties.getProperty(ICE_ENABLED)),
                 readNumber(properties, ICE_ACCELERATION, defaults.acceleration(), 1, 15),
                 readIceSpeed(properties, defaults.maxSpeed()),
@@ -100,6 +105,8 @@ public final class BoatPhysicsSettings {
         properties.setProperty(ICE_INERTIA, Integer.toString(updated.ice().inertia()));
         properties.setProperty(ICE_REBOUND, Integer.toString(updated.ice().rebound()));
         properties.setProperty(ICE_IMPACT_SPIN, Integer.toString(updated.ice().impactSpin()));
+        properties.setProperty(BOAT_COLLISIONS, Boolean.toString(updated.boatCollisions()));
+        properties.setProperty(ENTITY_PUSHING, Boolean.toString(updated.entityPushing()));
         properties.setProperty(NPC_COLLISIONS, Boolean.toString(updated.npc().collisions()));
         properties.setProperty(NPC_DAMAGE_ENABLED, Boolean.toString(updated.npc().damageEnabled()));
         properties.setProperty(NPC_DAMAGE, Integer.toString(updated.npc().damage()));
@@ -141,6 +148,8 @@ public final class BoatPhysicsSettings {
         var newLand = submitted.land();
         var currentLand = currentState.land();
         return new State(initial.enabled() == submitted.enabled() ? currentState.enabled() : submitted.enabled(),
+                initial.entityPushing() == submitted.entityPushing() ? currentState.entityPushing() : submitted.entityPushing(),
+                initial.boatCollisions() == submitted.boatCollisions() ? currentState.boatCollisions() : submitted.boatCollisions(),
                 new IceTuning(
                         before.enabled() == after.enabled() ? current.enabled() : after.enabled(),
                         before.acceleration() == after.acceleration() ? current.acceleration() : after.acceleration(),
@@ -223,7 +232,7 @@ public final class BoatPhysicsSettings {
         }
     }
 
-    public record State(boolean enabled, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,
+    public record State(boolean enabled, boolean entityPushing, boolean boatCollisions, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,
                         boolean burnOnLava, FluidTuning mud, int slimeSpeedPercent, int lavaSpeedPercent, int tarSpeedPercent,
                         boolean fluidSpeedControl) {
         public boolean controlsFluidSpeed() {

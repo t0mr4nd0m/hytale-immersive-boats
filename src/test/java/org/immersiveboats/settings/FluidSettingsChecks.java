@@ -32,12 +32,15 @@ public final class FluidSettingsChecks {
                     }
                     var state = config.state();
                     int speed = lava ? 1 : 100;
-                    var changed = new State(state.enabled(), state.ice(), state.npc(), state.fall(), state.land(),
+                    if (!state.entityPushing() || !state.boatCollisions()) {
+                        throw new AssertionError("Existing servers should allow pushing and boat collisions by default.");
+                    }
+                    var changed = new State(state.enabled(), physics, lava, state.ice(), state.npc(), state.fall(), state.land(),
                             state.burnOnLava(), state.mud(), state.slimeSpeedPercent(), speed, state.tarSpeedPercent(), state.fluidSpeedControl());
                     config.saveChanges(state, changed);
                     config.load();
                     if (!config.state().equals(changed)) {
-                        throw new AssertionError("Lava speed must persist independently of ignition and physics.");
+                        throw new AssertionError("Pushing, boat collisions and lava speed must persist independently of ignition and physics.");
                     }
                 }
             }
@@ -52,7 +55,7 @@ public final class FluidSettingsChecks {
             if (!initial.controlsFluidSpeed()) {
                 throw new AssertionError("Existing servers should keep custom fluid speed control by default.");
             }
-            var vanilla = new State(initial.enabled(), initial.ice(), initial.npc(), initial.fall(), initial.land(),
+            var vanilla = new State(initial.enabled(), initial.entityPushing(), initial.boatCollisions(), initial.ice(), initial.npc(), initial.fall(), initial.land(),
                     initial.burnOnLava(), initial.mud(), initial.slimeSpeedPercent(), initial.lavaSpeedPercent(),
                     initial.tarSpeedPercent(), false);
             settings.saveChanges(initial, vanilla);
@@ -66,7 +69,7 @@ public final class FluidSettingsChecks {
             if (!settings.state().equals(initial)) {
                 throw new AssertionError("Re-enabling speed control should restore all saved speeds.");
             }
-            var tarChanged = new State(initial.enabled(), initial.ice(), initial.npc(), initial.fall(), initial.land(),
+            var tarChanged = new State(initial.enabled(), initial.entityPushing(), initial.boatCollisions(), initial.ice(), initial.npc(), initial.fall(), initial.land(),
                     initial.burnOnLava(), initial.mud(), initial.slimeSpeedPercent(), initial.lavaSpeedPercent(), 37, initial.fluidSpeedControl());
             settings.saveChanges(initial, tarChanged);
             // Two admins open the same settings, then edit different fields.
@@ -89,7 +92,7 @@ public final class FluidSettingsChecks {
     }
 
     private static State withMud(State state, FluidTuning mud) {
-        return new State(state.enabled(), state.ice(), state.npc(), state.fall(), state.land(),
+        return new State(state.enabled(), state.entityPushing(), state.boatCollisions(), state.ice(), state.npc(), state.fall(), state.land(),
                 state.burnOnLava(), mud, state.slimeSpeedPercent(), state.lavaSpeedPercent(), state.tarSpeedPercent(), state.fluidSpeedControl());
     }
 }

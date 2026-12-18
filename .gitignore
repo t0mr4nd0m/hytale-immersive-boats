@@ -1,5 +1,6 @@
 /target/
 /.hytale-server/
+/.hytale-server-pre-release/
 /.idea/
 *.iml
 /out/

@@ -3,6 +3,8 @@ package org.immersiveboats.boat;
 import com.hypixel.hytale.math.shape.Box;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.immersiveboats.settings.FluidSettingsChecks;
+import org.immersiveboats.settings.LandInteraction;
+import org.immersiveboats.boat.BoatPickupSystem.Reason;
 import org.joml.Vector3d;
 
 import java.io.IOException;
@@ -16,13 +18,87 @@ public final class BoatShorelineChecks {
 
     static void main() throws IOException {
         FluidSettingsChecks.verify();
+        checkDebugSamples();
         for (boolean physics : new boolean[]{false, true}) {
-            var state = new BoatPhysicsSettings.State(physics, BoatPhysicsSettings.IceTuning.DEFAULT,
+            for (boolean land : new boolean[]{false, true}) {
+                var settings = surfaceSettings(physics, false, land, false);
+                String expected = physics ? (land ? "bothOn" : "physicsOnly") : (land ? "landInactive" : "bothOff");
+                if (!expected.equals(BoatDebugSystem.statusKey(settings))) {
+                    throw new AssertionError("Wrong debug status for physics=" + physics + ", land=" + land);
+                }
+            }
+        }
+        for (boolean physics : new boolean[]{false, true}) {
+            var state = new BoatPhysicsSettings.State(physics, true, true, BoatPhysicsSettings.IceTuning.DEFAULT,
                     BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                     BoatPhysicsSettings.LandTuning.DEFAULT, true, new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50, 100, true);
             boolean slime = BoatWaterSurface.isNavigable("Slime");
+            checkDebugDecision(state);
             expectPickup("center on slime", state, BoatHull.Support.SOLID, slime, slime, false);
             expectPickup("hull on slime", state, BoatHull.Support.NONE, false, slime, false);
+            var hull = BoatHull.forBoat(BOUNDS, Math.PI / 4);
+            var position = new Vector3d(0.5, 0, 0.5);
+            BoatHull.WaterColumn pool = (x, z, _, _, _) -> x < 0 && z < 0;
+            boolean wetCenter = hull.centerTouchesWater(position, pool);
+            boolean wetHull = hull.touchesWater(position, pool);
+            if (wetCenter || !wetHull) {
+                throw new AssertionError("Only the end of the diagonal boat should overlap the pool");
+            }
+            for (var support : BoatHull.Support.values()) {
+                expect("diagonal boat over pool corner, physics=" + physics + ", support=" + support,
+                        !physics && support != BoatHull.Support.NONE,
+                        BoatPickupSystem.surfaceDecision(wetCenter, state, () -> support, () -> wetHull,
+                                () -> hull.wetEnd(position, pool)).collectible);
+            }
+            BoatHull.WaterColumn shore = (x, _, _, _, _) -> x >= 0;
+            if (!physics) {
+                for (int turn = 0; turn < 4; turn++) {
+                    var boat = BoatHull.of(BOUNDS, turn * Math.PI / 2);
+                    BoatHull.WaterColumn edge = (x, z, _, _, _) ->
+                            (x + 0.5) * boat.sin() + (z + 0.5) * boat.cos() < 0;
+                    for (double distance : new double[]{0.84, 0.94}) {
+                        var bank = new Vector3d(distance * boat.sin(), 0, distance * boat.cos());
+                        expect("stern at " + distance + " from shore, turn=" + turn, distance > 0.9,
+                                BoatPickupSystem.surfaceDecision(boat.centerTouchesWater(bank, edge), state,
+                                        () -> BoatHull.Support.SOLID, () -> boat.touchesWater(bank, edge),
+                                        () -> boat.wetEnd(bank, edge)).collectible);
+                    }
+                }
+            }
+            for (double angle : new double[]{-0.3, 0.3}) {
+                var stern = BoatHull.forBoat(BOUNDS, Math.PI / 2 + angle);
+                var beach = new Vector3d(-0.85, 0, 0.5);
+                if (stern.centerTouchesWater(beach, shore) || !stern.touchesWater(beach, shore)) {
+                    throw new AssertionError("The stern should touch water while the hull centre is dry");
+                }
+                expect("reverse off beach, angle=" + angle + ", physics=" + physics, false,
+                        BoatPickupSystem.surfaceDecision(false, state, () -> BoatHull.Support.SOLID,
+                                () -> stern.touchesWater(beach, shore), () -> stern.wetEnd(beach, shore)).collectible);
+                var corner = new Vector3d(-0.90, 0, 0.5);
+                var wetPoints = new java.util.ArrayList<Double>();
+                stern.debugSamples(corner, shore, false, (x, _, wet, column) -> {
+                    if (wet && !column) wetPoints.add(x);
+                });
+                if (wetPoints.size() != 1 || !stern.touchesWater(corner, shore)) {
+                    throw new AssertionError("Expected a single wet stern corner and wet hull columns");
+                }
+                var reason = BoatPickupSystem.surfaceDecision(stern.centerTouchesWater(corner, shore), state,
+                        () -> BoatHull.Support.SOLID, () -> stern.touchesWater(corner, shore),
+                        () -> stern.wetEnd(corner, shore));
+                if (reason != (physics ? Reason.HULL : Reason.GROUNDED)) {
+                    throw new AssertionError("Grounded boat with one wet stern corner: " + reason);
+                }
+            }
+            for (double yaw : new double[]{1.5 * Math.PI - 0.3, 0.5 * Math.PI - 0.3}) {
+                var angled = BoatHull.forBoat(BOUNDS, yaw);
+                var bank = new Vector3d(-0.15 - angled.z() * angled.sin(), 0, 0.5);
+                if (angled.centerTouchesWater(bank, shore)) {
+                    throw new AssertionError("The centre should still be on the bank");
+                }
+                expect("angled boat at straight shore, physics=" + physics + ", yaw=" + yaw, false,
+                        BoatPickupSystem.surfaceDecision(false, state, () -> BoatHull.Support.SOLID,
+                                () -> angled.touchesWater(bank, shore), () -> angled.wetEnd(bank, shore)).collectible);
+            }
         }
         var waterSide = new Vector3d(0.5, 0, 1.5);
         check("bow over shore", waterSide, BOW_TOWARD_LAND, BoatHull.Support.NONE, false);
@@ -65,6 +141,77 @@ public final class BoatShorelineChecks {
         checkGroundedStart(true, true, true);
         checkGroundedStart(false, true, false);
         checkGroundedStart(true, false, false);
+    }
+
+    private static void checkDebugDecision(BoatPhysicsSettings.State settings) {
+        var hull = BoatHull.of(BOUNDS, 0);
+        var bank = new Vector3d(0.5, 0, 0.25);
+        for (int side : new int[]{-1, 1}) {
+            for (boolean continuous : new boolean[]{false, true}) {
+                BoatHull.WaterColumn sternEdge = (x, z, _, _, _) ->
+                        x == side && (z == -1 || continuous && z == 0);
+                var reason = BoatPickupSystem.surfaceDecision(hull.centerTouchesWater(bank, sternEdge), settings,
+                        () -> BoatHull.Support.SOLID, () -> hull.touchesWater(bank, sternEdge),
+                        () -> hull.wetEnd(bank, sternEdge, (_, _, _, _, _) -> false));
+                if (reason.collectible != (!settings.enabled() && !continuous)) {
+                    throw new AssertionError("Stern side " + side + ", continuous=" + continuous + ": " + reason);
+                }
+            }
+            BoatHull.WaterColumn edge = (x, z, _, _, _) -> x == side && z >= 1;
+            for (var fluid : new BoatWaterSurface.Fluid[]{BoatWaterSurface.Fluid.WATER, BoatWaterSurface.Fluid.TAR,
+                    BoatWaterSurface.Fluid.SLIME, BoatWaterSurface.Fluid.LAVA}) {
+                var reason = BoatPickupSystem.surfaceDecision(hull.centerTouchesWater(bank, edge), settings,
+                        () -> BoatHull.Support.SOLID, () -> hull.touchesWater(bank, edge),
+                        () -> hull.wetEnd(bank, edge, fluid == BoatWaterSurface.Fluid.WATER ? edge : (_, _, _, _, _) -> false));
+                var expected = settings.enabled() ? Reason.HULL
+                        : fluid == BoatWaterSurface.Fluid.WATER ? Reason.BOW_SIDE_WATER : Reason.GROUNDED;
+                if (reason != expected) throw new AssertionError("Bow side " + side + ", " + fluid + ": " + reason);
+            }
+        }
+        for (var end : BoatHull.WetEnd.values()) {
+            var reason = BoatPickupSystem.surfaceDecision(false, settings, () -> BoatHull.Support.SOLID,
+                    () -> true, () -> end);
+            var expected = settings.enabled() ? Reason.HULL : switch (end) {
+                case STERN -> Reason.STERN;
+                case STERN_EDGE -> Reason.STERN_EDGE;
+                case BOW -> Reason.BOW;
+                case BOW_SIDE_WATER -> Reason.BOW_SIDE_WATER;
+                case NONE -> Reason.GROUNDED;
+            };
+            if (reason != expected) throw new AssertionError("Expected " + expected + ", got " + reason);
+            var decision = new BoatPickupSystem.Decision(reason, LandInteraction.PICK_UP);
+            if (!decision.action().equals(expected == Reason.GROUNDED ? "PICKUP" : "BOARD")) {
+                throw new AssertionError("Incorrect debug action for " + reason);
+            }
+        }
+        if (BoatPickupSystem.surfaceDecision(true, settings, () -> BoatHull.Support.ICE,
+                () -> true, () -> BoatHull.WetEnd.STERN) != Reason.CENTER
+                || !new BoatPickupSystem.Decision(Reason.LAND_DISABLED, LandInteraction.DROP).action().equals("DROP")
+                || !new BoatPickupSystem.Decision(Reason.BURNING, LandInteraction.PICK_UP).action().equals("BLOCKED")) {
+            throw new AssertionError("Debug overlay lost the interaction priority or player preference");
+        }
+    }
+
+    private static void checkDebugSamples() {
+        var hull = BoatHull.of(BOUNDS, Math.PI / 2);
+        var position = new Vector3d(-0.25, 0, -0.5);
+        BoatHull.WaterColumn water = (x, _, _, _, _) -> x < 0;
+        for (boolean enhanced : new boolean[]{false, true}) {
+            var points = new java.util.LinkedHashSet<Vector3d>();
+            var columns = new java.util.HashSet<Vector3d>();
+            hull.debugSamples(position, water, enhanced, (x, z, wet, column) -> {
+                if (wet != (x < 0)) throw new AssertionError("Marker disagrees with its fluid column");
+                (column ? columns : points).add(new Vector3d(x, 0, z));
+            });
+            if (points.size() != (enhanced ? 1 : 7) || columns.isEmpty()) {
+                throw new AssertionError("Missing or duplicated hull probes");
+            }
+            expect("debug centre", hull.centerTouchesWater(position, water), points.getFirst().x < 0);
+            if (!enhanced && points.stream().filter(p -> p.x < 0).count() != 3) {
+                throw new AssertionError("Expected three wet stern probes and a dry bow");
+            }
+            expect("debug columns", hull.touchesWater(position, water), columns.stream().anyMatch(p -> p.x < 0));
+        }
     }
 
     private static void checkGroundedStart(boolean wet, boolean solid, boolean expectedRowing) {
@@ -263,8 +410,12 @@ public final class BoatShorelineChecks {
     }
 
     private static BoatPhysicsSettings.State surfaceSettings(boolean ice, boolean land, boolean mud) {
+        return surfaceSettings(true, ice, land, mud);
+    }
+
+    private static BoatPhysicsSettings.State surfaceSettings(boolean physics, boolean ice, boolean land, boolean mud) {
         var defaults = BoatPhysicsSettings.IceTuning.DEFAULT;
-        return new BoatPhysicsSettings.State(true,
+        return new BoatPhysicsSettings.State(physics, true, true,
                 new BoatPhysicsSettings.IceTuning(ice, defaults.acceleration(), defaults.maxSpeed(),
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
@@ -291,7 +442,7 @@ public final class BoatShorelineChecks {
                               boolean collectible) {
         var hull = BoatHull.forBoat(BOUNDS, yaw);
         BoatHull.WaterColumn water = (_, z, minY, maxY, keel) -> z >= 0 && minY <= -1 && maxY > -1 && keel <= 0;
-        var defaults = new BoatPhysicsSettings.State(true, BoatPhysicsSettings.IceTuning.DEFAULT,
+        var defaults = new BoatPhysicsSettings.State(true, true, true, BoatPhysicsSettings.IceTuning.DEFAULT,
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 BoatPhysicsSettings.LandTuning.DEFAULT, true,
                 new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50, 100, true);
@@ -301,8 +452,8 @@ public final class BoatShorelineChecks {
 
     private static void expectPickup(String scenario, BoatPhysicsSettings.State settings, BoatHull.Support support,
                                      boolean centerTouchesWater, boolean touchesWater, boolean collectible) {
-        expect(scenario, collectible, !BoatPickupSystem.isPickupBlocked(centerTouchesWater, settings,
-                () -> support, () -> touchesWater));
+        expect(scenario, collectible, BoatPickupSystem.surfaceDecision(centerTouchesWater, settings,
+                () -> support, () -> touchesWater, () -> BoatHull.WetEnd.NONE).collectible);
     }
 
     private static void expect(String scenario, boolean expected, boolean actual) {

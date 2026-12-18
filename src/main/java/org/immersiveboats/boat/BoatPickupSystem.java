@@ -63,34 +63,57 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         if (!target.isValid() || commands.getComponent(target, BoatComponent.getComponentType()) == null) {
             return;
         }
-        var burnState = commands.getComponent(target, burning);
-        if (burnState != null && burnState.hasIgnited()) {
+        var player = chunk.getReferenceTo(index);
+        var decision = decide(commands, player, target, store.getExternalData().getWorld());
+        if (decision.reason() == Reason.BURNING) {
             event.setCancelled(true);
             return;
         }
-        var player = chunk.getReferenceTo(index);
+        if (!decision.reason().collectible) return;
+        event.setCancelled(true);
+        // Resolve removal at command-buffer drain so two players cannot collect the same entity.
+        commands.run(currentStore -> collectBoat(currentStore, player, target, decision.interaction()));
+    }
+
+    record Decision(Reason reason, LandInteraction interaction) {
+        String action() {
+            if (reason == Reason.BURNING) return "BLOCKED";
+            if (reason == Reason.MOUNTED) return "MOUNTED";
+            if (!reason.collectible) return "BOARD";
+            return interaction == LandInteraction.DROP ? "DROP" : "PICKUP";
+        }
+    }
+
+    enum Reason {
+        BURNING, MOUNTED, PREFERENCE, OCCUPIED, UNKNOWN, LAVA, CENTER, STERN, STERN_EDGE, BOW, BOW_SIDE_WATER, HULL, FLOATING,
+        ICE, MUD, LAND, GROUNDED(true), ICE_DISABLED(true), MUD_DISABLED(true), LAND_DISABLED(true), DRY(true);
+
+        final boolean collectible;
+        Reason() { this(false); }
+        Reason(boolean collectible) { this.collectible = collectible; }
+    }
+
+    Decision decide(ComponentAccessor<EntityStore> commands, Ref<EntityStore> player, Ref<EntityStore> target, World world) {
+        var burnState = commands.getComponent(target, burning);
+        if (burnState != null && burnState.hasIgnited()) {
+            return new Decision(Reason.BURNING, LandInteraction.BOARD);
+        }
         var playerRef = commands.getComponent(player, PlayerRef.getComponentType());
         if (playerRef == null) {
-            return;
+            return new Decision(Reason.UNKNOWN, LandInteraction.BOARD);
         }
         var interaction = playerSettings.get(playerRef.getUuid()).interaction();
-        if (interaction == LandInteraction.BOARD) {
-            return;
-        }
         if (commands.getComponent(player, MountedComponent.getComponentType()) != null) {
-            return;
+            return new Decision(Reason.MOUNTED, interaction);
+        }
+        if (interaction == LandInteraction.BOARD) {
+            return new Decision(Reason.PREFERENCE, interaction);
         }
         var riders = commands.getComponent(target, MountedByComponent.getComponentType());
         if (riders != null && riders.getPassengers().stream().anyMatch(Ref::isValid)) {
-            return;
+            return new Decision(Reason.OCCUPIED, interaction);
         }
-        if (isPickupBlocked(commands, target, store.getExternalData().getWorld())) {
-            return;
-        }
-
-        event.setCancelled(true);
-        // Resolve removal at command-buffer drain so two players cannot collect the same entity.
-        commands.run(currentStore -> collectBoat(currentStore, player, target, interaction));
+        return new Decision(surfaceDecision(commands, target, world), interaction);
     }
 
     private void collectBoat(Store<EntityStore> store, Ref<EntityStore> player, Ref<EntityStore> target,
@@ -105,7 +128,7 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         var boat = store.getComponent(target, BoatComponent.getComponentType());
         var transform = store.getComponent(target, TransformComponent.getComponentType());
         if (boat == null || boat.getSourceItem() == null || transform == null
-                || isPickupBlocked(store, target, store.getExternalData().getWorld())) {
+                || !surfaceDecision(store, target, store.getExternalData().getWorld()).collectible) {
             return;
         }
         var item = new ItemStack(boat.getSourceItem());
@@ -128,39 +151,52 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         store.removeEntity(target, RemoveReason.REMOVE);
     }
 
-    private boolean isPickupBlocked(ComponentAccessor<EntityStore> accessor, Ref<EntityStore> target, World world) {
+    private Reason surfaceDecision(ComponentAccessor<EntityStore> accessor, Ref<EntityStore> target, World world) {
         var settings = physics.state();
         var transform = accessor.getComponent(target, TransformComponent.getComponentType());
         var model = accessor.getComponent(target, ModelComponent.getComponentType());
         var bounds = BoatHull.bounds(model, accessor.getComponent(target, BoundingBox.getComponentType()));
         if (transform == null || bounds == null) {
-            return true;
+            return Reason.UNKNOWN;
         }
         var chunks = world.getChunkStore();
         var position = transform.getPosition();
         float yaw = transform.getRotation().yaw();
         var hull = BoatHull.forBoat(bounds, yaw);
         var burnState = accessor.getComponent(target, burning);
-        if ((burnState != null && burnState.hasIgnited())
-                || (settings.canBurnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(chunks, position, hull)))) {
-            return true;
+        if (burnState != null && burnState.hasIgnited()) return Reason.BURNING;
+        if (settings.canBurnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(chunks, position, hull))) {
+            return Reason.LAVA;
         }
-        return isPickupBlocked(hull.centerTouchesWater(chunks, position), settings,
+        return surfaceDecision(hull.centerTouchesWater(chunks, position), settings,
                 () -> BoatHull.supportBelow(accessor, position, bounds, yaw),
-                () -> hull.touchesWater(chunks, position, true));
+                () -> hull.touchesWater(chunks, position, true),
+                () -> hull.wetEnd(chunks, position));
     }
 
-    static boolean isPickupBlocked(boolean centerTouchesWater, BoatPhysicsSettings.State settings,
-                                   Supplier<BoatHull.Support> support, BooleanSupplier touchesWater) {
-        // A grounded bow does not prevent the driver from backing into the fluid.
-        if (centerTouchesWater || touchesWater.getAsBoolean()) {
-            return true;
+    static Reason surfaceDecision(boolean centerTouchesWater, BoatPhysicsSettings.State settings,
+                                   Supplier<BoatHull.Support> support, BooleanSupplier touchesWater,
+                                   Supplier<BoatHull.WetEnd> wetEnd) {
+        if (centerTouchesWater) {
+            return Reason.CENTER;
+        }
+        // The flat stern extends beyond the inset used for enhanced navigation.
+        if (!settings.enabled()) {
+            var end = wetEnd.get();
+            if (end == BoatHull.WetEnd.STERN) return Reason.STERN;
+            if (end == BoatHull.WetEnd.STERN_EDGE) return Reason.STERN_EDGE;
+            if (end == BoatHull.WetEnd.BOW) return Reason.BOW;
+            if (end == BoatHull.WetEnd.BOW_SIDE_WATER) return Reason.BOW_SIDE_WATER;
+        }
+        if (touchesWater.getAsBoolean()) {
+            if (settings.enabled()) return Reason.HULL;
+            return support.get() == BoatHull.Support.NONE ? Reason.FLOATING : Reason.GROUNDED;
         }
         return switch (support.get()) {
-            case ICE -> settings.canDriveOnIce();
-            case MUD -> settings.canDriveOnMud();
-            case SOLID -> settings.canDriveOnLand();
-            case NONE -> false;
+            case ICE -> settings.canDriveOnIce() ? Reason.ICE : Reason.ICE_DISABLED;
+            case MUD -> settings.canDriveOnMud() ? Reason.MUD : Reason.MUD_DISABLED;
+            case SOLID -> settings.canDriveOnLand() ? Reason.LAND : Reason.LAND_DISABLED;
+            case NONE -> Reason.DRY;
         };
     }
 }

@@ -422,8 +422,10 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     state.shore.shoreMomentum = false;
                 }
             } else if (motion == BoatMovement.DRIFT_WITH_IMPACTS) {
-                if (riders == null || riders.getPassengers().stream().noneMatch(Ref::isValid)) {
-                    var impulse = state.impacts.receiveImpact(commands, boat, hull, state.previous, position, state.velocity, dt, npcTuning.collisions());
+                if ((settings.entityPushing() || settings.boatCollisions())
+                        && (riders == null || riders.getPassengers().stream().noneMatch(Ref::isValid))) {
+                    var impulse = state.impacts.receiveImpact(commands, boat, hull, state.previous, position, state.velocity,
+                            dt, settings);
                     if (afloat && impulse.lengthSquared() > 0 && state.splashCooldown == 0) {
                         wake.emitImpact(chunks, commands, hull, position, impulse);
                         state.splashCooldown = IMPACT_SPLASH_INTERVAL;

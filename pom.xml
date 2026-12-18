@@ -24,6 +24,25 @@
         </repository>
     </repositories>
 
+    <profiles>
+        <profile>
+            <id>pre-release</id>
+            <properties>
+                <hytale.version>0.9.0-pre.2</hytale.version>
+                <hytale.build.supported>${hytale.version}</hytale.build.supported>
+            </properties>
+            <repositories>
+                <repository>
+                    <id>hytale-pre-release</id>
+                    <url>https://maven.hytale.com/pre-release</url>
+                </repository>
+            </repositories>
+            <build>
+                <directory>target/pre-release</directory>
+            </build>
+        </profile>
+    </profiles>
+
     <dependencies>
         <dependency>
             <groupId>com.hypixel.hytale</groupId>

@@ -11,6 +11,7 @@ import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
+import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.joml.Vector3d;
 
 import java.util.HashMap;
@@ -35,7 +36,8 @@ final class BoatImpacts {
     }
 
     Vector3d receiveImpact(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat,
-                                          BoatHull hull, Vector3d previousPosition, Vector3d position, Vector3d velocity, double dt, boolean npcCollisions) {
+                                          BoatHull hull, Vector3d previousPosition, Vector3d position, Vector3d velocity, double dt,
+                                          BoatPhysicsSettings.State settings) {
         var refs = SpatialResource.<EntityStore>getThreadLocalReferenceList();
         commands.getResource(CollisionModule.get().getTangibleEntitySpatialResourceType())
                 .getSpatialStructure().collect(position, 6, refs);
@@ -44,10 +46,14 @@ final class BoatImpacts {
         current.clear();
         var strongest = new Vector3d();
         var impulse = new Vector3d();
-        var npcType = npcCollisions ? null : NPCComponent.getComponentType();
+        var npcType = settings.npc().collisions() ? null : NPCComponent.getComponentType();
         for (var other : refs) {
             if (!other.isValid() || other.equals(boat)
                     || (npcType != null && commands.getComponent(other, npcType) != null)) {
+                continue;
+            }
+            boolean otherBoat = commands.getComponent(other, BoatComponent.getComponentType()) != null;
+            if (otherBoat ? !settings.boatCollisions() : !settings.entityPushing()) {
                 continue;
             }
             var mounted = commands.getComponent(other, MountedComponent.getComponentType());
@@ -62,7 +68,6 @@ final class BoatImpacts {
             if (before == null) {
                 continue;
             }
-            boolean otherBoat = commands.getComponent(other, BoatComponent.getComponentType()) != null;
             var source = otherBoat
                     ? BoatHull.forBoat(BoatHull.bounds(commands.getComponent(other, ModelComponent.getComponentType()),
                             bounds), transform.getRotation().yaw())

@@ -4,18 +4,21 @@
 
 ### Navigation and controls
 
-- Hytale now handles steering, buoyancy and shore entry for piloted boats on water, red and green slime, and lava.
-- Added rowing on wet mud without Sprint. Server admins can disable mud movement independently of land and ice movement.
-- Hold Sprint and a movement key as you reach shore to start rowing on land once the boat stops. You can also reverse this way.
+- Restored Hytale’s steering and buoyancy for piloted boats on water, red and green slime, tar and lava. The mod takes control when needed to apply speed limits or cross onto land.
+- Added rowing on wet mud without sprinting or spending stamina.
+- Boats now carry momentum from ice onto water. Ice top speed ranges from 1× to 2× water speed. Land speed ranges from 25% to 100% of water speed.
+- Boats can climb onto solid ground from lava, slime and tar.
 
 ### Settings
 
-- Added independent speed settings in `server.properties` for **slime**, **mud**, **lava** and **tar**. Each accepts 1–100% of water speed. Defaults are 10% for slime and mud, 20% for lava and 25% for tar. Regular and void tar share `tar-speed-percent`.
-- The settings menu now groups related controls, explains key options on hover, and dims inactive settings.
+- Added **Allow pushing boats** (`entity-pushing`) and **Boat-to-boat collisions** (`boat-collisions`). Both default to on, including for existing worlds. NPCs also need **NPC collisions** enabled to push empty boats.
+- Added **Fluid speed control** and separate speeds for slime, wet mud, lava and tar. Defaults are 10%, 10%, 20% and 25% of water speed respectively. Regular and void tar share the same setting.
+- Added a separate **Wet mud navigation** toggle. Turning off fluid speed control restores Hytale’s handling and preserves saved speeds.
+- Reorganised `/boat_settings` into Falls, Collisions, Fluids, Ice Movement and Land Movement. Added tooltips, dimmed inactive controls and updated English and Spanish labels.
 
-### Technical
+### Boat interaction and debugging
 
-- Updated to Hytale API **0.8.3**.
+- Improved **PICKUP** and **BOARD** detection near shore. With mod physics off, the mod checks the centre, bow and stern against the shape of the boat’s flat base to estimate whether the boat can still move.
 
 ### Fixes
 
@@ -24,7 +27,13 @@
 - Fixed boats getting stuck diagonally on a bank with one corner still touching water.
 - Fixed the rowing animation continuing after control returned to Hytale.
 - Fixed riders remaining mounted after a boat burned away. Everyone now dismounts when the boat catches fire.
-- Fixed pickup interaction when the hull overlaps a navigable fluid. You can board a boat that can still sail away from shore.
+
+### Technical
+
+- Updated the default Hytale API to **0.8.3**.
+- Added a Maven `pre-release` profile for **0.9.0-pre.2** with a separate output directory.
+- Expanded regression tests for shoreline interactions, debug labels, fluid settings and independent collision preferences.
+- Added [`/boat_debug`](README.md#hull-debugging) for players with `immersiveboats.settings.admin`.
 
 ## 1.0.1
 

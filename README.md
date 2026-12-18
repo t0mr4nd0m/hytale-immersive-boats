@@ -1,6 +1,8 @@
 <img src="assets/header.png" alt="Immersive Boats"/>
 
-Overhauls navigation in Hytale by turning boats into dynamic, physical objects with real weight, momentum, and environmental interactions — plus a few quality-of-life improvements and visual details that bring sailing to life.
+Immersive Boats adds momentum, collisions and surface-specific handling to Hytale’s boats. Row through wet mud, slide across ice, or pick up a stranded boat with a single interaction.
+
+**New in [1.0.2](CHANGELOG.md#102)** — Tune fluid speeds, control who can push empty boats, and use `/boat_debug` to see why a boat can be boarded or collected.
 
 By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
@@ -17,17 +19,21 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 ## ⭐ Key features
 
 ### One-Click Pickup
-- Forget hitting your boat until it breaks — you can now pick it up directly into your inventory with a single click to easily carry and deploy it in the water.
+- Forget hitting your boat until it breaks — Interact with an empty, stranded boat to put it in your inventory. If your inventory is full, the boat drops as an item. You can change this behaviour in `/boat_settings`.
 
 ### Multi-Surface Movement
 - Ice: Slide across frozen surfaces at high speeds, trading grip for much more demanding handling.
 
 - Land: Boats can be dragged across solid ground, though high friction makes movement slow and heavy.
 
-- Mud: Push through thick mud, where heavy resistance slows your boat and makes steering sluggish.
+- Wet mud: Push through thick mud, where heavy resistance slows your boat and makes steering sluggish.
+
+- Tar/Void tar: Struggle through thick, sticky tar that slows your boat to a crawl and makes every stroke feel heavy.
+
+- Red/Green Slime: Paddle through dense, gooey slime that resists every stroke and makes steering a sluggish challenge.
 
 ### Enhanced Physics
-- Real Collisions: Boats are no longer static; they feature real collision boxes and can be dynamically pushed by both players and other entities.
+- Collisions: Players, creatures and moving boats can push empty boats.
 
 - Inertia & Momentum: Boats keep gliding and gradually slow down after the driver dismounts.
 
@@ -35,7 +41,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 - Ramming Impact: Hitting a creature with a boat at high speed can damage it and knock it down.
 
-- Environmental Hazards: Boats are not fireproof; placing or steering them into lava will set them ablaze with realistic burning effects until destroyed.
+- Lava: Boats are not fireproof; placing or steering them into lava will set them ablaze with realistic burning effects until destroyed.
 
 ### VFX & Animations
 - Dynamic Wake: Boats moving across water leave a foamy wake, even when drifting without a driver.
@@ -90,45 +96,103 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 Open `/boat_settings` to choose how you interact with stranded boats, hide held items while driving, and adjust foam opacity. Hover over setting labels for help.
 
-<img src="assets/config_client.png" alt="Player settings"/>
+<img src="assets/config-player.png" alt="Player settings"/>
 
-**Restore defaults** resets the editable controls. **Save changes** applies them and closes the menu. Close the menu without saving to discard pending edits.
+**Interaction with stranded boats** applies to empty boats when the mod detects no way to move from the current surface.
+
+| Player setting | What happens when you interact |
+| --- | --- |
+| **PICK UP** (default) | Collect the boat, or drop it if your inventory is full. |
+| **DROP AS AN ITEM** | Drop the boat as an item in the world. |
+| **BOARD** | Leave boarding to Hytale, even when stranded. |
+
+Near a shore, the mod checks the hull’s position, fluid contact and the movement settings for the supporting surface. It keeps boarding available when it detects a way to row out. With land movement active, a boat on dry ground can still be driven. Player preferences also work with mod physics off.
+
+- **Restore defaults** resets the editable controls.
+- **Save changes** applies them and closes the menu.
+- Close the menu without saving to discard pending edits.
 
 ### Server settings
 
-Everyone can view the server settings. Players with the `immersiveboats.settings.admin` permission can edit them. Inactive controls keep their saved values.
+<img src="assets/config-server.png" alt="Server settings"/>
 
-**Enable Immersive Boats physics** controls inertia, collisions, ramming, fall ejection, lava ignition, fluid speed limits and movement on wet mud, ice and land. Turn it off to use Hytale’s default boat physics. Player preferences still apply.
+- Only players with the `immersiveboats.settings.admin` permission or server admins can edit server settings.
+- **Enable Immersive Boats physics** controls inertia, collisions, ramming, fall ejection, lava ignition, fluid speed limits and movement on wet mud, ice and land.
+- Turn it off to use Hytale’s default boat physics.
 
-#### General physics
-- Choose the minimum fall height at which everyone aboard dismounts.
-- Boats can catch fire in lava only when both Immersive Boats physics and lava ignition are enabled.
+#### FALLS
 
-<img src="assets/config_server_physics.png" alt="Server physics settings"/>
+<img src="assets/config-server-falls.png" alt="Fall settings"/>
 
-#### Collisions
-- Enable NPC collisions, allow ramming damage, and set damage per impact. Ramming requires sprinting at 3 blocks per second or faster.
+- **Dismount on fall** ejects the driver and passengers once the boat falls the selected distance (0–8 blocks). Turn it off to stay aboard during falls.
 
-#### Fluids movement
-- Enable movement on wet mud.
-- Configurable boat resistance on slime, wet mud, lava and tar.
+#### COLLISIONS
 
-#### Ice movement
-- Enable movement on ice and tune acceleration, top speed, inertia, rebound strength, and spin from glancing impacts.
+<img src="assets/config-server-collisions.png" alt="Collision, pushing and ramming settings"/>
 
-<img src="assets/config_server_on-ice.png" alt="Ice movement settings"/>
+| Setting | Effect when enabled | Server property |
+| --- | --- | --- |
+| Allow pushing boats | Players and other entities can push empty boats. NPCs also need NPC collisions enabled. | `entity-pushing` |
+| Boat-to-boat collisions | A moving boat can push an empty boat on impact. | `boat-collisions` |
+| NPC collisions | Boats collide with creatures and can ram them. | `npc-collisions` |
 
-#### Land movement
-- Enable movement on solid ground while holding sprint and adjust speed and stamina consumption.
+- With **NPC collisions** enabled, you can toggle **Ramming damage** and set **Damage per impact**. Ramming requires sprinting at 3 blocks per second or faster.
+
+#### FLUIDS
+
+<img src="assets/config-server-fluids.png" alt="Fluids settings"/>
+
+**Fluid speed control** (`fluid-speed-control`) sets speeds relative to water. Each value accepts 1–100%. Turn it off to return control to Hytale while keeping the saved values.
+
+| Surface | Default speed | Server property |
+| --- | ---: | --- |
+| Red and green slime | 10% | `slime-speed-percent` |
+| Wet mud | 10% | `mud-speed-percent` |
+| Lava | 20% | `lava-speed-percent` |
+| Tar and void tar | 25% | `tar-speed-percent` |
+
+- **Wet mud navigation** (`boats-on-mud`) allows rowing on wet mud while fluid speed control is active.
+- **Boat ignition in lava** works independently of speed limits while mod physics are on.
+
+#### ICE MOVEMENT
+
+<img src="assets/config-server-ice-movement.png" alt="Ice Movement Settings"/>
+
+- Tune acceleration, top speed, inertia, rebound strength and spin from glancing impacts.
+- Top speed ranges from water speed at level 1 to twice water speed at level 100.
+
+#### LAND MOVEMENT
+
+<img src="assets/config-server-land-movement.png" alt="Land Movement Settings"/>
+
+- Hold sprint and steer to move on solid ground. Speed ranges from 25% of water speed at level 1 to 100% at level 100. Adjust stamina consumption separately from 0 to 100.
 - Keep holding sprint and forward while landing. Once the boat stops, it starts moving on land automatically.
 
-<img src="assets/config_server_on-land.png" alt="Land movement settings"/>
+---
 
 ### Configuration files
 
 The mod stores world settings in `server.properties` and individual preferences under `players/` in its data directory.
 
 On a local save, look under `Saves/<world>/mods/T0mR4nD0m_Immersive Boats/`.
+
+---
+
+### Hull debugging
+
+Run `/boat_debug` to toggle a private overlay for the nearest boat within 12 blocks. This requires `immersiveboats.settings.admin`. Look down at the boat to see the markers raised above the hull.
+
+- **Green** means the pickup check treats the location as wet. **Red** means dry.
+- **Spheres** mark the centre of the hull. With enhanced physics off, three extra spheres appear at each end. The reverse check passes when the middle stern probe is wet or when a wet stern corner shares an edge with another wet column under the hull. The forward check passes when all three bow probes touch fluid or either outer bow probe touches water.
+- **Small cubes** mark the centres of block columns checked for fluid under the hull.
+
+The label shows the predicted action and the first rule that determined it. **PICKUP** and **DROP** follow your stranded boat preference. **BOARD** leaves mounting to Hytale, which still checks seat availability. **MOUNTED** means you are already riding. **BLOCKED** means the boat is on fire.
+
+With mod physics off, the shoreline checks estimate whether Hytale will let you row away. If the prediction is wrong, include a screenshot showing the markers, label and shoreline in your bug report.
+
+The third line shows mod physics and land movement. **Land inactive** means land movement is enabled in the settings but suspended while mod physics are off.
+
+The overlay shows all candidate samples, even when the first contact settles the pickup decision. Run `/boat_debug` again to hide it.
 
 ---
 
@@ -174,9 +238,20 @@ Run the following command from the project root.
 mvn clean verify
 ```
 
-The build produce `target/immersive-boats-<version>.jar`, with the version taken from [pom.xml](pom.xml).
+The build produces `target/immersive-boats-<version>.jar`, with the version taken from [pom.xml](pom.xml). Version 1.0.2 targets Hytale API 0.8.3 by default.
+
+To build against Hytale 0.9.0-pre.2, run `mvn -Ppre-release clean verify`. The profile writes to `target/pre-release/` so you can keep both builds.
 
 Maven resolves the API from the Hytale release repository. The server provides the API when it loads the plugin.
+
+---
+
+## 🗺️ Roadmap
+
+These ideas are under consideration for future releases. None has a target version yet.
+
+- **Player collisions.** Let server admins decide whether moving boats can knock other players back, including swimmers. This would be separate from players pushing empty boats.
+- **Configurable player damage.** If player collisions are enabled, let admins choose whether impacts deal damage and how much. Both knockback and damage would respect the server’s PvP rules.
 
 ---
 
