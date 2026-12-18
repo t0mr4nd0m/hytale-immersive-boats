@@ -10,7 +10,7 @@
 
 ### Settings
 
-- Added independent `slime-speed-percent`, `mud-speed-percent` and `lava-speed-percent` settings in `server.properties`. Both default to 50% of normal horizontal speed and accept values from 1 to 100.
+- Added independent speed settings in `server.properties` for **slime**, **mud**, **lava** and **tar**. Each accepts 1–100% of water speed. Defaults are 10% for slime and mud, 20% for lava and 25% for tar. Regular and void tar share `tar-speed-percent`.
 - The settings menu now groups related controls, explains key options on hover, and dims inactive settings.
 
 ### Technical

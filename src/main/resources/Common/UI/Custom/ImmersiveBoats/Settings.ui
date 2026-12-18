@@ -15,23 +15,23 @@ $C = "../Common.ui";
 
 @SettingsHeading = Label {
   Anchor: (Height: 28, Left: 12, Bottom: 6);
-  Style: (...$C.@DefaultLabelStyle, FontSize: 17, RenderBold: true, VerticalAlignment: Center);
+  Style: (...$C.@DefaultLabelStyle, FontSize: 19, TextColor: #ffda80, RenderBold: true, VerticalAlignment: Center);
 };
 
 @SectionHeading = Label {
   Anchor: (Height: 28, Left: 12, Bottom: 6);
-  Style: (...$C.@DefaultLabelStyle, FontSize: 17, VerticalAlignment: Center);
+  Style: (...$C.@DefaultLabelStyle, FontSize: 15, TextColor: #83ceff, RenderBold: true, VerticalAlignment: Center);
 };
 
 @SettingRow = Group {
-  Anchor: (Height: 42, Bottom: 8);
+  Anchor: (Height: 42, Bottom: 5);
   LayoutMode: Left;
   Padding: (Horizontal: 12);
   Background: #1e2b42;
 };
 
 @DependentRow = Group {
-  Anchor: (Height: 42, Bottom: 8);
+  Anchor: (Height: 42, Bottom: 5);
 };
 
 @InactiveShade = Group {
@@ -46,7 +46,7 @@ $C = "../Common.ui";
 };
 
 @Percentage = SliderNumberField {
-  Anchor: (Width: 180, Height: 6, Right: 12);
+  Anchor: (Width: 224, Height: 6, Right: 12);
   SliderStyle: $C.@DefaultSliderStyle;
   NumberFieldContainerAnchor: (Left: 12, Width: 48, Height: 22);
   NumberFieldStyle: (...$C.@DefaultInputFieldStyle, FontSize: 15, TextColor: #e8f1ff);
@@ -137,7 +137,17 @@ $C.@PageOverlay {
           @Percentage #Opacity {}
         }
 
+        Group { Anchor: (Height: 12); }
+        $C.@ContentSeparator {}
+        Group { Anchor: (Height: 12); }
+
         @SettingsHeading #ServerHeading {}
+
+        Label #ServerReadOnly {
+          Visible: false;
+          Anchor: (Height: 44, Left: 12, Right: 12, Bottom: 8);
+          Style: (...$C.@DefaultLabelStyle, FontSize: 15, TextColor: #ffda80, Wrap: true, VerticalAlignment: Center);
+        }
 
         @SettingRow {
           @SettingLabel #PhysicsLabel {
@@ -174,16 +184,6 @@ $C.@PageOverlay {
             @SettingStatus #FallHeightStatus { Visible: false; }
           }
           @InactiveShade #FallHeightShade {}
-        }
-
-        @DependentRow {
-          @SettingRow {
-            Anchor: (Height: 42);
-            @SettingLabel #BurnOnLavaLabel {}
-            $C.@CheckBox #BurnOnLava { Anchor: (Width: 22, Height: 22, Right: 12); }
-            @SettingStatus #BurnOnLavaStatus { Visible: false; }
-          }
-          @InactiveShade #BurnOnLavaShade {}
         }
 
         @SectionHeading #CollisionsHeading {}
@@ -225,6 +225,64 @@ $C.@PageOverlay {
         @DependentRow {
           @SettingRow {
             Anchor: (Height: 42);
+            @SettingLabel #BurnOnLavaLabel {}
+            $C.@CheckBox #BurnOnLava { Anchor: (Width: 22, Height: 22, Right: 12); }
+            @SettingStatus #BurnOnLavaStatus { Visible: false; }
+          }
+          @InactiveShade #BurnOnLavaShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #FluidSpeedControlLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            $C.@CheckBox #FluidSpeedControl { Anchor: (Width: 22, Height: 22, Right: 12); }
+            @SettingStatus #FluidSpeedControlStatus { Visible: false; }
+          }
+          @InactiveShade #FluidSpeedControlShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #LavaSpeedLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #LavaSpeed { Min: 1; }
+            @SettingStatus #LavaSpeedStatus { Visible: false; }
+          }
+          @InactiveShade #LavaSpeedShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #SlimeSpeedLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #SlimeSpeed { Min: 1; }
+            @SettingStatus #SlimeSpeedStatus { Visible: false; }
+          }
+          @InactiveShade #SlimeSpeedShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #TarSpeedLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #TarSpeed { Min: 1; }
+            @SettingStatus #TarSpeedStatus { Visible: false; }
+          }
+          @InactiveShade #TarSpeedShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
             @SettingLabel #MudEnabledLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }
@@ -232,6 +290,18 @@ $C.@PageOverlay {
             @SettingStatus #MudEnabledStatus { Visible: false; }
           }
           @InactiveShade #MudEnabledShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #MudSpeedLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #MudSpeed { Min: 1; }
+            @SettingStatus #MudSpeedStatus { Visible: false; }
+          }
+          @InactiveShade #MudSpeedShade {}
         }
 
         @SectionHeading #IceHeading {}

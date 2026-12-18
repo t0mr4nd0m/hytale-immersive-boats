@@ -205,18 +205,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         state.shore.waterApproachTime = Math.max(0, state.shore.waterApproachTime - dt);
         if (nativeDriver) {
             if (state.piloted && canSampleVelocity(state.previous, position)) {
-                if (settings.slimeSpeedPercent() < 100 || settings.lavaSpeedPercent() < 100) {
-                    var start = BoatWaterSurface.sample(chunks, hull.worldX(state.previous, hull.x(), hull.z()),
-                            state.previous.y + hull.bottom(), hull.worldZ(state.previous, hull.x(), hull.z()), false);
-                    int speed = switch (start.fluid()) {
-                        case SLIME -> settings.slimeSpeedPercent();
-                        case LAVA -> settings.lavaSpeedPercent();
-                        default -> 100;
-                    };
-                    if (speed < 100) {
-                        scaleFluidTravel(state.previous, position, speed);
-                    }
-                }
                 sampleVelocity(state.previous, position, dt, state.velocity);
                 var travel = position.sub(state.previous, new Vector3d());
                 var npcHit = firstBlockingNpc(commands, boat, state,
@@ -304,7 +292,12 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         // Only override a stalled start, never a normal approach from dry land.
         state.shore.groundedStart = keepGroundedStart(state.shore.groundedStart, landStart,
                 landControl && landInput && support == BoatHull.Support.SOLID, afloat, fluidContact);
-        boolean nativeFluid = fluidContact && !state.shore.groundedStart;
+        // Client-driven boats send absolute positions, so slowing a single server sample is insufficient.
+        int fluidSpeed = fluidSpeedPercent(fluid.fluid(), settings.slimeSpeedPercent(), settings.lavaSpeedPercent(),
+                settings.tarSpeedPercent());
+        boolean limitedFluid = settings.controlsFluidSpeed() && piloted && afloat && !fluid.falling() && fluidSpeed < 100;
+        boolean nativeFluid = fluidContact && !state.shore.groundedStart && !limitedFluid;
+        boolean canDrive = limitedFluid || onIce || onMud || onLand;
         boolean steppingOntoLand = steppingAshore && state.shore.surfaceStep.support() == BoatHull.Support.SOLID;
         if (piloted || nativeNpcHit || throttle < 0 || (!onLand && !steppingOntoLand)) {
             state.shore.shoreMomentum = false;
@@ -320,8 +313,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         state.iceMomentum = iceEnabled && !afloat
                 && (onIce || state.iceMomentum && support == BoatHull.Support.NONE);
-        boolean wantsServerControl = piloted && !dismountDriver
-                && ((nativeNpcHit && !nativeFluid)
+        boolean nativeMud = onMud && !settings.controlsFluidSpeed();
+        boolean wantsServerControl = piloted && !dismountDriver && !nativeMud
+                && (limitedFluid || (nativeNpcHit && !nativeFluid)
                 || keepsServerControl(sameServerDriver, nativeFluid, support, landControl));
         boolean serverDriven = wantsServerControl && sameServerDriver;
         boolean mudBlocked = onMud && !settings.canDriveOnMud();
@@ -353,7 +347,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         if (!onIce || settings.ice().impactSpin() == 0 || !canSampleVelocity(state.previous, position)) {
             state.angularVelocity = 0;
         }
-        if ((!piloted || serverDriven) && !driveBlocked && !steppingAshore && (onIce || onMud || onLand)) {
+        if ((!piloted || serverDriven) && !driveBlocked && !steppingAshore && canDrive) {
             // Keep the native heading on the tick we take over the mount.
             float nextYaw = sameServerDriver ? steerBoat(yaw, turn, dt) : yaw;
             if (onIce && state.angularVelocity != 0) {
@@ -376,13 +370,16 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         if (piloted) {
             var motion = BoatMovement.piloted(serverDriven, nativeNpcHit,
-                    driveBlocked, onIce || onMud || onLand, support);
+                    driveBlocked, canDrive, support);
             if (motion == BoatMovement.DRIVE) {
                 boolean accelerating = throttle != 0;
                 var surface = GlideSurface.forContact(onIce, onMud, onLand);
-                if (surface == GlideSurface.LAND) {
-                    int speed = onMud ? settings.mud().speedPercent() : settings.land().speedPercent();
-                    GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, speed, onLand);
+                if (limitedFluid || onMud) {
+                    double thrust = state.sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
+                    GlideSurface.accelerateOnFluid(state.velocity, yaw, thrust, dt,
+                            onMud ? settings.mud().speedPercent() : fluidSpeed);
+                } else if (surface == GlideSurface.LAND) {
+                    GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, settings.land().speedPercent());
                 } else if (accelerating) {
                     double thrust = state.sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
                     surface.accelerate(state.velocity, yaw, thrust, dt, settings.ice());
@@ -576,11 +573,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 yaw + turn * BOAT_TURN_SPEED * Math.min(dt, 0.1), Math.TAU);
     }
 
-    static void scaleFluidTravel(Vector3d before, Vector3d after, int speedPercent) {
-        // Leave buoyancy and the native climb onto the bank untouched.
-        double factor = speedPercent / 100.0;
-        after.x = before.x + (after.x - before.x) * factor;
-        after.z = before.z + (after.z - before.z) * factor;
+    static int fluidSpeedPercent(BoatWaterSurface.Fluid fluid, int slime, int lava, int tar) {
+        return switch (fluid) {
+            case SLIME -> slime;
+            case LAVA -> lava;
+            case TAR -> tar;
+            case WATER, NONE -> 100;
+        };
     }
 
     static void sampleVelocity(Vector3d before, Vector3d after, double dt, Vector3d out) {
@@ -672,6 +671,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
 
     enum GlideSurface {
         WATER(0.85),
+        MUD(WATER.drag),
         ICE(0.22),
         LAND(3.0),
         AIR(0.40);
@@ -679,29 +679,34 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         private final double drag;
 
         static GlideSurface forContact(boolean onIce, boolean onMud, boolean onLand) {
-            // Mud shares land physics, while sprint and stamina rules stay land-only.
-            return onIce ? ICE : (onMud || onLand) ? LAND : WATER;
+            // Mud needs solid support clearance even though its drag matches water.
+            return onIce ? ICE : onMud ? MUD : onLand ? LAND : WATER;
         }
 
         GlideSurface(double drag) {
             this.drag = drag;
         }
 
+        private static final double WATER_ACCELERATION = 5.0;
+
+        static void accelerateOnFluid(Vector3d velocity, float yaw, double throttle, double dt, int speedPercent) {
+            double factor = speedPercent / 100.0;
+            applyThrust(velocity, yaw, throttle, dt, WATER_ACCELERATION * factor, MAX_SPEED * factor);
+        }
+
         void accelerate(Vector3d velocity, float yaw, double throttle, double dt, BoatPhysicsSettings.IceTuning tuning) {
             // Let water resistance slow down any speed already carried across the shore.
             double limit = this == ICE ? tuning.maxSpeed() : Math.max(MAX_SPEED, velocity.length());
-            double acceleration = this == ICE ? tuning.acceleration() : 5.0;
+            double acceleration = this == ICE ? tuning.acceleration() : WATER_ACCELERATION;
             applyThrust(velocity, yaw, throttle, dt, acceleration, limit);
         }
 
         static void accelerateOnLand(Vector3d velocity, float yaw, double throttle, double dt,
-                                     int speedPercent, boolean carryMomentum) {
+                                     int speedPercent) {
             double speedMultiplier = speedPercent / 100.0;
             double limit = LAND_MAX_SPEED * speedMultiplier;
             // Thrust cannot increase excess speed. Land friction dissipates it after each step.
-            if (carryMomentum) {
-                limit = Math.max(limit, velocity.length());
-            }
+            limit = Math.max(limit, velocity.length());
             applyThrust(velocity, yaw, throttle, dt, 2.5 * speedMultiplier, limit);
         }
 

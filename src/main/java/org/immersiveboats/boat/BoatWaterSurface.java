@@ -13,7 +13,15 @@ final class BoatWaterSurface {
 
     private BoatWaterSurface() {}
 
-    enum Fluid { NONE, WATER, SLIME, LAVA }
+    enum Fluid { NONE, WATER, SLIME, LAVA, TAR }
+
+    static Fluid fluidType(String id, String fluidFX) {
+        // Both tar variants use the water FX, so identify them before checking FX.
+        return switch (id) {
+            case "Tar", "Tar_Source", "Tar_Void", "Tar_Void_Source" -> Fluid.TAR;
+            default -> fluidType(fluidFX);
+        };
+    }
 
     static Fluid fluidType(String fluidFX) {
         return switch (fluidFX) {
@@ -106,7 +114,7 @@ final class BoatWaterSurface {
         if (fluid == null) {
             return null;
         }
-        var type = fluidType(fluid.getFluidFXId());
+        var type = fluidType(fluid.getId(), fluid.getFluidFXId());
         return type == Fluid.NONE ? null : new WaterBlock(level, fluid.getMaxFluidLevel(), type);
     }
 

@@ -109,8 +109,9 @@ Everyone can view the server settings. Players with the `immersiveboats.settings
 #### Collisions
 - Enable NPC collisions, allow ramming damage, and set damage per impact. Ramming requires sprinting at 3 blocks per second or faster.
 
-#### Mud movement
-- Enable or disable movement on wet mud. It is enabled by default.
+#### Fluids movement
+- Enable movement on wet mud.
+- Configurable boat resistance on slime, wet mud, lava and tar.
 
 #### Ice movement
 - Enable movement on ice and tune acceleration, top speed, inertia, rebound strength, and spin from glancing impacts.
@@ -122,8 +123,6 @@ Everyone can view the server settings. Players with the `immersiveboats.settings
 - Keep holding sprint and forward while landing. Once the boat stops, it starts moving on land automatically.
 
 <img src="assets/config_server_on-land.png" alt="Land movement settings"/>
-
-The ice and land sliders use a scale from 0 to 100, with 50 as the default.
 
 ### Configuration files
 

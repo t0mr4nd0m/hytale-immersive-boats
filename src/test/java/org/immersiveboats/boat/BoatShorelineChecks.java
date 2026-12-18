@@ -19,7 +19,7 @@ public final class BoatShorelineChecks {
         for (boolean physics : new boolean[]{false, true}) {
             var state = new BoatPhysicsSettings.State(physics, BoatPhysicsSettings.IceTuning.DEFAULT,
                     BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
-                    BoatPhysicsSettings.LandTuning.DEFAULT, true, new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50);
+                    BoatPhysicsSettings.LandTuning.DEFAULT, true, new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50, 100, true);
             boolean slime = BoatWaterSurface.isNavigable("Slime");
             expectPickup("center on slime", state, BoatHull.Support.SOLID, slime, slime, false);
             expectPickup("hull on slime", state, BoatHull.Support.NONE, false, slime, false);
@@ -266,7 +266,7 @@ public final class BoatShorelineChecks {
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 new BoatPhysicsSettings.LandTuning(land, 100, 100), true,
-                new BoatPhysicsSettings.FluidTuning(mud, 80), 50, 50);
+                new BoatPhysicsSettings.FluidTuning(mud, 80), 50, 50, 100, true);
     }
 
     private static void checkSurfaceSettings(boolean ice, boolean land, boolean mud) {
@@ -291,7 +291,7 @@ public final class BoatShorelineChecks {
         var defaults = new BoatPhysicsSettings.State(true, BoatPhysicsSettings.IceTuning.DEFAULT,
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 BoatPhysicsSettings.LandTuning.DEFAULT, true,
-                new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50);
+                new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50, 100, true);
         expectPickup(scenario, defaults, support, hull.centerTouchesWater(position, water),
                 hull.touchesWater(position, water), collectible);
     }
