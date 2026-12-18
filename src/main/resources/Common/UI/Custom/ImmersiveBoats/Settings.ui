@@ -332,7 +332,7 @@ $C.@PageOverlay {
           @SettingRow {
             Anchor: (Height: 42);
             @SettingLabel #IceMaxSpeedLabel {}
-            @Percentage #IceMaxSpeed {}
+            @Percentage #IceMaxSpeed { Min: 1; }
             @SettingStatus #IceMaxSpeedStatus { Visible: false; }
           }
           @InactiveShade #IceMaxSpeedShade {}
@@ -392,7 +392,7 @@ $C.@PageOverlay {
             @SettingLabel #LandSpeedLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }
-            @Percentage #LandSpeed {}
+            @Percentage #LandSpeed { Min: 1; }
             @SettingStatus #LandSpeedStatus { Visible: false; }
           }
           @InactiveShade #LandSpeedShade {}

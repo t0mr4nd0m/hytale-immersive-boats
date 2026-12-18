@@ -160,17 +160,26 @@ public final class BoatInertiaChecks {
         var land = BoatInertiaSystem.GlideSurface.LAND;
         var landSpeed = new Vector3d(0, 0, -12);
         var landDefaults = LandTuning.DEFAULT;
-        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, landDefaults.speedPercent());
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, landDefaults.speedLevel());
         expect("held sprint preserves incoming speed on the first land step", new Vector3d(0, 0, -12), landSpeed);
-        land.applyDrag(landSpeed, 0.05, true, defaults);
+        BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSpeed, 0.05, 50);
         expect("friction eases the transition", new Vector3d(0, 0, -12 * Math.exp(-0.15)), landSpeed);
         for (int tick = 0; tick < 60; tick++) {
             BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, 50);
-            land.applyDrag(landSpeed, 0.05, true, defaults);
+            BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSpeed, 0.05, 50);
         }
-        expect("held sprint settles at the configured speed", new Vector3d(0, 0, -0.325 * Math.exp(-0.15)), landSpeed);
+        expect("held sprint settles at the configured speed", new Vector3d(0, 0, -(3 + 49.0 / 11)), landSpeed);
+        for (int level : new int[]{1, 34, 67, 100}) {
+            landSpeed.zero();
+            for (int tick = 0; tick < 120; tick++) {
+                BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, level);
+                BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSpeed, 0.05, level);
+            }
+            double expected = 3 + (level - 1) / 11.0;
+            expect("land speed level " + level, new Vector3d(0, 0, -expected), landSpeed);
+        }
         landSpeed.zero();
-        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, -1, 0.1, landDefaults.speedPercent());
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, -1, 0.1, landDefaults.speedLevel());
         expect("the boat can reverse on land", new Vector3d(0, 0, 0.25), landSpeed);
         land.applyDrag(landSpeed, 0.1, false, defaults);
         expect("land friction slows a coasting boat", new Vector3d(0, 0, 0.25 * Math.exp(-0.3)), landSpeed);
@@ -221,18 +230,55 @@ public final class BoatInertiaChecks {
         waterSpeed.set(iceSpeed);
         water.accelerate(waterSpeed, 0, 1, 0.05, defaults);
         expect("water entry preserves incoming speed before drag", iceSpeed, waterSpeed);
+        var waterFluid = BoatWaterSurface.Fluid.WATER;
+        for (double initial : new double[]{8, 12, 24}) {
+            var exitSpeed = new Vector3d(0, 0, -initial);
+            boolean momentum = BoatInertiaSystem.carriesIceSpeed(true, false, BoatWaterSurface.Fluid.NONE, exitSpeed);
+            for (int tick = 0; tick < 240; tick++) {
+                int throttle = tick < 80 ? 1 : 0;
+                momentum = BoatInertiaSystem.carriesIceSpeed(momentum, true, waterFluid, exitSpeed);
+                if (!momentum) {
+                    if (throttle != 0 || exitSpeed.length() > BoatTrajectory.STOP_SPEED) {
+                        throw new AssertionError("Premature handoff after leaving ice at " + initial);
+                    }
+                    break;
+                }
+                var motion = BoatMovement.piloted(momentum, false, false, momentum, BoatHull.Support.NONE);
+                if (motion != BoatMovement.DRIVE) {
+                    throw new AssertionError("Ice exit must continue moving on water.");
+                }
+                double before = exitSpeed.length();
+                water.accelerate(exitSpeed, 0, throttle, 0.05, defaults);
+                water.applyDrag(exitSpeed, 0.05, throttle != 0, defaults);
+                if (exitSpeed.length() < before * 0.95) {
+                    throw new AssertionError("Abrupt braking on water after ice.");
+                }
+            }
+            if (momentum) {
+                throw new AssertionError("Native controller should resume after coasting to a stop.");
+            }
+        }
+        BoatInertiaSystem.carriesIceSpeed(false, true, waterFluid, iceSpeed);
+        if (BoatInertiaSystem.carriesIceSpeed(true, true, BoatWaterSurface.Fluid.LAVA, iceSpeed)) {
+            throw new AssertionError("Ice exit must be restricted to water following ice.");
+        }
         ice.applyDrag(iceSpeed, 1, false, defaults);
         water.applyDrag(waterSpeed, 1, false, defaults);
         if (iceSpeed.length() <= waterSpeed.length()) {
             throw new AssertionError("A coasting boat should retain more momentum on ice.");
         }
-        var custom = new IceTuning(true, 12, 4, 400, 55, 100);
+        var custom = new IceTuning(true, 12, 1, 400, 55, 100);
         iceSpeed.zero();
         ice.accelerate(iceSpeed, 0, 1, 0.1, custom);
         expect("the ice acceleration uses the slider value", new Vector3d(0, 0, -1.2), iceSpeed);
+        for (int level : new int[]{1, 34, 67, 100}) {
+            iceSpeed.set(0, 0, -30);
+            ice.accelerate(iceSpeed, 0, 1, 0.1, new IceTuning(true, 12, level, 400, 55, 100));
+            double expected = BoatInertiaSystem.MAX_SPEED * (1 + (double) (level - 1) / 33 / 3.0);
+            expect("ice speed level " + level, new Vector3d(0, 0, -expected), iceSpeed);
+        }
         iceSpeed.set(0, 0, -4);
-        ice.accelerate(iceSpeed, 0, 1, 0.1, custom);
-        expect("the ice speed is capped at the slider value", new Vector3d(0, 0, -4), iceSpeed);
+
         ice.applyDrag(iceSpeed, 1, false, custom);
         expect("higher inertia reduces coasting drag", new Vector3d(0, 0, -4 * Math.exp(-0.055)), iceSpeed);
         checkSurfaceStep();

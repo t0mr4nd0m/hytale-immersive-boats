@@ -28,11 +28,10 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     private static final String TRANSLATIONS = "immersive_boats.settings.";
     private static final String PROJECT_URL = "https://github.com/t0mr4nd0m/hytale-immersive-boats";
     private static final PercentageScale ICE_ACCELERATION = new PercentageScale(1, BoatPhysicsSettings.IceTuning.DEFAULT.acceleration(), 15);
-    private static final PercentageScale ICE_MAX_SPEED = new PercentageScale(3, BoatPhysicsSettings.IceTuning.DEFAULT.maxSpeed(), 30);
     private static final PercentageScale ICE_INERTIA = new PercentageScale(25, BoatPhysicsSettings.IceTuning.DEFAULT.inertia(), 400);
     private static final PercentageScale ICE_REBOUND = new PercentageScale(0, BoatPhysicsSettings.IceTuning.DEFAULT.rebound(), 100);
     private static final PercentageScale ICE_IMPACT_SPIN = new PercentageScale(0, BoatPhysicsSettings.IceTuning.DEFAULT.impactSpin(), 300);
-    private static final PercentageScale LAND_TUNING = new PercentageScale(BoatPhysicsSettings.LandTuning.MIN_PERCENT,
+    private static final PercentageScale LAND_STAMINA = new PercentageScale(BoatPhysicsSettings.LandTuning.MIN_PERCENT,
             BoatPhysicsSettings.LandTuning.DEFAULT_PERCENT, BoatPhysicsSettings.LandTuning.MAX_PERCENT);
     private final BoatPlayerSettings playerSettings;
     private final BoatPhysicsSettings physics;
@@ -89,6 +88,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#IceEnabledLabel.Text", Message.translation(TRANSLATIONS + "iceEnabled"));
         commands.set("#IceAccelerationLabel.Text", Message.translation(TRANSLATIONS + "iceAcceleration"));
         commands.set("#IceAccelerationLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.iceAcceleration"));
+        commands.set("#IceMaxSpeedLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.iceMaxSpeed"));
         commands.set("#IceMaxSpeedLabel.Text", Message.translation(TRANSLATIONS + "iceMaxSpeed"));
         commands.set("#IceInertiaLabel.Text", Message.translation(TRANSLATIONS + "iceInertia"));
         commands.set("#IceInertiaLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.iceInertia"));
@@ -193,13 +193,13 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         status(commands, "TarSpeed", state.controlsFluidSpeed(), state.tarSpeedPercent());
         status(commands, "IceEnabled", state.canDriveOnIce());
         status(commands, "IceAcceleration", ice, ICE_ACCELERATION.toPercent(state.ice().acceleration()));
-        status(commands, "IceMaxSpeed", ice, ICE_MAX_SPEED.toPercent(state.ice().maxSpeed()));
+        status(commands, "IceMaxSpeed", ice, state.ice().maxSpeed());
         status(commands, "IceInertia", ice, ICE_INERTIA.toPercent(state.ice().inertia()));
         status(commands, "IceRebound", ice, ICE_REBOUND.toPercent(state.ice().rebound()));
         status(commands, "IceImpactSpin", ice, ICE_IMPACT_SPIN.toPercent(state.ice().impactSpin()));
         status(commands, "LandEnabled", state.canDriveOnLand());
-        status(commands, "LandSpeed", land, LAND_TUNING.toPercent(state.land().speedPercent()));
-        status(commands, "LandStamina", land, LAND_TUNING.toPercent(state.land().staminaPercent()));
+        status(commands, "LandSpeed", land, state.land().speedLevel());
+        status(commands, "LandStamina", land, LAND_STAMINA.toPercent(state.land().staminaPercent()));
     }
 
     private static void status(UICommandBuilder commands, String id, boolean enabled) {
@@ -252,7 +252,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             commands.set("#BurnOnLava.Value", physicsValues.burnOnLava());
             commands.set("#IceEnabled.Value", physicsValues.ice().enabled());
             commands.set("#IceAcceleration.Value", ICE_ACCELERATION.toPercent(physicsValues.ice().acceleration()));
-            commands.set("#IceMaxSpeed.Value", ICE_MAX_SPEED.toPercent(physicsValues.ice().maxSpeed()));
+            commands.set("#IceMaxSpeed.Value", physicsValues.ice().maxSpeed());
             commands.set("#IceInertia.Value", ICE_INERTIA.toPercent(physicsValues.ice().inertia()));
             commands.set("#IceRebound.Value", ICE_REBOUND.toPercent(physicsValues.ice().rebound()));
             commands.set("#IceImpactSpin.Value", ICE_IMPACT_SPIN.toPercent(physicsValues.ice().impactSpin()));
@@ -268,8 +268,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             commands.set("#SlimeSpeed.Value", physicsValues.slimeSpeedPercent());
             commands.set("#TarSpeed.Value", physicsValues.tarSpeedPercent());
             commands.set("#LandEnabled.Value", physicsValues.land().enabled());
-            commands.set("#LandSpeed.Value", LAND_TUNING.toPercent(physicsValues.land().speedPercent()));
-            commands.set("#LandStamina.Value", LAND_TUNING.toPercent(physicsValues.land().staminaPercent()));
+            commands.set("#LandSpeed.Value", physicsValues.land().speedLevel());
+            commands.set("#LandStamina.Value", LAND_STAMINA.toPercent(physicsValues.land().staminaPercent()));
         }
     }
 
@@ -342,7 +342,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                 return "invalidAction";
             }
             if (input.enhancedPhysics == null || input.iceEnabled == null || isInvalidPercentage(input.iceAcceleration)
-                    || isInvalidPercentage(input.iceMaxSpeed) || isInvalidPercentage(input.iceInertia)
+                    || isOutsideRange(input.iceMaxSpeed, 1, 100) || isInvalidPercentage(input.iceInertia)
                     || isInvalidPercentage(input.iceRebound) || isInvalidPercentage(input.iceImpactSpin)) {
                 return "invalidIceTuning";
             }
@@ -353,7 +353,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             if (input.dismountOnFall == null || isOutsideRange(input.fallHeight, 0, BoatPhysicsSettings.FallTuning.MAX_HEIGHT)) {
                 return "invalidFallTuning";
             }
-            if (input.landEnabled == null || isInvalidPercentage(input.landSpeed)
+            if (input.landEnabled == null || isOutsideRange(input.landSpeed, 1, 100)
                     || isInvalidPercentage(input.landStamina)) {
                 return "invalidLandTuning";
             }
@@ -362,15 +362,15 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             submittedPhysics = new BoatPhysicsSettings.State(input.enhancedPhysics,
                     new BoatPhysicsSettings.IceTuning(input.iceEnabled,
                             ICE_ACCELERATION.fromPercent(input.iceAcceleration, initialIce.acceleration()),
-                            ICE_MAX_SPEED.fromPercent(input.iceMaxSpeed, initialIce.maxSpeed()),
+                            input.iceMaxSpeed,
                             ICE_INERTIA.fromPercent(input.iceInertia, initialIce.inertia()),
                             ICE_REBOUND.fromPercent(input.iceRebound, initialIce.rebound()),
                             ICE_IMPACT_SPIN.fromPercent(input.iceImpactSpin, initialIce.impactSpin())),
                     new BoatPhysicsSettings.NpcTuning(input.npcCollisions, input.npcDamageEnabled, input.npcDamage),
                     new BoatPhysicsSettings.FallTuning(input.dismountOnFall, input.fallHeight),
                     new BoatPhysicsSettings.LandTuning(input.landEnabled,
-                            LAND_TUNING.fromPercent(input.landSpeed, initialLand.speedPercent()),
-                            LAND_TUNING.fromPercent(input.landStamina, initialLand.staminaPercent())),
+                            input.landSpeed,
+                            LAND_STAMINA.fromPercent(input.landStamina, initialLand.staminaPercent())),
                     input.burnOnLava,
                     new BoatPhysicsSettings.FluidTuning(input.mudEnabled, input.mudSpeed),
                     input.slimeSpeed, input.lavaSpeed, input.tarSpeed, input.fluidSpeedControl);
