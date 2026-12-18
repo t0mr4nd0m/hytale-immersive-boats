@@ -24,10 +24,10 @@ final class BoatTrajectory {
 
     @Nullable
     static SurfaceStep planSurfaceStep(CommandBuffer<EntityStore> commands, Vector3d position, Box bounds, float yaw,
-                                       Vector3d velocity, int throttle, boolean iceEnabled) {
+                                       Vector3d velocity, int throttle, boolean iceEnabled, boolean serverFluid) {
         var travel = velocity.mul(SURFACE_STEP_TIME, new Vector3d());
         boolean hasMomentum = velocity.lengthSquared() >= STOP_SPEED * STOP_SPEED;
-        if (iceEnabled && throttle != 0 && !hasMomentum) {
+        if ((iceEnabled || serverFluid) && throttle != 0 && !hasMomentum) {
             travel.set(-Math.sin(yaw) * throttle * 0.1, 0, -Math.cos(yaw) * throttle * 0.1);
         }
         if (travel.lengthSquared() < 1e-6) {
@@ -47,7 +47,7 @@ final class BoatTrajectory {
                 blockTop = hit.y + 1.0;
             }
         }
-        if (!canStepOnto(targetSupport, false, iceEnabled, hasMomentum, throttle)) {
+        if (!canStepOnto(targetSupport, false, iceEnabled, hasMomentum || (serverFluid && throttle > 0), throttle)) {
             return null;
         }
         double rise = blockTop - (position.y + bounds.min.y);

@@ -163,14 +163,17 @@ public final class BoatShorelineChecks {
             throw new AssertionError("Hytale must control piloted climbs onto land and ice.");
         }
         for (boolean piloted : new boolean[]{true, false}) {
-            if (BoatInertiaSystem.canPlanSurfaceStep(true, 0.1, piloted, approach) == piloted) {
-                throw new AssertionError("Only unpiloted boats may plan a surface step.");
+            if (BoatInertiaSystem.canPlanSurfaceStep(true, 0.1, piloted, false, approach, 0) == piloted) {
+                throw new AssertionError("Native drivers must handle their own climbs.");
             }
+        }
+        if (!BoatInertiaSystem.canPlanSurfaceStep(true, 0, true, true, new Vector3d(), 1) || BoatInertiaSystem.canPlanSurfaceStep(true, 0, true, true, approach, -1)) {
+            throw new AssertionError("A server-driven boat must be able to push off a fluid bank from rest.");
         }
         var entry = BoatInertiaSystem.surfaceEntryVelocity(new Vector3d(), approach, 0.1, 0, 0);
         if (dryBank.support() != BoatHull.Support.SOLID
-                || !BoatInertiaSystem.canPlanSurfaceStep(dryBank.afloat(), 0.1, false, entry)
-                || BoatInertiaSystem.canPlanSurfaceStep(dryBank.afloat(), 0.1, false, new Vector3d())
+                || !BoatInertiaSystem.canPlanSurfaceStep(dryBank.afloat(), 0.1, false, false, entry, 0)
+                || BoatInertiaSystem.canPlanSurfaceStep(dryBank.afloat(), 0.1, false, false, new Vector3d(), 0)
                 || BoatInertiaSystem.shoreCoastVelocity(entry).z <= 0) {
             throw new AssertionError("An empty boat can climb a low bank only while it carries approach momentum.");
         }
