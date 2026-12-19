@@ -4,6 +4,7 @@ import com.hypixel.hytale.builtin.mounts.interactions.SpawnBoatInteraction;
 import com.hypixel.hytale.builtin.mounts.vehicle.BoatConstants;
 import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.math.shape.Box;
+import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.server.core.modules.collision.BlockCollisionData;
 import com.hypixel.hytale.server.core.modules.collision.CollisionConfig;
 import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
@@ -151,13 +152,45 @@ final class BoatTrajectory {
                 : new StepResult(StepStatus.IN_PROGRESS, motion.remaining());
     }
 
-    static DriftPath driftPath(CommandBuffer<EntityStore> commands, Vector3d position, Box bounds, float yaw,
+    @FunctionalInterface
+    interface Storage {
+        boolean loaded(int x, int y, int z);
+    }
+
+    // Check the swept bounds of each hull box. A face resting on a section edge
+    // does not occupy the adjacent section until it crosses that edge.
+    static boolean pathLoaded(Storage storage, Box[] boxes, Vector3d position, Vector3d travel) {
+        for (var box : boxes) {
+            int minX = ChunkUtil.chunkCoordinate(position.x + Math.min(0, travel.x) + box.min.x);
+            int minY = ChunkUtil.chunkCoordinate(position.y + Math.min(0, travel.y) + box.min.y);
+            int minZ = ChunkUtil.chunkCoordinate(position.z + Math.min(0, travel.z) + box.min.z);
+            int maxX = ChunkUtil.chunkCoordinate(Math.nextDown(position.x + Math.max(0, travel.x) + box.max.x));
+            int maxY = ChunkUtil.chunkCoordinate(Math.nextDown(position.y + Math.max(0, travel.y) + box.max.y));
+            int maxZ = ChunkUtil.chunkCoordinate(Math.nextDown(position.z + Math.max(0, travel.z) + box.max.z));
+            for (int x = minX; x <= maxX; x++) {
+                for (int y = minY; y <= maxY; y++) {
+                    for (int z = minZ; z <= maxZ; z++) {
+                        if (!storage.loaded(ChunkUtil.minBlock(x), ChunkUtil.minBlock(y), ChunkUtil.minBlock(z))) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    @Nullable
+    static DriftPath driftPath(CommandBuffer<EntityStore> commands, Storage storage, Vector3d position, Box bounds, float yaw,
                                Vector3d velocity, double dt, boolean clearSupportOverlap) {
         // IdlePhysics owns vertical motion and clears the vanilla horizontal velocity each tick.
         var travel = velocity.mul(Math.min(dt, 0.25), new Vector3d());
         BlockCollisionData firstHit = null;
         Box contactBox = null;
         var boxes = SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw);
+        if (!pathLoaded(storage, boxes, position, travel)) {
+            return null;
+        }
         for (var box : boxes) {
             if (clearSupportOverlap) {
                 // A tiny overlap with the supporting block must not obstruct horizontal travel.

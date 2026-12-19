@@ -375,7 +375,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             var motion = BoatMovement.piloted(serverDriven, nativeNpcHit,
                     driveBlocked, canDrive, support);
             if (serverDriven && steppingAshore) {
-                state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning).remaining();
+                state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, fluids, position, bounds, yaw, dt, npcTuning).remaining();
             } else if (motion == BoatMovement.DRIVE) {
                 boolean accelerating = throttle != 0;
                 var surface = GlideSurface.forContact(onIce, onMud, onLand);
@@ -389,13 +389,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     double thrust = state.sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
                     surface.accelerate(state.velocity, yaw, thrust, dt, settings.ice());
                 }
-                drift(commands, boat, state, position, bounds, yaw, dt, surface, accelerating, settings);
+                drift(commands, boat, state, fluids, position, bounds, yaw, dt, surface, accelerating, settings);
                 if (onLand && !state.shore.groundedStart && hull.touchesWater(fluids, position, false)) {
                     controllerHandoff.queueControllerChange(commands, state, driver, boat, BoatControllerHandoff.Target.NATIVE);
                 }
             } else if (motion == BoatMovement.AIR) {
                 // Hytale handles vertical motion. Carry the horizontal momentum over the edge.
-                drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
+                drift(commands, boat, state, fluids, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
             } else if (!serverDriven && sameServerDriver) {
                 sampleVelocity(state.previous, position, dt, state.velocity);
             }
@@ -414,10 +414,10 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             var motion = BoatMovement.unpiloted(steppingAshore, coastingOnLand, afloat || onIce || onMud, state.iceMomentum);
             if (motion == BoatMovement.STEP) {
                 state.impacts.clearHistory();
-                state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, position, bounds, yaw, dt, npcTuning).remaining();
+                state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, fluids, position, bounds, yaw, dt, npcTuning).remaining();
             } else if (motion == BoatMovement.COAST) {
                 state.impacts.clearHistory();
-                drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.LAND, false, settings);
+                drift(commands, boat, state, fluids, position, bounds, yaw, dt, GlideSurface.LAND, false, settings);
                 if (state.velocity.lengthSquared() < STOP_SPEED * STOP_SPEED) {
                     state.shore.shoreMomentum = false;
                 }
@@ -433,11 +433,11 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 } else {
                     state.impacts.clearHistory();
                 }
-                drift(commands, boat, state, position, bounds, yaw, dt,
+                drift(commands, boat, state, fluids, position, bounds, yaw, dt,
                         GlideSurface.forContact(onIce, onMud, false), false, settings);
             } else if (motion == BoatMovement.AIR) {
                 state.impacts.clearHistory();
-                drift(commands, boat, state, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
+                drift(commands, boat, state, fluids, position, bounds, yaw, dt, GlideSurface.AIR, false, settings);
             } else {
                 state.velocity.zero();
                 state.impacts.clearHistory();
@@ -555,11 +555,17 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     }
 
     private BoatTrajectory.StepResult advanceSurfaceStep(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state,
-                                           Vector3d position, Box bounds, float yaw, double dt,
+                                           BoatTrajectory.Storage storage, Vector3d position, Box bounds, float yaw, double dt,
                                            BoatPhysicsSettings.NpcTuning npcTuning) {
         var boxes = SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw);
         var step = Objects.requireNonNull(state.surfaceStep());
         var motion = BoatTrajectory.stepMotion(step, position, dt);
+        var lifted = position.add(motion.lift(), new Vector3d());
+        if (!BoatTrajectory.pathLoaded(storage, boxes, position, motion.lift())
+                || !BoatTrajectory.pathLoaded(storage, boxes, lifted, motion.travel())) {
+            state.velocity.zero();
+            return BoatTrajectory.stepResult(motion, 0, true, false);
+        }
         var result = BoatTrajectory.surfaceStepCollisions();
         var lift = motion.lift();
         if (lift.y > 0) {
@@ -617,7 +623,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 && Math.abs(after.y - before.y) <= 1;
     }
 
-    private void drift(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state, Vector3d position,
+    private void drift(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Inertia state,
+                              BoatTrajectory.Storage storage, Vector3d position,
                               Box bounds, float yaw, double dt, GlideSurface surface, boolean accelerating,
                               BoatPhysicsSettings.State settings) {
         var tuning = settings.ice();
@@ -626,8 +633,12 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             velocity.zero();
             return;
         }
-        var path = BoatTrajectory.driftPath(commands, position, bounds, yaw, velocity, dt,
+        var path = BoatTrajectory.driftPath(commands, storage, position, bounds, yaw, velocity, dt,
                 surface != GlideSurface.WATER || state.iceMomentum);
+        if (path == null) {
+            velocity.zero();
+            return;
+        }
         var travel = path.travel();
         var npcHit = firstBlockingNpc(commands, boat, state, path.boxes(), position, travel, path.npcTravelLimit(), settings.npc());
         if (npcHit != null) {

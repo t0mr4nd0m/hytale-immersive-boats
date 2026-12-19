@@ -2,6 +2,7 @@ package org.immersiveboats.boat;
 
 import com.google.gson.JsonParser;
 import com.hypixel.hytale.math.shape.Box;
+import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.protocol.InputActionConfig;
 import com.hypixel.hytale.protocol.InputKey;
 import com.hypixel.hytale.server.core.modules.collision.MovingBoxBoxCollisionEvaluator;
@@ -22,7 +23,27 @@ public final class BoatInertiaChecks {
         }
     }
 
+    private static void checkLoadedPaths() {
+        int size = ChunkUtil.SIZE;
+        var boxes = new Box[]{new Box(-1, 0, -1, 1, 1, 1)};
+        BoatTrajectory.Storage local = (x, y, z) -> x == 0 && y == 0 && z == 0;
+        var start = new Vector3d(size - 2, size - 1, 1);
+        if (!BoatTrajectory.pathLoaded(local, boxes, start, new Vector3d(1, 0, 0))
+                || BoatTrajectory.pathLoaded(local, boxes, start, new Vector3d(1.01, 0, 0))
+                || BoatTrajectory.pathLoaded(local, boxes, start, new Vector3d(0, 0, -0.01))
+                || BoatTrajectory.pathLoaded(local, boxes, start, new Vector3d(0, 0.01, 0))) {
+            throw new AssertionError("Only crossing a section boundary should require its storage");
+        }
+        var travel = new Vector3d(2 * size, 0, 0);
+        if (BoatTrajectory.pathLoaded((x, _, _) -> x != size, boxes, start, travel)
+                || BoatTrajectory.pathLoaded((x, _, _) -> x != 0, boxes, start, travel)
+                || !BoatTrajectory.pathLoaded((_, _, _) -> true, boxes, start, travel)) {
+            throw new AssertionError("Drift must require loaded start, intermediate and destination sections");
+        }
+    }
+
     static void main() {
+        checkLoadedPaths();
         if (!BoatWaterSurface.isNavigable("Slime") || !BoatWaterSurface.isNavigable("Water")
                 || !BoatWaterSurface.isNavigable("Lava") || BoatWaterSurface.isNavigable("Unknown")) {
             throw new AssertionError("Water, slime and lava should count as navigable fluids.");
@@ -243,7 +264,7 @@ public final class BoatInertiaChecks {
                     }
                     break;
                 }
-                var motion = BoatMovement.piloted(momentum, false, false, momentum, BoatHull.Support.NONE);
+                var motion = BoatMovement.piloted(true, false, false, true, BoatHull.Support.NONE);
                 if (motion != BoatMovement.DRIVE) {
                     throw new AssertionError("Ice exit must continue moving on water.");
                 }

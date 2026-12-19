@@ -11,13 +11,18 @@ import org.immersiveboats.boat.BoatWaterSurface.WaterBlock;
 import javax.annotation.Nullable;
 
 /** Shares section references only within one system update for one boat. */
-final class BoatFluidReader {
+final class BoatFluidReader implements BoatTrajectory.Storage {
     private final ChunkStore chunks;
     private final SectionReader sections;
 
     BoatFluidReader(ChunkStore chunks) {
         this.chunks = chunks;
         sections = new SectionReader(chunks);
+    }
+
+    @Override
+    public boolean loaded(int x, int y, int z) {
+        return sections.hasStorageInMemory(x, y, z);
     }
 
     private Cell read(int x, int y, int z) {

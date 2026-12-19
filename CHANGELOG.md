@@ -2,9 +2,14 @@
 
 ## 1.0.3
 
+### Fixes
+
+- fix: prevent boat inertia from moving into unloaded sections
+
 ### Technical
 
 - refactor: centralize boat fluid queries using SectionReader
+
 
 ## 1.0.2
 
