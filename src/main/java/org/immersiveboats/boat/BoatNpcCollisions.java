@@ -8,6 +8,7 @@ import com.hypixel.hytale.component.spatial.SpatialResource;
 import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.server.core.entity.knockback.KnockbackComponent;
 import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
+import com.hypixel.hytale.server.core.modules.collision.CollisionModuleConfig;
 import com.hypixel.hytale.server.core.modules.collision.MovingBoxBoxCollisionEvaluator;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
@@ -85,8 +86,8 @@ final class BoatNpcCollisions {
         var midpoint = position.fma(0.5, travel, new Vector3d());
         commands.getResource(CollisionModule.get().getTangibleEntitySpatialResourceType())
                 .getSpatialStructure().collect(midpoint, 6 + travel.length() * 0.5, candidates);
-        var sweep = new MovingBoxBoxCollisionEvaluator();
-        sweep.setCheckForOnGround(false);
+        SweptBounds path = null;
+        MovingBoxBoxCollisionEvaluator sweep = null;
         Hit first = null;
         double closest = 1;
         for (var npc : candidates) {
@@ -103,9 +104,19 @@ final class BoatNpcCollisions {
             if (transform == null || bounds == null) {
                 continue;
             }
+            var targetBox = bounds.getBoundingBox();
+            var targetPosition = transform.getPosition();
+            if (path == null) {
+                path = SweptBounds.of(boxes, travel);
+            }
+            if (!path.intersects(position, targetBox, targetPosition)) {
+                continue;
+            }
+            if (sweep == null) {
+                sweep = new MovingBoxBoxCollisionEvaluator();
+                sweep.setCheckForOnGround(false);
+            }
             for (var box : boxes) {
-                var targetBox = bounds.getBoundingBox();
-                var targetPosition = transform.getPosition();
                 double contact = contactFraction(sweep, box, position, travel, targetBox, targetPosition);
                 if (contact < closest) {
                     closest = contact;
@@ -125,6 +136,41 @@ final class BoatNpcCollisions {
             }
         }
         return first;
+    }
+
+    // Conservative bounds relative to the boat's starting position. Only the native
+    // evaluator decides whether a candidate inside this volume actually makes contact.
+    record SweptBounds(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        static SweptBounds of(Box[] boxes, Vector3d travel) {
+            double minX = Double.POSITIVE_INFINITY;
+            double minY = Double.POSITIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY;
+            double maxY = Double.NEGATIVE_INFINITY;
+            double maxZ = Double.NEGATIVE_INFINITY;
+            for (var box : boxes) {
+                minX = Math.min(minX, box.min.x);
+                minY = Math.min(minY, box.min.y);
+                minZ = Math.min(minZ, box.min.z);
+                maxX = Math.max(maxX, box.max.x);
+                maxY = Math.max(maxY, box.max.y);
+                maxZ = Math.max(maxZ, box.max.z);
+            }
+            double margin = CollisionModuleConfig.MOVEMENT_THRESHOLD;
+            return new SweptBounds(minX + Math.min(0, travel.x) - margin,
+                    minY + Math.min(0, travel.y) - margin, minZ + Math.min(0, travel.z) - margin,
+                    maxX + Math.max(0, travel.x) + margin, maxY + Math.max(0, travel.y) + margin,
+                    maxZ + Math.max(0, travel.z) + margin);
+        }
+
+        boolean intersects(Vector3d position, Box npc, Vector3d npcPosition) {
+            double x = npcPosition.x - position.x;
+            double y = npcPosition.y - position.y;
+            double z = npcPosition.z - position.z;
+            return x + npc.max.x >= minX && x + npc.min.x <= maxX
+                    && z + npc.max.z >= minZ && z + npc.min.z <= maxZ
+                    && y + npc.max.y >= minY && y + npc.min.y <= maxY;
+        }
     }
 
     static double contactFraction(MovingBoxBoxCollisionEvaluator sweep, Box hull, Vector3d position, Vector3d travel,

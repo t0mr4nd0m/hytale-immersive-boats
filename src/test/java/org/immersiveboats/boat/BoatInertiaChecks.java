@@ -17,6 +17,48 @@ import java.util.List;
 import java.util.Map;
 
 public final class BoatInertiaChecks {
+    private static void checkNpcSweptBounds() {
+        var boxes = new Box[]{
+                new Box(-1, 0, -1.5, 0.5, 0.5, 0),
+                new Box(-0.5, 0, 0, 1, 0.5, 1.5)
+        };
+        var start = new Vector3d(-18, 12, 42);
+        var npc = new Box(-0.3, 0, -0.3, 0.3, 1.8, 0.3);
+        var large = new Box(-3, -1, -2, 1, 2, 2);
+        var path = BoatNpcCollisions.SweptBounds.of(boxes, new Vector3d(0, 0, 6));
+        var beside = new Vector3d(-15, 12, 45);
+        if (path.intersects(start, npc, beside) || !path.intersects(start, large, beside)
+                || path.intersects(start, npc, new Vector3d(-18, 14, 45))
+                || !path.intersects(start, npc, new Vector3d(-16.7, 12, 45))) {
+            throw new AssertionError("NPC filtering must account for size, height and edge contact");
+        }
+
+        var sweep = new MovingBoxBoxCollisionEvaluator();
+        sweep.setCheckForOnGround(false);
+        var offset = new Vector3d();
+        for (var travel : List.of(new Vector3d(0, 0, 6), new Vector3d(-4, 0, -3),
+                new Vector3d(0, 2, 0), new Vector3d(0, -3, 0))) {
+            var bounds = BoatNpcCollisions.SweptBounds.of(boxes, travel);
+            for (var target : List.of(npc, large)) {
+                for (int x = -6; x <= 5; x++) {
+                    for (int y = -5; y <= 3; y++) {
+                        for (int z = -6; z <= 9; z++) {
+                            offset.set(start).add(x, y, z);
+                            if (bounds.intersects(start, target, offset)) {
+                                continue;
+                            }
+                            for (var box : boxes) {
+                                if (BoatNpcCollisions.contactFraction(sweep, box, start, travel, target, offset) < 1) {
+                                    throw new AssertionError("NPC filter discarded a hit at " + offset);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static void checkDriftHitReuse() {
         var result = new CollisionResult();
         var bow = new Box(-1, 0, 0, 1, 1, 1);
@@ -99,6 +141,7 @@ public final class BoatInertiaChecks {
     }
 
     static void main() {
+        checkNpcSweptBounds();
         checkDriftHitReuse();
         checkSectionLookups();
         checkLoadedPaths();
