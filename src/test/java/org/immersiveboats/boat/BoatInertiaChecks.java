@@ -54,6 +54,31 @@ public final class BoatInertiaChecks {
         }
     }
 
+    private static void checkSectionLookups() {
+        int size = ChunkUtil.SIZE;
+        var boxes = new Box[4];
+        for (int i = 0; i < boxes.length; i++) {
+            boxes[i] = new Box(-1, 0, i, 1, 1, i + 1);
+        }
+        var start = new Vector3d(2, 0, size - 5);
+        int[] queries = {0};
+        BoatTrajectory.Storage local = (x, y, z) -> {
+            queries[0]++;
+            return x == 0 && y == 0 && z == 0;
+        };
+        var toEdge = new Vector3d(0, 0, 1);
+        if (!BoatTrajectory.pathLoaded(local, boxes, start, toEdge) || queries[0] != 1) {
+            throw new AssertionError("Four hull boxes in one section should require one lookup");
+        }
+        if (BoatTrajectory.pathLoaded((_, _, _) -> false, boxes, start, toEdge)) {
+            throw new AssertionError("A later sweep must detect an unloaded section");
+        }
+        queries[0] = 0;
+        if (BoatTrajectory.pathLoaded(local, boxes, start, new Vector3d(0, 0, 1.01)) || queries[0] != 2) {
+            throw new AssertionError("The bow entering a second section must trigger a new lookup");
+        }
+    }
+
     private static void checkLoadedPaths() {
         int size = ChunkUtil.SIZE;
         var boxes = new Box[]{new Box(-1, 0, -1, 1, 1, 1)};
@@ -75,6 +100,7 @@ public final class BoatInertiaChecks {
 
     static void main() {
         checkDriftHitReuse();
+        checkSectionLookups();
         checkLoadedPaths();
         checkFluidControl();
         for (String fx : List.of("Slime", "Water", "Lava")) {

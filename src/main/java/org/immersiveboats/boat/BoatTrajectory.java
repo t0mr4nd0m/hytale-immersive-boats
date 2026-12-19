@@ -160,19 +160,36 @@ final class BoatTrajectory {
     // Check the swept bounds of each hull box. A face resting on a section edge
     // does not occupy the adjacent section until it crosses that edge.
     static boolean pathLoaded(Storage storage, Box[] boxes, Vector3d position, Vector3d travel) {
+        double lowX = position.x + Math.min(0, travel.x);
+        double lowY = position.y + Math.min(0, travel.y);
+        double lowZ = position.z + Math.min(0, travel.z);
+        double highX = position.x + Math.max(0, travel.x);
+        double highY = position.y + Math.max(0, travel.y);
+        double highZ = position.z + Math.max(0, travel.z);
+        // Adjacent hull boxes usually occupy the same section. Only reuse a successful
+        // lookup within this sweep, so a later movement always checks storage again.
+        boolean checked = false;
+        int lastX = 0, lastY = 0, lastZ = 0;
         for (var box : boxes) {
-            int minX = ChunkUtil.chunkCoordinate(position.x + Math.min(0, travel.x) + box.min.x);
-            int minY = ChunkUtil.chunkCoordinate(position.y + Math.min(0, travel.y) + box.min.y);
-            int minZ = ChunkUtil.chunkCoordinate(position.z + Math.min(0, travel.z) + box.min.z);
-            int maxX = ChunkUtil.chunkCoordinate(Math.nextDown(position.x + Math.max(0, travel.x) + box.max.x));
-            int maxY = ChunkUtil.chunkCoordinate(Math.nextDown(position.y + Math.max(0, travel.y) + box.max.y));
-            int maxZ = ChunkUtil.chunkCoordinate(Math.nextDown(position.z + Math.max(0, travel.z) + box.max.z));
+            int minX = ChunkUtil.chunkCoordinate(lowX + box.min.x);
+            int minY = ChunkUtil.chunkCoordinate(lowY + box.min.y);
+            int minZ = ChunkUtil.chunkCoordinate(lowZ + box.min.z);
+            int maxX = ChunkUtil.chunkCoordinate(Math.nextDown(highX + box.max.x));
+            int maxY = ChunkUtil.chunkCoordinate(Math.nextDown(highY + box.max.y));
+            int maxZ = ChunkUtil.chunkCoordinate(Math.nextDown(highZ + box.max.z));
             for (int x = minX; x <= maxX; x++) {
                 for (int y = minY; y <= maxY; y++) {
                     for (int z = minZ; z <= maxZ; z++) {
+                        if (checked && x == lastX && y == lastY && z == lastZ) {
+                            continue;
+                        }
                         if (!storage.loaded(ChunkUtil.minBlock(x), ChunkUtil.minBlock(y), ChunkUtil.minBlock(z))) {
                             return false;
                         }
+                        checked = true;
+                        lastX = x;
+                        lastY = y;
+                        lastZ = z;
                     }
                 }
             }
