@@ -59,21 +59,37 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
 
     enum Layer { UNLOADED, EMPTY, BLOCK, FLUID }
 
-    record Cell(Layer layer, String id, String fx, int level, int maxLevel) {
+    record Cell(Layer layer, Fluid type, Fluid fxType, int level, int maxLevel) {
+        static final Cell UNLOADED = new Cell(Layer.UNLOADED, Fluid.NONE, Fluid.NONE, 0, 1);
+        static final Cell EMPTY = new Cell(Layer.EMPTY, Fluid.NONE, Fluid.NONE, 0, 1);
+        static final Cell BLOCK_LAVA = new Cell(Layer.BLOCK, Fluid.LAVA, Fluid.LAVA, 1, 1);
+
         Cell(String id, String fx, int level, int maxLevel) {
-            this(Layer.FLUID, id, fx, level, maxLevel);
+            this(id, switch (fx) {
+                case "Water" -> Fluid.WATER;
+                case "Slime" -> Fluid.SLIME;
+                case "Lava" -> Fluid.LAVA;
+                case null, default -> Fluid.NONE;
+            }, level, maxLevel);
         }
 
-        static final Cell UNLOADED = new Cell(Layer.UNLOADED, "", null, 0, 1);
-        static final Cell EMPTY = new Cell(Layer.EMPTY, "", null, 0, 1);
-        static final Cell BLOCK_LAVA = new Cell(Layer.BLOCK, "Fluid_Lava", "Lava", 1, 1);
+        // Tar shares water FX. Keep the FX classification for hull contact and burning.
+        private Cell(String id, Fluid fxType, int level, int maxLevel) {
+            this(Layer.FLUID, switch (id) {
+                case "Tar", "Tar_Source", "Tar_Void", "Tar_Void_Source" -> Fluid.TAR;
+                default -> fxType;
+            }, fxType, level, maxLevel);
+        }
+
+        boolean navigable() {
+            return level > 0 && fxType != Fluid.NONE;
+        }
 
         @Nullable
         WaterBlock water() {
             if (level <= 0) {
                 return null;
             }
-            var type = BoatWaterSurface.fluidType(id, fx);
             return type == Fluid.NONE ? null : new WaterBlock(level, maxLevel, type);
         }
 
@@ -85,14 +101,14 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
             if (layer == Layer.BLOCK) {
                 return Fluid.LAVA;
             }
-            if (level > 0 && BoatWaterSurface.isNavigable(fx) && y + BoatWaterSurface.height(level, maxLevel) >= keel) {
-                return BoatWaterSurface.fluidType(id, fx);
+            if (navigable() && y + BoatWaterSurface.height(level, maxLevel) >= keel) {
+                return type;
             }
             return Fluid.NONE;
         }
 
         double lavaHeight() {
-            return "Lava".equals(fx) ? BoatWaterSurface.height(level, maxLevel) : 0;
+            return fxType == Fluid.LAVA ? BoatWaterSurface.height(level, maxLevel) : 0;
         }
     }
 }

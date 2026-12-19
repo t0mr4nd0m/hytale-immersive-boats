@@ -9,6 +9,7 @@
 ### Technical
 
 - refactor: centralize boat fluid queries using SectionReader
+- refactor: centralize fluid classification in BoatFluidReader
 
 
 ## 1.0.2

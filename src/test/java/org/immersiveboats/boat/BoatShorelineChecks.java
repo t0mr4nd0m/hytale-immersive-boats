@@ -26,14 +26,17 @@ public final class BoatShorelineChecks {
             throw new AssertionError("Only hull probes opting in can assume water in unloaded sections");
         }
         var lava = new Cell("Lava", "Lava", 4, 8);
+        var lavaWater = lava.water();
+        var blockWater = Cell.BLOCK_LAVA.water();
         if (lava.contact(2, 2.5, false) != Fluid.LAVA || lava.contact(2, 2.51, false) != Fluid.NONE
-                || lava.lavaHeight() != 0.5 || lava.water().height() != 0.5
-                || Cell.BLOCK_LAVA.lavaHeight() != 1 || Cell.BLOCK_LAVA.water().fluid() != Fluid.LAVA
+                || lava.lavaHeight() != 0.5 || lavaWater == null || lavaWater.height() != 0.5
+                || Cell.BLOCK_LAVA.lavaHeight() != 1 || blockWater == null || blockWater.fluid() != Fluid.LAVA
                 || Cell.BLOCK_LAVA.contact(2, 3.01, false) != Fluid.LAVA) {
             throw new AssertionError("Lava contact must respect the storage layer and fluid level");
         }
         var tar = new Cell("Tar_Void_Source", "Water", 1, 1);
-        if (tar.contact(0, 1, false) != Fluid.TAR || tar.water().fluid() != Fluid.TAR || tar.lavaHeight() != 0) {
+        var tarWater = tar.water();
+        if (tar.contact(0, 1, false) != Fluid.TAR || tarWater == null || tarWater.fluid() != Fluid.TAR || tar.lavaHeight() != 0) {
             throw new AssertionError("Tar must retain its identity despite water FX");
         }
     }
@@ -55,7 +58,7 @@ public final class BoatShorelineChecks {
             var state = new BoatPhysicsSettings.State(physics, true, true, BoatPhysicsSettings.IceTuning.DEFAULT,
                     BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                     BoatPhysicsSettings.LandTuning.DEFAULT, true, new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50, 100, true);
-            boolean slime = BoatWaterSurface.isNavigable("Slime");
+            boolean slime = new Cell("Slime", "Slime", 1, 1).navigable();
             checkDebugDecision(state);
             expectPickup("center on slime", state, BoatHull.Support.SOLID, slime, slime, false);
             expectPickup("hull on slime", state, BoatHull.Support.NONE, false, slime, false);
@@ -70,7 +73,7 @@ public final class BoatShorelineChecks {
             for (var support : BoatHull.Support.values()) {
                 expect("diagonal boat over pool corner, physics=" + physics + ", support=" + support,
                         !physics && support != BoatHull.Support.NONE,
-                        BoatPickupSystem.surfaceDecision(wetCenter, state, () -> support, () -> wetHull,
+                        BoatPickupSystem.surfaceDecision(false, state, () -> support, () -> true,
                                 () -> hull.wetEnd(position, pool)).collectible);
             }
             BoatHull.WaterColumn shore = (x, _, _, _, _) -> x >= 0;

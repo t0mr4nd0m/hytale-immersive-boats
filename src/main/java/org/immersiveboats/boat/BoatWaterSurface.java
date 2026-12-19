@@ -11,27 +11,6 @@ final class BoatWaterSurface {
 
     enum Fluid { NONE, WATER, SLIME, LAVA, TAR }
 
-    static Fluid fluidType(String id, String fluidFX) {
-        // Both tar variants use the water FX, so identify them before checking FX.
-        return switch (id) {
-            case "Tar", "Tar_Source", "Tar_Void", "Tar_Void_Source" -> Fluid.TAR;
-            default -> fluidType(fluidFX);
-        };
-    }
-
-    static Fluid fluidType(String fluidFX) {
-        return switch (fluidFX) {
-            case "Water" -> Fluid.WATER;
-            case "Slime" -> Fluid.SLIME;
-            case "Lava" -> Fluid.LAVA;
-            case null, default -> Fluid.NONE;
-        };
-    }
-
-    static boolean isNavigable(String fluidFX) {
-        return fluidType(fluidFX) != Fluid.NONE;
-    }
-
     static double find(BoatFluidReader fluids, double x, double hullY, double z, boolean buoyantOnly) {
         return sample(fluids, x, hullY, z, buoyantOnly).height();
     }
