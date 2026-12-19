@@ -26,6 +26,10 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
     private static final double SUPPORT_PROBE_DEPTH = 0.06;
 
     static Support supportBelow(ComponentAccessor<EntityStore> accessor, Vector3d position, Box bounds, float yaw) {
+        return supportBelow(accessor, position, SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw));
+    }
+
+    static Support supportBelow(ComponentAccessor<EntityStore> accessor, Vector3d position, Box[] boxes) {
         // Start slightly above the resting position to account for rounding in the client position.
         var start = new Vector3d(position).add(0, ICE_CONTACT_TOLERANCE, 0);
         var down = new Vector3d(0, -SUPPORT_PROBE_DEPTH, 0);
@@ -33,7 +37,7 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
         result.getConfig().setCollideWithDamageBlocks(false);
         result.getConfig().extraBlockCollisionFilter = config -> SpawnBoatInteraction.isHardBlock(config.blockType);
         var surface = Support.NONE;
-        for (var box : SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw)) {
+        for (var box : boxes) {
             CollisionModule.findCollisions(box, start, down, false, result, accessor);
             var support = result.getFirstBlockCollision();
             if (support != null && support.blockType != null) {

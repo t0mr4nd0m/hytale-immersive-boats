@@ -6,6 +6,7 @@ import com.hypixel.hytale.component.Archetype;
 import com.hypixel.hytale.component.ComponentRegistry;
 import com.hypixel.hytale.component.EmptyResourceStorage;
 import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.joml.Vector3d;
@@ -16,7 +17,41 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class BoatControllerChecks {
+    private static void expect(String scenario, double expected, double actual) {
+        if (actual != expected) {
+            throw new AssertionError(scenario + " expected " + expected + ", got " + actual);
+        }
+    }
+
+    private static void checkHullBoxReuse() {
+        var bounds = new Box(-0.9, -0.25, -1.08, 0.9, 0.5, 2);
+        var current = new BoatCollisionBoxes(bounds, 0);
+        var original = current.full();
+        var turned = new BoatCollisionBoxes(bounds, (float) (Math.PI / 2));
+        var candidate = turned.boxes(true);
+        if (candidate == original || candidate[0].min.x == original[0].min.x) {
+            throw new AssertionError("Turn validation needs independent boxes at the proposed heading");
+        }
+        if (current.full() != original || turned.full() != candidate) {
+            throw new AssertionError("Each heading should reuse its own collision boxes");
+        }
+        for (int i = 0; i < 3; i++) {
+            for (var box : turned.boxes(true)) {
+                expect("support clearance", -0.25 + BoatHull.ICE_CONTACT_TOLERANCE, box.min.y);
+            }
+            if (turned.boxes(true) != candidate) {
+                throw new AssertionError("Clearance should reuse the validated boxes");
+            }
+            for (var box : turned.full()) {
+                expect("restored keel", -0.25, box.min.y);
+            }
+        }
+        expect("unchanged model bounds", -0.25, bounds.min.y);
+        expect("rejected turn preserves original keel", -0.25, original[0].min.y);
+    }
+
     static void main() {
+        checkHullBoxReuse();
         var registry = new ComponentRegistry<EntityStore>();
         var store = registry.addStore(createTestEntityStore(), new EmptyResourceStorage());
         try {

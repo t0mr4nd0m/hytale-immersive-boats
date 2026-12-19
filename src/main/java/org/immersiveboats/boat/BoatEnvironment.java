@@ -2,7 +2,6 @@ package org.immersiveboats.boat;
 
 import com.hypixel.hytale.builtin.mounts.vehicle.BoatConstants;
 import com.hypixel.hytale.component.CommandBuffer;
-import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.joml.Vector3d;
 
@@ -13,20 +12,18 @@ final class BoatEnvironment {
     private final CommandBuffer<EntityStore> commands;
     private final BoatHull hull;
     private final Vector3d position;
-    private final Box bounds;
-    private final float yaw;
+    private final BoatCollisionBoxes collisionBoxes;
     private final double centerX;
     private final double centerZ;
     private final double hullBottom;
 
-    BoatEnvironment(BoatFluidReader fluids, CommandBuffer<EntityStore> commands, BoatHull hull,
-                    Vector3d position, Box bounds, float yaw) {
+    BoatEnvironment(BoatFluidReader fluids, CommandBuffer<EntityStore> commands,
+                    Vector3d position, BoatCollisionBoxes collisionBoxes) {
         this.fluids = fluids;
         this.commands = commands;
-        this.hull = hull;
+        this.hull = collisionBoxes.hull;
         this.position = position;
-        this.bounds = bounds;
-        this.yaw = yaw;
+        this.collisionBoxes = collisionBoxes;
         centerX = hull.worldX(position, hull.x(), hull.z());
         centerZ = hull.worldZ(position, hull.x(), hull.z());
         hullBottom = position.y + hull.bottom();
@@ -74,7 +71,7 @@ final class BoatEnvironment {
     }
 
     BoatHull.Support supportBelow() {
-        return BoatHull.supportBelow(commands, position, bounds, yaw);
+        return BoatHull.supportBelow(commands, position, collisionBoxes.full());
     }
 
     record Contact(double waterSurface, boolean afloat, BoatHull.Support support) {}

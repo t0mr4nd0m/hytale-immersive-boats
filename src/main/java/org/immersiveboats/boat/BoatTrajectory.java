@@ -24,17 +24,17 @@ final class BoatTrajectory {
     private BoatTrajectory() {}
 
     @Nullable
-    static SurfaceStep planSurfaceStep(CommandBuffer<EntityStore> commands, Vector3d position, Box bounds, float yaw,
+    static SurfaceStep planSurfaceStep(CommandBuffer<EntityStore> commands, Vector3d position, BoatCollisionBoxes collisionBoxes,
                                        Vector3d velocity, int throttle, boolean iceEnabled, boolean serverFluid) {
         var travel = velocity.mul(SURFACE_STEP_TIME, new Vector3d());
         boolean hasMomentum = velocity.lengthSquared() >= STOP_SPEED * STOP_SPEED;
         if ((iceEnabled || serverFluid) && throttle != 0 && !hasMomentum) {
-            travel.set(-Math.sin(yaw) * throttle * 0.1, 0, -Math.cos(yaw) * throttle * 0.1);
+            travel.set(-Math.sin(collisionBoxes.yaw) * throttle * 0.1, 0, -Math.cos(collisionBoxes.yaw) * throttle * 0.1);
         }
         if (travel.lengthSquared() < 1e-6) {
             return null;
         }
-        var boxes = SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw);
+        var boxes = collisionBoxes.full();
         var result = surfaceStepCollisions();
         BoatHull.Support targetSupport = BoatHull.Support.NONE;
         double contact = Double.POSITIVE_INFINITY;
@@ -51,7 +51,7 @@ final class BoatTrajectory {
         if (!canStepOnto(targetSupport, false, iceEnabled, hasMomentum || (serverFluid && throttle > 0), throttle)) {
             return null;
         }
-        double rise = blockTop - (position.y + bounds.min.y);
+        double rise = blockTop - (position.y + collisionBoxes.hull.bottom());
         if (rise <= 0 || rise > MAX_SURFACE_STEP) {
             return null;
         }
@@ -68,12 +68,12 @@ final class BoatTrajectory {
         }
         double forwardFraction = surfaceStepTravelFraction(commands, boxes, lifted, travel, result);
         var lip = lifted.fma(lipFraction, travel, new Vector3d());
-        if (forwardFraction < lipFraction || BoatHull.supportBelow(commands, lip, bounds, yaw) != targetSupport) {
+        if (forwardFraction < lipFraction || BoatHull.supportBelow(commands, lip, boxes) != targetSupport) {
             return null;
         }
         var destination = lifted.fma(Math.min(forwardFraction, distanceLimit / distance), travel, new Vector3d());
         return new SurfaceStep(new Vector3d(position),
-                BoatHull.supportBelow(commands, destination, bounds, yaw) == targetSupport ? destination : lip,
+                BoatHull.supportBelow(commands, destination, boxes) == targetSupport ? destination : lip,
                 SURFACE_STEP_TIME, targetSupport);
     }
 
@@ -181,22 +181,18 @@ final class BoatTrajectory {
     }
 
     @Nullable
-    static DriftPath driftPath(CommandBuffer<EntityStore> commands, Storage storage, Vector3d position, Box bounds, float yaw,
+    static DriftPath driftPath(CommandBuffer<EntityStore> commands, Storage storage, Vector3d position, BoatCollisionBoxes collisionBoxes,
                                Vector3d velocity, double dt, boolean clearSupportOverlap) {
         // IdlePhysics owns vertical motion and clears the vanilla horizontal velocity each tick.
         var travel = velocity.mul(Math.min(dt, 0.25), new Vector3d());
-        var boxes = SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw);
-        if (!pathLoaded(storage, boxes, position, travel)) {
+        if (!pathLoaded(storage, collisionBoxes.full(), position, travel)) {
             return null;
         }
         var result = new CollisionResult();
         result.getConfig().setCollideWithDamageBlocks(false);
         DriftHit firstHit = null;
+        var boxes = collisionBoxes.boxes(clearSupportOverlap);
         for (var box : boxes) {
-            if (clearSupportOverlap) {
-                // A tiny overlap with the supporting block must not obstruct horizontal travel.
-                box.min.y += BoatHull.ICE_CONTACT_TOLERANCE;
-            }
             CollisionModule.findCollisions(box, position, travel, true, result, commands);
             firstHit = DriftHit.nearest(firstHit, result.getFirstBlockCollision(), box);
         }
@@ -234,11 +230,10 @@ final class BoatTrajectory {
 
     record BlockContact(double nx, double nz, double x, double z) {}
 
-    static boolean canTurn(CommandBuffer<EntityStore> commands, Vector3d position, Box bounds, float yaw) {
+    static boolean canTurn(CommandBuffer<EntityStore> commands, Vector3d position, BoatCollisionBoxes collisionBoxes) {
         var world = commands.getExternalData().getWorld();
         var result = new CollisionResult();
-        for (var box : SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw)) {
-            box.min.y += BoatHull.ICE_CONTACT_TOLERANCE;
+        for (var box : collisionBoxes.boxes(true)) {
             if (CollisionModule.get().validatePosition(world, box, position, CollisionConfig.MATERIAL_SOLID, null,
                     (_, _, _, config) -> SpawnBoatInteraction.isHardBlock(config.blockType), result)
                     == CollisionModule.VALIDATE_INVALID) {
