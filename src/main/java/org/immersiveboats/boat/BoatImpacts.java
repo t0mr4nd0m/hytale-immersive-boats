@@ -27,6 +27,9 @@ final class BoatImpacts {
     private Map<Ref<EntityStore>, Vector3d> neighbors = new HashMap<>();
     private Map<Ref<EntityStore>, Vector3d> nextNeighbors = new HashMap<>();
 
+    // Scratch data belongs to this boat only and is never part of its position history.
+    private ImpactSolver solver;
+
     void clearHistory() {
         neighbors.clear();
     }
@@ -45,7 +48,6 @@ final class BoatImpacts {
         var current = nextNeighbors;
         current.clear();
         var strongest = new Vector3d();
-        var impulse = new Vector3d();
         var npcType = settings.npc().collisions() ? null : NPCComponent.getComponentType();
         for (var other : refs) {
             if (!other.isValid() || other.equals(boat)
@@ -75,7 +77,10 @@ final class BoatImpacts {
             if (isDeckMovement(hull, previousPosition, position, before, point, source.bottom(), otherBoat)) {
                 continue;
             }
-            impact(source, before, point, hull, position, velocity, dt, otherBoat, impulse);
+            if (solver == null) {
+                solver = new ImpactSolver();
+            }
+            var impulse = solver.impact(source, before, point, hull, position, velocity, dt, otherBoat);
             if (impulse.lengthSquared() > strongest.lengthSquared()) {
                 strongest.set(impulse);
             }
@@ -97,33 +102,40 @@ final class BoatImpacts {
                 || hull.isOnBoard(previousPosition, before, sourceBottom));
     }
 
-    static void impact(BoatHull source, Vector3d before, Vector3d after, BoatHull target, Vector3d targetPosition,
-                       Vector3d targetVelocity, double dt, boolean boat, Vector3d out) {
-        out.zero();
-        var velocity = new Vector3d();
-        BoatInertiaSystem.sampleVelocity(before, after, dt, velocity);
-        if (velocity.lengthSquared() < MIN_CLOSING_SPEED * MIN_CLOSING_SPEED) {
-            return;
-        }
-        var travel = after.sub(before, new Vector3d());
-        int steps = (int) Math.ceil(Math.hypot(travel.x, travel.z) / CONTACT_STEP);
-        var sample = new Vector3d();
-        var normal = new Vector3d();
-        var delta = new Vector3d();
-        double targetX = target.worldX(targetPosition, target.x(), target.z());
-        double targetZ = target.worldZ(targetPosition, target.x(), target.z());
-        for (int step = 1; step <= steps; step++) {
-            before.fma((double) step / steps, travel, sample);
-            delta.set(targetX - source.worldX(sample, source.x(), source.z()), 0,
-                    targetZ - source.worldZ(sample, source.x(), source.z()));
-            if (source.contactDepth(sample, target, targetPosition, delta, velocity, normal) < -CONTACT_MARGIN) {
-                continue;
+    static final class ImpactSolver {
+        private final Vector3d velocity = new Vector3d();
+        private final Vector3d travel = new Vector3d();
+        private final Vector3d sample = new Vector3d();
+        private final Vector3d normal = new Vector3d();
+        private final Vector3d delta = new Vector3d();
+        private final Vector3d impulse = new Vector3d();
+
+        // The caller copies the strongest impulse before processing the next candidate.
+        Vector3d impact(BoatHull source, Vector3d before, Vector3d after, BoatHull target, Vector3d targetPosition,
+                           Vector3d targetVelocity, double dt, boolean boat) {
+            impulse.zero();
+            BoatInertiaSystem.sampleVelocity(before, after, dt, velocity);
+            if (velocity.lengthSquared() < MIN_CLOSING_SPEED * MIN_CLOSING_SPEED) {
+                return impulse;
             }
-            double closingSpeed = velocity.dot(normal) - targetVelocity.dot(normal);
-            if (closingSpeed > MIN_CLOSING_SPEED) {
-                out.set(normal).mul(closingSpeed * (boat ? BOAT_IMPACT_TRANSFER : IMPACT_TRANSFER));
-                return;
+            after.sub(before, travel);
+            int steps = (int) Math.ceil(Math.hypot(travel.x, travel.z) / CONTACT_STEP);
+            double targetX = target.worldX(targetPosition, target.x(), target.z());
+            double targetZ = target.worldZ(targetPosition, target.x(), target.z());
+            for (int step = 1; step <= steps; step++) {
+                before.fma((double) step / steps, travel, sample);
+                delta.set(targetX - source.worldX(sample, source.x(), source.z()), 0,
+                        targetZ - source.worldZ(sample, source.x(), source.z()));
+                if (source.contactDepth(sample, target, targetPosition, delta, velocity, normal) < -CONTACT_MARGIN) {
+                    continue;
+                }
+                double closingSpeed = velocity.dot(normal) - targetVelocity.dot(normal);
+                if (closingSpeed > MIN_CLOSING_SPEED) {
+                    impulse.set(normal).mul(closingSpeed * (boat ? BOAT_IMPACT_TRANSFER : IMPACT_TRANSFER));
+                    return impulse;
+                }
             }
+            return impulse;
         }
     }
 }

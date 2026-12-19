@@ -142,26 +142,34 @@ public final class BoatInertiaChecks {
         var origin = new Vector3d();
         var incoming = new Vector3d(-1.45, 0, 0);
         var contact = new Vector3d(-1.25, 0, 0);
-        BoatImpacts.impact(entity, incoming, contact, boat, origin, origin, 0.1, false, result);
+        var solver = new BoatImpacts.ImpactSolver();
+        result = solver.impact(entity, incoming, contact, boat, origin, origin, 0.1, false);
         expect("side impact pushes an empty boat", new Vector3d(1.1, 0, 0), result);
-        BoatImpacts.impact(entity, contact, incoming, boat, origin, origin, 0.1, false, result);
+        var saved = new Vector3d(result);
+        var stationary = solver.impact(entity, contact, contact, boat, origin, origin, 0.1, false);
+        if (stationary != result) {
+            throw new AssertionError("Consecutive candidates should reuse the impulse vector");
+        }
+        expect("stationary candidate clears the previous impulse", origin, stationary);
+        expect("copied impulse survives reuse", new Vector3d(1.1, 0, 0), saved);
+        result = solver.impact(entity, contact, incoming, boat, origin, origin, 0.1, false);
         expect("departing entity adds no impulse", origin, result);
-        BoatImpacts.impact(entity, new Vector3d(1.45, 0, 0), new Vector3d(1.25, 0, 0), boat, origin, origin,
-                0.1, false, result);
+        result = solver.impact(entity, new Vector3d(1.45, 0, 0), new Vector3d(1.25, 0, 0), boat, origin, origin,
+                0.1, false);
         expect("a side impact from the opposite bank pushes in the opposite direction", new Vector3d(-1.1, 0, 0), result);
-        BoatImpacts.impact(entity, new Vector3d(1.25, 0, 0), new Vector3d(1.45, 0, 0), boat, origin, origin,
-                0.1, false, result);
+        result = solver.impact(entity, new Vector3d(1.25, 0, 0), new Vector3d(1.45, 0, 0), boat, origin, origin,
+                0.1, false);
         expect("a contact departing the opposite side adds no impulse", origin, result);
         if (!BoatImpacts.isDeckMovement(boat, origin, origin, new Vector3d(0, 0.2, 0),
                 new Vector3d(1.25, 0.2, 0), entity.bottom(), false)
                 || BoatImpacts.isDeckMovement(boat, origin, origin, incoming, contact, entity.bottom(), false)) {
             throw new AssertionError("Stepping off the deck must not count as a lateral impact.");
         }
-        BoatImpacts.impact(entity, incoming, contact, boat, origin, new Vector3d(2, 0, 0), 0.1,
-                false, result);
+        result = solver.impact(entity, incoming, contact, boat, origin, new Vector3d(2, 0, 0), 0.1,
+                false);
         expect("entity traveling at the same speed adds no impulse", origin, result);
-        BoatImpacts.impact(boat, new Vector3d(0, 0, -2.3), new Vector3d(0, 0, -2.1), boat, origin,
-                origin, 0.1, true, result);
+        result = solver.impact(boat, new Vector3d(0, 0, -2.3), new Vector3d(0, 0, -2.1), boat, origin,
+                origin, 0.1, true);
         expect("boat-to-boat impact transfers momentum", new Vector3d(0, 0, 1.6), result);
         expectYaw("turning right is rate limited even after a long tick",
                 -0.22, BoatInertiaSystem.steerBoat(0, -1, 0.5));
