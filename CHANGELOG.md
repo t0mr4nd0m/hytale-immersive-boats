@@ -2,6 +2,14 @@
 
 ## 1.0.3
 
+### Performance
+
+- Reused a single `CollisionResult` across all four hull boxes when calculating drift.
+- Reused hull collision boxes within each tick for checks at the same heading.
+- Reduced section lookups from four to one when the entire hull stays within a single section during movement.
+- Reused temporary vectors when calculating impacts from nearby entities and other boats.
+- Skipped detailed collision checks for NPCs whose hitboxes lie outside the volume swept by the moving hull.
+
 ### Fixes
 
 - fix: prevent boat inertia from moving into unloaded sections
