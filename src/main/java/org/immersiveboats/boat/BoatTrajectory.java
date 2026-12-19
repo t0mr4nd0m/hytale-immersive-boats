@@ -185,44 +185,50 @@ final class BoatTrajectory {
                                Vector3d velocity, double dt, boolean clearSupportOverlap) {
         // IdlePhysics owns vertical motion and clears the vanilla horizontal velocity each tick.
         var travel = velocity.mul(Math.min(dt, 0.25), new Vector3d());
-        BlockCollisionData firstHit = null;
-        Box contactBox = null;
         var boxes = SpawnBoatInteraction.getHullCollisionBoxes(bounds, yaw);
         if (!pathLoaded(storage, boxes, position, travel)) {
             return null;
         }
+        var result = new CollisionResult();
+        result.getConfig().setCollideWithDamageBlocks(false);
+        DriftHit firstHit = null;
         for (var box : boxes) {
             if (clearSupportOverlap) {
                 // A tiny overlap with the supporting block must not obstruct horizontal travel.
                 box.min.y += BoatHull.ICE_CONTACT_TOLERANCE;
             }
-            var result = new CollisionResult();
-            result.getConfig().setCollideWithDamageBlocks(false);
             CollisionModule.findCollisions(box, position, travel, true, result, commands);
-            var collision = result.getFirstBlockCollision();
-            if (collision != null && (firstHit == null || collision.collisionStart < firstHit.collisionStart)) {
-                firstHit = collision;
-                contactBox = box;
-            }
+            firstHit = DriftHit.nearest(firstHit, result.getFirstBlockCollision(), box);
         }
-        double fraction = firstHit == null ? 1 : Math.clamp(firstHit.collisionStart - 0.001, 0, 1);
-        double npcTravelLimit = firstHit == null ? 1 : firstHit.collisionStart;
-        return new DriftPath(boxes, travel, fraction, npcTravelLimit, firstHit, contactBox);
+        double fraction = firstHit == null ? 1 : Math.clamp(firstHit.start - 0.001, 0, 1);
+        double npcTravelLimit = firstHit == null ? 1 : firstHit.start;
+        return new DriftPath(boxes, travel, fraction, npcTravelLimit, firstHit);
     }
 
-    record DriftPath(Box[] boxes, Vector3d travel, double fraction, double npcTravelLimit,
-                     @Nullable BlockCollisionData firstHit, @Nullable Box contactBox) {
+    // findCollisions resets the result and recycles its block data, including the normal.
+    record DriftHit(double start, int x, int z, double nx, double nz, boolean hasBlock, Box box) {
+        @Nullable
+        static DriftHit nearest(@Nullable DriftHit current, @Nullable BlockCollisionData hit, Box box) {
+            if (hit != null && (current == null || hit.collisionStart < current.start)) {
+                return new DriftHit(hit.collisionStart, hit.x, hit.z, hit.collisionNormal.x,
+                        hit.collisionNormal.z, hit.blockType != null, box);
+            }
+            return current;
+        }
+    }
+
+    record DriftPath(Box[] boxes, Vector3d travel, double fraction, double npcTravelLimit, @Nullable DriftHit firstHit) {
         @Nullable
         BlockContact contactAt(Vector3d position) {
-            if (firstHit == null || firstHit.blockType == null || contactBox == null) {
+            if (firstHit == null || !firstHit.hasBlock) {
                 return null;
             }
-            var normal = firstHit.collisionNormal;
-            double x = normal.x == 0 ? Math.clamp(firstHit.x + 0.5 - position.x, contactBox.min.x, contactBox.max.x)
-                    : normal.x > 0 ? contactBox.min.x : contactBox.max.x;
-            double z = normal.z == 0 ? Math.clamp(firstHit.z + 0.5 - position.z, contactBox.min.z, contactBox.max.z)
-                    : normal.z > 0 ? contactBox.min.z : contactBox.max.z;
-            return new BlockContact(normal.x, normal.z, x, z);
+            var box = firstHit.box;
+            double x = firstHit.nx == 0 ? Math.clamp(firstHit.x + 0.5 - position.x, box.min.x, box.max.x)
+                    : firstHit.nx > 0 ? box.min.x : box.max.x;
+            double z = firstHit.nz == 0 ? Math.clamp(firstHit.z + 0.5 - position.z, box.min.z, box.max.z)
+                    : firstHit.nz > 0 ? box.min.z : box.max.z;
+            return new BlockContact(firstHit.nx, firstHit.nz, x, z);
         }
     }
 

@@ -5,6 +5,7 @@ import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.protocol.InputActionConfig;
 import com.hypixel.hytale.protocol.InputKey;
+import com.hypixel.hytale.server.core.modules.collision.CollisionResult;
 import com.hypixel.hytale.server.core.modules.collision.MovingBoxBoxCollisionEvaluator;
 import org.immersiveboats.boat.BoatFluidReader.Cell;
 import org.immersiveboats.settings.BoatPhysicsSettings.IceTuning;
@@ -16,6 +17,35 @@ import java.util.List;
 import java.util.Map;
 
 public final class BoatInertiaChecks {
+    private static void checkDriftHitReuse() {
+        var result = new CollisionResult();
+        var bow = new Box(-1, 0, 0, 1, 1, 1);
+        var stern = new Box(-1, 0, -1, 1, 1, 0);
+        var hit = result.newCollision();
+        hit.collisionStart = 0.4;
+        hit.x = 7;
+        hit.z = -3;
+        hit.collisionNormal.set(-1, 0, 0);
+        var first = BoatTrajectory.DriftHit.nearest(null, hit, bow);
+        result.reset();
+        var next = result.newCollision();
+        next.x = 9;
+        next.z = 2;
+        next.collisionNormal.set(0, 0, 1);
+        for (double start : new double[]{0.8, 0.4}) {
+            next.collisionStart = start;
+            var nearest = BoatTrajectory.DriftHit.nearest(first, next, stern);
+            if (!new BoatTrajectory.DriftHit(0.4, 7, -3, -1, 0, false, bow).equals(nearest)) {
+                throw new AssertionError("Reusing the collision result must preserve the earliest hull contact");
+            }
+        }
+        next.collisionStart = 0.2;
+        var closer = BoatTrajectory.DriftHit.nearest(first, next, stern);
+        if (!new BoatTrajectory.DriftHit(0.2, 9, 2, 0, 1, false, stern).equals(closer)) {
+            throw new AssertionError("An earlier hit must replace the contact and its hull box");
+        }
+    }
+
     private static void checkFluidControl() {
         var fluid = BoatWaterSurface.sample(0, 1, 0, true,
                 (_, y, _) -> y == 0 ? new BoatWaterSurface.WaterBlock(1, 1, BoatWaterSurface.Fluid.SLIME) : null);
@@ -44,6 +74,7 @@ public final class BoatInertiaChecks {
     }
 
     static void main() {
+        checkDriftHitReuse();
         checkLoadedPaths();
         checkFluidControl();
         for (String fx : List.of("Slime", "Water", "Lava")) {
