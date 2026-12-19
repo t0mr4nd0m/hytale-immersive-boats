@@ -13,7 +13,6 @@ import com.hypixel.hytale.server.core.modules.entity.EntityModule;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.ParticleUtil;
-import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.immersiveboats.settings.BoatPlayerSettings;
 import org.joml.Vector3d;
@@ -78,7 +77,7 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
         double travel = Math.hypot(dx, dz);
         double headingX = Math.sin(yaw);
         double headingZ = Math.cos(yaw);
-        var chunks = store.getExternalData().getWorld().getChunkStore();
+        var fluids = new BoatFluidReader(store.getExternalData().getWorld().getChunkStore());
         if (travel > MAX_TRAVEL || Math.abs(dy) > 1.0) {
             return;
         }
@@ -92,9 +91,9 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
             double foamOffset = Math.copySign(HULL_END_FOAM_OFFSET, longitudinalTravel);
             double foamX = position.x + headingX * foamOffset;
             double foamZ = position.z + headingZ * foamOffset;
-            emitFoam(chunks, commands, foamX - headingZ * LEADING_FOAM_HALF_WIDTH,
+            emitFoam(fluids, commands, foamX - headingZ * LEADING_FOAM_HALF_WIDTH,
                     position.y, foamZ - sideZ * LEADING_FOAM_HALF_WIDTH, 1.0f);
-            emitFoam(chunks, commands, foamX + headingZ * LEADING_FOAM_HALF_WIDTH,
+            emitFoam(fluids, commands, foamX + headingZ * LEADING_FOAM_HALF_WIDTH,
                     position.y, foamZ + sideZ * LEADING_FOAM_HALF_WIDTH, 1.0f);
         }
 
@@ -102,16 +101,16 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
         double turnOffset = turning ? Math.copySign(TURN_OFFSET, turn) : 0;
         float sideScale = turning ? TURN_SPLASH_SCALE : 1.0f;
         if (turning || sideTravel >= MIN_SIDE_TRAVEL) {
-            emitFoam(chunks, commands, position.x + headingZ * SIDE_OFFSET + headingX * turnOffset,
+            emitFoam(fluids, commands, position.x + headingZ * SIDE_OFFSET + headingX * turnOffset,
                     position.y, position.z + sideZ * SIDE_OFFSET + headingZ * turnOffset, sideScale);
         }
         if (turning || sideTravel <= -MIN_SIDE_TRAVEL) {
-            emitFoam(chunks, commands, position.x - headingZ * SIDE_OFFSET - headingX * turnOffset,
+            emitFoam(fluids, commands, position.x - headingZ * SIDE_OFFSET - headingX * turnOffset,
                     position.y, position.z - sideZ * SIDE_OFFSET - headingZ * turnOffset, sideScale);
         }
     }
 
-    void emitImpact(ChunkStore chunks, CommandBuffer<EntityStore> commands, BoatHull hull,
+    void emitImpact(BoatFluidReader fluids, CommandBuffer<EntityStore> commands, BoatHull hull,
                     Vector3d position, Vector3d impulse) {
         // The water next to the side facing the impact is opposite the impulse.
         double localX = -impulse.x * hull.cos() + impulse.z * hull.sin();
@@ -119,12 +118,12 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
         double edge = 1 / Math.max(Math.abs(localX) / hull.halfWidth(), Math.abs(localZ) / hull.halfLength());
         double x = hull.worldX(position, hull.x() + localX * edge, hull.z() + localZ * edge);
         double z = hull.worldZ(position, hull.x() + localX * edge, hull.z() + localZ * edge);
-        emitFoam(chunks, commands, x, position.y + hull.bottom(), z, 1.0f);
+        emitFoam(fluids, commands, x, position.y + hull.bottom(), z, 1.0f);
     }
 
-    private void emitFoam(ChunkStore chunks, CommandBuffer<EntityStore> commands,
+    private void emitFoam(BoatFluidReader fluids, CommandBuffer<EntityStore> commands,
                           double x, double hullY, double z, float scale) {
-        double surface = BoatWaterSurface.find(chunks, x, hullY, z, false);
+        double surface = BoatWaterSurface.find(fluids, x, hullY, z, false);
         if (!Double.isNaN(surface)) {
             spawnFoam(new Vector3d(x, surface + 0.03, z), scale, commands);
         }

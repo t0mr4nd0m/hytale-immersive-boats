@@ -159,19 +159,19 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         if (transform == null || bounds == null) {
             return Reason.UNKNOWN;
         }
-        var chunks = world.getChunkStore();
+        var fluids = new BoatFluidReader(world.getChunkStore());
         var position = transform.getPosition();
         float yaw = transform.getRotation().yaw();
         var hull = BoatHull.forBoat(bounds, yaw);
         var burnState = accessor.getComponent(target, burning);
         if (burnState != null && burnState.hasIgnited()) return Reason.BURNING;
-        if (settings.canBurnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(chunks, position, hull))) {
+        if (settings.canBurnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(fluids, position, hull))) {
             return Reason.LAVA;
         }
-        return surfaceDecision(hull.centerTouchesWater(chunks, position), settings,
+        return surfaceDecision(hull.centerTouchesWater(fluids, position), settings,
                 () -> BoatHull.supportBelow(accessor, position, bounds, yaw),
-                () -> hull.touchesWater(chunks, position, true),
-                () -> hull.wetEnd(chunks, position));
+                () -> hull.touchesWater(fluids, position, true),
+                () -> hull.wetEnd(fluids, position));
     }
 
     static Reason surfaceDecision(boolean centerTouchesWater, BoatPhysicsSettings.State settings,

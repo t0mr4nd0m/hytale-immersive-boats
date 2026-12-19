@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+### Technical
+
+- refactor: centralize boat fluid queries using SectionReader
+
 ## 1.0.2
 
 ### Navigation and controls

@@ -3,14 +3,13 @@ package org.immersiveboats.boat;
 import com.hypixel.hytale.builtin.mounts.vehicle.BoatConstants;
 import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.math.shape.Box;
-import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.joml.Vector3d;
 
 import java.util.function.Supplier;
 
 final class BoatEnvironment {
-    private final ChunkStore chunks;
+    private final BoatFluidReader fluids;
     private final CommandBuffer<EntityStore> commands;
     private final BoatHull hull;
     private final Vector3d position;
@@ -20,9 +19,9 @@ final class BoatEnvironment {
     private final double centerZ;
     private final double hullBottom;
 
-    BoatEnvironment(ChunkStore chunks, CommandBuffer<EntityStore> commands, BoatHull hull,
+    BoatEnvironment(BoatFluidReader fluids, CommandBuffer<EntityStore> commands, BoatHull hull,
                     Vector3d position, Box bounds, float yaw) {
-        this.chunks = chunks;
+        this.fluids = fluids;
         this.commands = commands;
         this.hull = hull;
         this.position = position;
@@ -34,7 +33,7 @@ final class BoatEnvironment {
     }
 
     BoatWaterSurface.Surface sampleSurface(boolean buoyantOnly) {
-        return BoatWaterSurface.sample(chunks, centerX, hullBottom, centerZ, buoyantOnly);
+        return BoatWaterSurface.sample(fluids, centerX, hullBottom, centerZ, buoyantOnly);
     }
 
     Contact observe(BoatWaterSurface.Surface surface, boolean serverDriver, boolean checkIceHeight, boolean iceEnabled,
@@ -58,7 +57,7 @@ final class BoatEnvironment {
 
     boolean hasBuoyantWater(boolean serverDriver, Contact contact) {
         double surface = serverDriver ? contact.waterSurface()
-                : BoatWaterSurface.find(chunks, centerX, hullBottom, centerZ, true);
+                : BoatWaterSurface.find(fluids, centerX, hullBottom, centerZ, true);
         return !(Double.isNaN(surface) || hullBottom - surface > BoatConstants.SURFACE_PROBE_DEPTH);
     }
 
@@ -67,11 +66,11 @@ final class BoatEnvironment {
     }
 
     boolean touchesCurrent() {
-        return BoatWaterSurface.touchesFlowingWater(chunks, centerX, hullBottom, centerZ);
+        return BoatWaterSurface.touchesFlowingWater(fluids, centerX, hullBottom, centerZ);
     }
 
     boolean hullTouchesWater() {
-        return hull.touchesWater(chunks, position, false);
+        return hull.touchesWater(fluids, position, false);
     }
 
     BoatHull.Support supportBelow() {

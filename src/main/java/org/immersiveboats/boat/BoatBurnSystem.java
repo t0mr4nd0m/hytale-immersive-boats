@@ -30,9 +30,6 @@ import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.modules.physics.component.Velocity;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.ParticleUtil;
-import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
-import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
-import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.joml.Vector3d;
@@ -91,17 +88,17 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
             return;
         }
         var position = transform.getPosition();
-        var chunks = store.getExternalData().getWorld().getChunkStore();
+        var fluids = new BoatFluidReader(store.getExternalData().getWorld().getChunkStore());
         var hull = hullAt(index, chunk, transform);
         if (state == null) {
-            if (hull != null && touchesLava(chunks, position, hull)) {
+            if (hull != null && touchesLava(fluids, position, hull)) {
                 commands.addComponent(boat, burning, Burning.startHeating());
             }
             return;
         }
 
         if (!state.hasIgnited()) {
-            var result = state.advanceHeating(dt, hull != null && touchesLava(chunks, position, hull));
+            var result = state.advanceHeating(dt, hull != null && touchesLava(fluids, position, hull));
             if (result == HeatingResult.CANCELLED) {
                 commands.tryRemoveComponent(boat, burning);
                 return;
@@ -116,7 +113,7 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
 
         disableBoarding(boat, index, chunk, commands);
         if (state.secondsLeft <= 0) {
-            var surface = finalFlamePosition(chunks, position, hull);
+            var surface = finalFlamePosition(fluids, position, hull);
             commands.tryRemoveEntity(boat, RemoveReason.REMOVE);
             commands.run(currentStore -> ParticleUtil.spawnParticleEffect(FINAL_FLAME, surface, currentStore));
             return;
@@ -124,9 +121,9 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         if (hull == null) {
             return;
         }
-        double surfaceY = lavaSurfaceY(chunks, hull.worldX(position, hull.x(), hull.z()),
+        double surfaceY = lavaSurfaceY(fluids, hull.worldX(position, hull.x(), hull.z()),
                 hull.worldZ(position, hull.x(), hull.z()), position.y + hull.bottom(), position.y + hull.top());
-        if (Double.isFinite(surfaceY) || touchesLava(chunks, position, hull)) {
+        if (Double.isFinite(surfaceY) || touchesLava(fluids, position, hull)) {
             if (state.sinkDepth == 0) {
                 state.sinkStartY = position.y;
                 double surface = Double.isFinite(surfaceY) ? surfaceY : position.y + hull.bottom();
@@ -194,26 +191,26 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         }
     }
 
-    private static Vector3d finalFlamePosition(ChunkStore chunks, Vector3d position, BoatHull hull) {
+    private static Vector3d finalFlamePosition(BoatFluidReader fluids, Vector3d position, BoatHull hull) {
         double x = hull == null ? position.x : hull.worldX(position, hull.x(), hull.z());
         double z = hull == null ? position.z : hull.worldZ(position, hull.x(), hull.z());
         double keel = hull == null ? position.y : position.y + hull.bottom();
         double top = hull == null ? position.y : position.y + hull.top();
-        double surfaceY = lavaSurfaceY(chunks, x, z, keel, top);
+        double surfaceY = lavaSurfaceY(fluids, x, z, keel, top);
         return new Vector3d(x, (Double.isFinite(surfaceY) ? surfaceY : keel) + 0.05, z);
     }
 
-    private static double lavaSurfaceY(ChunkStore chunks, double x, double z, double keel, double top) {
+    private static double lavaSurfaceY(BoatFluidReader fluids, double x, double z, double keel, double top) {
         int blockX = (int) Math.floor(x);
         int blockZ = (int) Math.floor(z);
         int y = (int) Math.ceil(keel - BoatHull.FLUID_CONTACT_DEPTH) - 1;
         for (; y <= (int) Math.floor(top); y++) {
-            double height = lavaHeight(chunks, blockX, y, blockZ);
+            double height = fluids.lavaHeight(blockX, y, blockZ);
             if (height <= 0) {
                 continue;
             }
             double above;
-            while ((above = lavaHeight(chunks, blockX, y + 1, blockZ)) > 0) {
+            while ((above = fluids.lavaHeight(blockX, y + 1, blockZ)) > 0) {
                 y++;
                 height = above;
             }
@@ -245,25 +242,8 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         }
     }
 
-    static boolean touchesLava(ChunkStore chunks, Vector3d position, BoatHull hull) {
-        return touchesLava(position, hull, (x, y, z) -> lavaHeight(chunks, x, y, z));
-    }
-
-    private static double lavaHeight(ChunkStore chunks, int x, int y, int z) {
-        var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
-        if (ref == null || !ref.isValid()) {
-            return 0;
-        }
-        var store = chunks.getStore();
-        if (BoatWaterSurface.isLavaBlock(store.getComponent(ref, BlockSection.getComponentType()), x, y, z)) {
-            return 1;
-        }
-        var section = store.getComponent(ref, FluidSection.getComponentType());
-        var fluid = section == null ? null : section.getFluid(x, y, z);
-        if (fluid != null && "Lava".equals(fluid.getFluidFXId())) {
-            return Math.min(1.0, (double) section.getFluidLevel(x, y, z) / fluid.getMaxFluidLevel());
-        }
-        return 0;
+    static boolean touchesLava(BoatFluidReader fluids, Vector3d position, BoatHull hull) {
+        return touchesLava(position, hull, fluids::lavaHeight);
     }
 
     static boolean touchesLava(Vector3d position, BoatHull hull, LavaHeight lava) {

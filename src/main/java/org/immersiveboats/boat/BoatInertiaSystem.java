@@ -200,7 +200,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         state.sprinting = piloted && (throttle > 0 && state.controls.contains(BoatControl.SPRINT)
                 || nativeDriver && (isSprinting(movement) || isSprinting(riderMovement)));
         var hull = BoatHull.forBoat(bounds, yaw);
-        var chunks = store.getExternalData().getWorld().getChunkStore();
+        var fluids = new BoatFluidReader(store.getExternalData().getWorld().getChunkStore());
         boolean nativeNpcHit = false;
         state.shore.waterApproachTime = Math.max(0, state.shore.waterApproachTime - dt);
         if (nativeDriver) {
@@ -235,7 +235,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 }
             }
         }
-        var environment = new BoatEnvironment(chunks, commands, hull, position, bounds, yaw);
+        var environment = new BoatEnvironment(fluids, commands, hull, position, bounds, yaw);
         var fluid = environment.sampleSurface(sameServerDriver);
         var contact = environment.observe(fluid, sameServerDriver,
                 piloted || state.animations.hasBoatAnimation() || state.serverDriver != null, iceEnabled,
@@ -390,7 +390,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     surface.accelerate(state.velocity, yaw, thrust, dt, settings.ice());
                 }
                 drift(commands, boat, state, position, bounds, yaw, dt, surface, accelerating, settings);
-                if (onLand && !state.shore.groundedStart && hull.touchesWater(chunks, position, false)) {
+                if (onLand && !state.shore.groundedStart && hull.touchesWater(fluids, position, false)) {
                     controllerHandoff.queueControllerChange(commands, state, driver, boat, BoatControllerHandoff.Target.NATIVE);
                 }
             } else if (motion == BoatMovement.AIR) {
@@ -427,7 +427,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     var impulse = state.impacts.receiveImpact(commands, boat, hull, state.previous, position, state.velocity,
                             dt, settings);
                     if (afloat && impulse.lengthSquared() > 0 && state.splashCooldown == 0) {
-                        wake.emitImpact(chunks, commands, hull, position, impulse);
+                        wake.emitImpact(fluids, commands, hull, position, impulse);
                         state.splashCooldown = IMPACT_SPLASH_INTERVAL;
                     }
                 } else {

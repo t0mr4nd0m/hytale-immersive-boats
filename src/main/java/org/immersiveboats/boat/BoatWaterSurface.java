@@ -1,10 +1,6 @@
 package org.immersiveboats.boat;
 
 import com.hypixel.hytale.builtin.mounts.vehicle.BoatConstants;
-import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
-import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
-import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
-import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 
 import javax.annotation.Nullable;
 
@@ -36,18 +32,12 @@ final class BoatWaterSurface {
         return fluidType(fluidFX) != Fluid.NONE;
     }
 
-    static boolean isLavaBlock(@Nullable BlockSection blocks, int x, int y, int z) {
-        // Full lava can be stored as Fluid_Lava in the block layer.
-        var block = blocks == null ? null : BlockType.getAssetMap().getAsset(blocks.get(x, y, z));
-        return block != null && "Lava".equals(block.getGroup());
+    static double find(BoatFluidReader fluids, double x, double hullY, double z, boolean buoyantOnly) {
+        return sample(fluids, x, hullY, z, buoyantOnly).height();
     }
 
-    static double find(ChunkStore chunks, double x, double hullY, double z, boolean buoyantOnly) {
-        return sample(chunks, x, hullY, z, buoyantOnly).height();
-    }
-
-    static Surface sample(ChunkStore chunks, double x, double hullY, double z, boolean buoyantOnly) {
-        return sample(x, hullY, z, buoyantOnly, (blockX, y, blockZ) -> readWater(chunks, blockX, y, blockZ));
+    static Surface sample(BoatFluidReader fluids, double x, double hullY, double z, boolean buoyantOnly) {
+        return sample(x, hullY, z, buoyantOnly, fluids::waterAt);
     }
 
     static Surface sample(double x, double hullY, double z, boolean buoyantOnly, WaterColumn column) {
@@ -64,7 +54,7 @@ final class BoatWaterSurface {
             if (buoyantOnly && falling) {
                 continue;
             }
-            double surface = y + Math.min(1.0, (double) water.level() / water.maxLevel());
+            double surface = y + water.height();
             if (Math.abs(surface - hullY) <= MAX_SURFACE_DISTANCE) {
                 return new Surface(surface, water.fluid(), falling);
             }
@@ -72,8 +62,8 @@ final class BoatWaterSurface {
         return Surface.NONE;
     }
 
-    static boolean touchesFlowingWater(ChunkStore chunks, double x, double hullY, double z) {
-        return touchesFlowingWater(x, hullY, z, (blockX, y, blockZ) -> readWater(chunks, blockX, y, blockZ));
+    static boolean touchesFlowingWater(BoatFluidReader fluids, double x, double hullY, double z) {
+        return touchesFlowingWater(x, hullY, z, fluids::waterAt);
     }
 
     static boolean touchesFlowingWater(double x, double hullY, double z, WaterColumn column) {
@@ -85,37 +75,11 @@ final class BoatWaterSurface {
         for (int y = (int) Math.ceil(lower) - 1; y <= top; y++) {
             var water = column.getWater(blockX, y, blockZ);
             if (water != null && water.maxLevel() > 1 && water.level() > 0
-                    && y + Math.min(1.0, (double) water.level() / water.maxLevel()) >= lower) {
+                    && y + water.height() >= lower) {
                 return true;
             }
         }
         return false;
-    }
-
-    @Nullable
-    private static WaterBlock readWater(ChunkStore chunks, int x, int y, int z) {
-        var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
-        if (ref == null || !ref.isValid()) {
-            return null;
-        }
-        var store = chunks.getStore();
-        if (isLavaBlock(store.getComponent(ref, BlockSection.getComponentType()), x, y, z)) {
-            return new WaterBlock(1, 1, Fluid.LAVA);
-        }
-        var section = store.getComponent(ref, FluidSection.getComponentType());
-        if (section == null) {
-            return null;
-        }
-        int level = section.getFluidLevel(x, y, z);
-        if (level <= 0) {
-            return null;
-        }
-        var fluid = section.getFluid(x, y, z);
-        if (fluid == null) {
-            return null;
-        }
-        var type = fluidType(fluid.getId(), fluid.getFluidFXId());
-        return type == Fluid.NONE ? null : new WaterBlock(level, fluid.getMaxFluidLevel(), type);
     }
 
     @FunctionalInterface
@@ -127,7 +91,15 @@ final class BoatWaterSurface {
         static final Surface NONE = new Surface(Double.NaN, Fluid.NONE, false);
     }
 
+    static double height(int level, int maxLevel) {
+        return Math.min(1.0, (double) level / maxLevel);
+    }
+
     record WaterBlock(int level, int maxLevel, Fluid fluid) {
+        double height() {
+            return BoatWaterSurface.height(level, maxLevel);
+        }
+
         WaterBlock(int level, int maxLevel) {
             this(level, maxLevel, Fluid.WATER);
         }

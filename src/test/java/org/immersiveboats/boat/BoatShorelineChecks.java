@@ -4,7 +4,9 @@ import com.hypixel.hytale.math.shape.Box;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.immersiveboats.settings.FluidSettingsChecks;
 import org.immersiveboats.settings.LandInteraction;
+import org.immersiveboats.boat.BoatFluidReader.Cell;
 import org.immersiveboats.boat.BoatPickupSystem.Reason;
+import org.immersiveboats.boat.BoatWaterSurface.Fluid;
 import org.joml.Vector3d;
 
 import java.io.IOException;
@@ -16,8 +18,29 @@ public final class BoatShorelineChecks {
     private static final double BOW_TOWARD_LAND = 0;
     private static final double BOW_TOWARD_WATER = Math.PI;
 
+    private static void checkFluidCells() {
+        if (Cell.UNLOADED.contact(0, 0, true) != Fluid.WATER
+                || Cell.UNLOADED.contact(0, 0, false) != Fluid.NONE
+                || Cell.EMPTY.contact(0, 0, true) != Fluid.NONE
+                || Cell.UNLOADED.water() != null || Cell.UNLOADED.lavaHeight() != 0) {
+            throw new AssertionError("Only hull probes opting in can assume water in unloaded sections");
+        }
+        var lava = new Cell("Lava", "Lava", 4, 8);
+        if (lava.contact(2, 2.5, false) != Fluid.LAVA || lava.contact(2, 2.51, false) != Fluid.NONE
+                || lava.lavaHeight() != 0.5 || lava.water().height() != 0.5
+                || Cell.BLOCK_LAVA.lavaHeight() != 1 || Cell.BLOCK_LAVA.water().fluid() != Fluid.LAVA
+                || Cell.BLOCK_LAVA.contact(2, 3.01, false) != Fluid.LAVA) {
+            throw new AssertionError("Lava contact must respect the storage layer and fluid level");
+        }
+        var tar = new Cell("Tar_Void_Source", "Water", 1, 1);
+        if (tar.contact(0, 1, false) != Fluid.TAR || tar.water().fluid() != Fluid.TAR || tar.lavaHeight() != 0) {
+            throw new AssertionError("Tar must retain its identity despite water FX");
+        }
+    }
+
     static void main() throws IOException {
         FluidSettingsChecks.verify();
+        checkFluidCells();
         checkDebugSamples();
         for (boolean physics : new boolean[]{false, true}) {
             for (boolean land : new boolean[]{false, true}) {

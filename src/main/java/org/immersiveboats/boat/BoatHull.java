@@ -7,9 +7,6 @@ import com.hypixel.hytale.server.core.modules.collision.CollisionModule;
 import com.hypixel.hytale.server.core.modules.collision.CollisionResult;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
-import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
-import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
-import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.joml.Vector3d;
 
@@ -73,14 +70,14 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
                 box.min.y, box.max.y, Math.cos(yaw), Math.sin(yaw));
     }
 
-    boolean touchesWater(ChunkStore chunks, Vector3d position, boolean assumeWaterInUnloadedSections) {
+    boolean touchesWater(BoatFluidReader fluids, Vector3d position, boolean assumeWaterInUnloadedSections) {
         return touchesWater(position, (x, z, minY, maxY, keel) ->
-                waterInColumn(chunks, x, z, minY, maxY, keel, assumeWaterInUnloadedSections));
+                waterInColumn(fluids, x, z, minY, maxY, keel, assumeWaterInUnloadedSections));
     }
 
-    boolean centerTouchesWater(ChunkStore chunks, Vector3d position) {
+    boolean centerTouchesWater(BoatFluidReader fluids, Vector3d position) {
         return centerTouchesWater(position, (x, z, minY, maxY, keel) ->
-                waterInColumn(chunks, x, z, minY, maxY, keel, true));
+                waterInColumn(fluids, x, z, minY, maxY, keel, true));
     }
 
     boolean centerTouchesWater(Vector3d position, WaterColumn water) {
@@ -89,10 +86,10 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
 
     enum WetEnd { NONE, STERN, STERN_EDGE, BOW, BOW_SIDE_WATER }
 
-    WetEnd wetEnd(ChunkStore chunks, Vector3d position) {
+    WetEnd wetEnd(BoatFluidReader fluids, Vector3d position) {
         return wetEnd(position, (x, z, minY, maxY, keel) ->
-                waterInColumn(chunks, x, z, minY, maxY, keel, true),
-                (x, z, minY, maxY, keel) -> fluidInColumn(chunks, x, z, minY, maxY, keel, false)
+                waterInColumn(fluids, x, z, minY, maxY, keel, true),
+                (x, z, minY, maxY, keel) -> fluidInColumn(fluids, x, z, minY, maxY, keel, false)
                         == BoatWaterSurface.Fluid.WATER);
     }
 
@@ -155,9 +152,9 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
         void mark(double x, double z, boolean wet, boolean column);
     }
 
-    void debugSamples(ChunkStore chunks, Vector3d position, boolean enhanced, SampleSink sink) {
+    void debugSamples(BoatFluidReader fluids, Vector3d position, boolean enhanced, SampleSink sink) {
         debugSamples(position, (x, z, minY, maxY, keel) ->
-                waterInColumn(chunks, x, z, minY, maxY, keel, true), enhanced, sink);
+                waterInColumn(fluids, x, z, minY, maxY, keel, true), enhanced, sink);
     }
 
     void debugSamples(Vector3d position, WaterColumn water, boolean enhanced, SampleSink sink) {
@@ -186,33 +183,18 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
         return (x, z) -> water.test(x, z, minY, maxY, keel);
     }
 
-    private static boolean waterInColumn(ChunkStore chunks, int x, int z, int minY, int maxY, double keel,
+    private static boolean waterInColumn(BoatFluidReader fluids, int x, int z, int minY, int maxY, double keel,
                                          boolean assumeWaterInUnloadedSections) {
-        return fluidInColumn(chunks, x, z, minY, maxY, keel, assumeWaterInUnloadedSections)
+        return fluidInColumn(fluids, x, z, minY, maxY, keel, assumeWaterInUnloadedSections)
                 != BoatWaterSurface.Fluid.NONE;
     }
 
-    private static BoatWaterSurface.Fluid fluidInColumn(ChunkStore chunks, int x, int z, int minY, int maxY,
+    private static BoatWaterSurface.Fluid fluidInColumn(BoatFluidReader fluids, int x, int z, int minY, int maxY,
                                                         double keel, boolean assumeWaterInUnloadedSections) {
         for (int y = minY; y < maxY; y++) {
-            var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
-            if (ref == null || !ref.isValid()) {
-                if (assumeWaterInUnloadedSections) {
-                    return BoatWaterSurface.Fluid.WATER;
-                }
-                continue;
-            }
-            var store = chunks.getStore();
-            if (BoatWaterSurface.isLavaBlock(store.getComponent(ref, BlockSection.getComponentType()), x, y, z)) {
-                return BoatWaterSurface.Fluid.LAVA;
-            }
-            var section = store.getComponent(ref, FluidSection.getComponentType());
-            var fluid = section == null ? null : section.getFluid(x, y, z);
-            if (fluid != null && BoatWaterSurface.isNavigable(fluid.getFluidFXId())) {
-                int level = section.getFluidLevel(x, y, z);
-                if (level > 0 && y + Math.min(1.0, (double) level / fluid.getMaxFluidLevel()) >= keel) {
-                    return BoatWaterSurface.fluidType(fluid.getId(), fluid.getFluidFXId());
-                }
+            var type = fluids.contactAt(x, y, z, keel, assumeWaterInUnloadedSections);
+            if (type != BoatWaterSurface.Fluid.NONE) {
+                return type;
             }
         }
         return BoatWaterSurface.Fluid.NONE;
