@@ -164,6 +164,7 @@ public final class BoatShorelineChecks {
             throw new AssertionError("Only a corner of the diagonal hull should touch water.");
         }
         checkGroundedStart(true, true, true);
+        checkCurrentSpeedHandoff();
         checkGroundedStart(false, true, false);
         checkGroundedStart(true, false, false);
     }
@@ -236,6 +237,29 @@ public final class BoatShorelineChecks {
                 throw new AssertionError("Expected three wet stern probes and a dry bow");
             }
             expect("debug columns", hull.touchesWater(position, water), columns.stream().anyMatch(p -> p.x < 0));
+        }
+    }
+
+    private static void checkCurrentSpeedHandoff() {
+        for (var type : new Fluid[]{Fluid.SLIME, Fluid.LAVA, Fluid.TAR, Fluid.WATER}) {
+            var flow = new BoatWaterSurface.WaterBlock(6, 8, type);
+            int speed = BoatInertiaSystem.fluidSpeedPercent(type, 50, 25, 100);
+            for (double bottom : new double[]{1, 0.8, 0.75}) {
+                var surface = BoatWaterSurface.sample(0.5, bottom, 0.5, false, (_, y, _) -> y == 0 ? flow : null);
+                var nativeContact = BoatEnvironment.classify(surface.height(), bottom, false, true, false,
+                        false, true, () -> BoatHull.Support.SOLID);
+                var serverContact = BoatEnvironment.classify(surface.height(), bottom, true, true, false,
+                        false, true, () -> BoatHull.Support.SOLID);
+                boolean limit = nativeContact.afloat() && BoatInertiaSystem.canLimitFluidSpeed(surface, bottom, speed);
+                boolean expected = bottom <= 0.8 && (type == Fluid.SLIME || type == Fluid.LAVA);
+                if (!nativeContact.afloat() || limit != expected || (limit && !serverContact.afloat())) {
+                    throw new AssertionError("Unexpected speed handoff for " + type + " at keel height " + bottom);
+                }
+            }
+        }
+        var falling = new BoatWaterSurface.Surface(1, Fluid.LAVA, true);
+        if (BoatInertiaSystem.canLimitFluidSpeed(falling, 1, 25)) {
+            throw new AssertionError("Falling lava must not trigger the speed limiter");
         }
     }
 

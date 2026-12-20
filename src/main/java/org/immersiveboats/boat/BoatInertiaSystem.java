@@ -246,7 +246,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 - (state.controls.contains(BoatControl.RIGHT) ? 1 : 0);
         int fluidSpeed = fluidSpeedPercent(fluid.fluid(), settings.slimeSpeedPercent(), settings.lavaSpeedPercent(),
                 settings.tarSpeedPercent());
-        boolean limitedFluid = settings.controlsFluidSpeed() && piloted && afloat && !fluid.falling() && fluidSpeed < 100;
+        boolean limitedFluid = settings.controlsFluidSpeed() && piloted && afloat
+                && canLimitFluidSpeed(fluid, position.y + hull.bottom(), fluidSpeed);
         // The native water controller can report a shortened or zero step when it hits the bank.
         var entryVelocity = surfaceEntryVelocity(state.velocity, state.shore.waterApproach, state.shore.waterApproachTime, yaw, throttle);
         if (state.shore.surfaceStep == null && !nativeNpcHit
@@ -600,6 +601,12 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     static float steerBoat(float yaw, int turn, double dt) {
         return turn == 0 ? yaw : (float) Math.IEEEremainder(
                 yaw + turn * BOAT_TURN_SPEED * Math.min(dt, 0.1), Math.TAU);
+    }
+
+    static boolean canLimitFluidSpeed(BoatWaterSurface.Surface surface, double bottom, int speedPercent) {
+        // Native movement sees lower currents before the keel reaches them. Only take control
+        // when the server will also consider the boat buoyant on the next tick.
+        return speedPercent < 100 && !surface.falling() && BoatEnvironment.isBuoyant(surface.height(), bottom);
     }
 
     static int fluidSpeedPercent(BoatWaterSurface.Fluid fluid, int slime, int lava, int tar) {

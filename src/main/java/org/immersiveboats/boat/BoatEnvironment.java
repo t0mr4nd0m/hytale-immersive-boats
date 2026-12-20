@@ -58,7 +58,7 @@ final class BoatEnvironment {
         return !(Double.isNaN(surface) || hullBottom - surface > BoatConstants.SURFACE_PROBE_DEPTH);
     }
 
-    private static boolean isBuoyant(double surface, double bottom) {
+    static boolean isBuoyant(double surface, double bottom) {
         return !Double.isNaN(surface) && bottom - surface <= BoatConstants.SURFACE_PROBE_DEPTH;
     }
 
