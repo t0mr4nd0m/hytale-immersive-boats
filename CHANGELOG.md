@@ -11,13 +11,16 @@
 - Skipped detailed collision checks for NPCs whose hitboxes lie outside the volume swept by the moving hull.
 - Reused `SweptBounds` across NPC collision checks, saving 64 bytes per sweep after the first use on each thread.
 - Reused a `CollisionResult` and two temporary vectors when checking for support beneath the hull.
-- Deferred creating the `SectionReader` and its internal data structures until fluid queries span multiple sections.
-- Avoided creating temporary `Cell` objects when checking whether a boat is in contact with lava.
+- Reused cached hull geometry when checking whether a boat is touching lava.
+- Cached the first two sections directly in `BoatFluidReader`, creating a `SectionReader` only when a query reaches a third section.
+- Eliminated temporary `Cell` objects from navigation and lava contact checks.
+- Reused one `BoatFluidReader` per thread across system updates, clearing world and section references after each use.
 
 ### Fixes
 
-- fix: prevent boat inertia from moving into unloaded sections
-- fix: prevent riders getting stuck and unable to move when a boat burns in lava, including when it disappears before ignition completes.
+- fix: boats getting stuck when moving from land into flowing lava or slime. The speed limiter now waits until the fluid is close enough to support the hull.
+- fix: boat inertia from moving into unloaded sections
+- fix: riders getting stuck and unable to move when a boat burns in lava, including when it disappears before ignition completes.
 
 ### Technical
 
