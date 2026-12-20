@@ -18,6 +18,7 @@ import com.hypixel.hytale.component.dependency.Order;
 import com.hypixel.hytale.component.dependency.SystemDependency;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.tick.EntityTickingSystem;
+import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.server.core.asset.type.entityeffect.config.EntityEffect;
 import com.hypixel.hytale.server.core.entity.effect.EffectControllerComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
@@ -33,6 +34,7 @@ import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.joml.Vector3d;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.Set;
 
 public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
@@ -213,10 +215,15 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
         return Double.NaN;
     }
 
-    private static BoatHull hullAt(int index, ArchetypeChunk<EntityStore> chunk, TransformComponent transform) {
+    private BoatHull hullAt(int index, ArchetypeChunk<EntityStore> chunk, TransformComponent transform) {
         var bounds = BoatHull.bounds(chunk.getComponent(index, ModelComponent.getComponentType()),
                 chunk.getComponent(index, BoundingBox.getComponentType()));
-        return bounds == null ? null : BoatHull.forBoat(bounds, transform.getRotation().yaw());
+        return bounds == null ? null : burnHull(bounds, transform.getRotation().yaw(), chunk.getComponent(index, inertia));
+    }
+
+    static BoatHull burnHull(Box bounds, float yaw, @Nullable BoatInertiaSystem.Inertia motion) {
+        // Boats can still burn when custom movement is disabled or not yet initialized.
+        return motion == null ? BoatHull.forBoat(bounds, yaw) : motion.collisionBoxes(bounds, yaw).hull;
     }
 
     private static void spawnFlames(Vector3d position, BoatHull hull, double surfaceY, Burning state,

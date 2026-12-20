@@ -29,6 +29,29 @@ public final class BoatControllerChecks {
         }
     }
 
+    private static void checkBurnHullReuse() {
+        var bounds = new Box(-0.9, -0.25, -1.08, 0.9, 0.5, 2);
+        var motion = new BoatInertiaSystem.Inertia();
+        var geometry = motion.collisionBoxes(bounds, 0);
+        var raised = geometry.boxes(true);
+        double keel = raised[0].min.y;
+        if (BoatBurnSystem.burnHull(bounds, 0, motion) != geometry.hull) {
+            throw new AssertionError("Lava checks must reuse the navigation hull");
+        }
+        expect("lava checks preserve raised collision boxes", keel, raised[0].min.y);
+        float yaw = 0.75f;
+        var turned = BoatBurnSystem.burnHull(bounds, yaw, motion);
+        if (!turned.equals(BoatHull.forBoat(bounds, yaw))) {
+            throw new AssertionError("Lava checks must use the current heading");
+        }
+        bounds.min.y -= 0.25;
+        var resized = BoatBurnSystem.burnHull(bounds, yaw, motion);
+        if (!resized.equals(BoatBurnSystem.burnHull(bounds, yaw, null))
+                || resized != motion.collisionBoxes(bounds, yaw).hull) {
+            throw new AssertionError("Resized hulls must match native movement and be reusable");
+        }
+    }
+
     private static void checkHullBoxReuse() {
         var bounds = new Box(-0.9, -0.25, -1.08, 0.9, 0.5, 2);
         var state = new BoatInertiaSystem.Inertia();
@@ -92,6 +115,7 @@ public final class BoatControllerChecks {
         checkLavaHeights();
         checkSectionReuse();
         checkHullBoxReuse();
+        checkBurnHullReuse();
         var registry = new ComponentRegistry<EntityStore>();
         var store = registry.addStore(createTestEntityStore(), new EmptyResourceStorage());
         try {
