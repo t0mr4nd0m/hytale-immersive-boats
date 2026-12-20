@@ -9,7 +9,9 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.protocol.ComponentUpdateType;
 import com.hypixel.hytale.math.shape.Box;
+import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.protocol.MovementControllerType;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -53,6 +55,7 @@ public final class BoatControllerChecks {
     }
 
     static void main() {
+        checkSectionReuse();
         checkHullBoxReuse();
         var registry = new ComponentRegistry<EntityStore>();
         var store = registry.addStore(createTestEntityStore(), new EmptyResourceStorage());
@@ -140,6 +143,63 @@ public final class BoatControllerChecks {
         System.out.println("Passed controller handoff scenarios.");
         System.out.println("Passed reverse and dismount shore step scenarios.");
         System.out.println("Passed pilot animation scenarios.");
+    }
+
+    @SuppressWarnings("DataFlowIssue")
+    private static void checkSectionReuse() {
+        class Sections extends ChunkStore {
+            Ref<ChunkStore> next;
+            int lookups;
+
+            Sections() {
+                super(null);
+            }
+
+            @Override
+            public boolean supportsCubicSections() {
+                return true;
+            }
+
+            @Override
+            public Ref<ChunkStore> getChunkSectionReferenceAtBlock(int x, int y, int z) {
+                lookups++;
+                return next;
+            }
+        }
+        var chunks = new Sections();
+        var registry = new ComponentRegistry<ChunkStore>();
+        var store = registry.addStore(chunks, new EmptyResourceStorage());
+        try {
+            var reader = new BoatFluidReader(chunks);
+            if (reader.loaded(-1, 0, 0)) throw new AssertionError("Missing section reported as loaded");
+            var first = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+            chunks.next = first;
+            int size = ChunkUtil.SIZE;
+            if (reader.sectionAt(-1, 0, 0) != first || reader.sectionAt(-size, size - 1, size - 1) != first
+                    || chunks.lookups != 2) {
+                throw new AssertionError("Retry missing sections and reuse the first valid reference");
+            }
+            var second = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+            chunks.next = second;
+            if (reader.sectionAt(0, 0, 0) != second || reader.sectionAt(1, 0, 0) != second
+                    || reader.sectionAt(-1, 0, 0) != first || chunks.lookups != 3) {
+                throw new AssertionError("Boundary crossings must preserve both cached sections");
+            }
+            chunks.next = null;
+            if (reader.loaded(-1, size, 0) || reader.loaded(-1, 0, -1)) {
+                throw new AssertionError("A different Y or Z section must be checked independently");
+            }
+            store.removeEntity(first, RemoveReason.REMOVE);
+            if (reader.sectionAt(-1, 0, 0) != null) throw new AssertionError("Invalid section was reused");
+            chunks.next = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+            if (reader.sectionAt(-1, 0, 0) != chunks.next) throw new AssertionError("Reloaded section was missed");
+            chunks.next = null;
+            if (new BoatFluidReader(chunks).sectionAt(-1, 0, 0) != null) {
+                throw new AssertionError("Section references must not survive across updates");
+            }
+        } finally {
+            registry.shutdown();
+        }
     }
 
     private static void checkHullRefresh(Ref<EntityStore> pilot, Ref<EntityStore> replacement) {

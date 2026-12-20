@@ -1,5 +1,7 @@
 package org.immersiveboats.boat;
 
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
 import com.hypixel.hytale.server.core.universe.world.accessor.SectionReader;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
@@ -13,20 +15,49 @@ import javax.annotation.Nullable;
 /** Shares section references only within one system update for one boat. */
 final class BoatFluidReader implements BoatTrajectory.Storage {
     private final ChunkStore chunks;
-    private final SectionReader sections;
+    private Ref<ChunkStore> firstSection;
+    private int firstX, firstY, firstZ;
+    private SectionReader otherSections;
 
     BoatFluidReader(ChunkStore chunks) {
         this.chunks = chunks;
-        sections = new SectionReader(chunks);
+    }
+
+    // Most hull probes fit in one section. Allocate Hytale's section map only
+    // when the same update also needs a different section.
+    @Nullable
+    Ref<ChunkStore> sectionAt(int x, int y, int z) {
+        int sx = ChunkUtil.chunkCoordinate(x);
+        int sy = ChunkUtil.chunkCoordinate(y);
+        int sz = ChunkUtil.chunkCoordinate(z);
+        if (firstSection != null && firstSection.isValid()) {
+            if (sx == firstX && sy == firstY && sz == firstZ) {
+                return firstSection;
+            }
+            if (otherSections == null) {
+                otherSections = new SectionReader(chunks);
+            }
+            return otherSections.sectionAt(x, y, z);
+        }
+        var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
+        if (ref == null || !ref.isValid()) {
+            return null;
+        }
+        firstSection = ref;
+        firstX = sx;
+        firstY = sy;
+        firstZ = sz;
+        return ref;
     }
 
     @Override
     public boolean loaded(int x, int y, int z) {
-        return sections.hasStorageInMemory(x, y, z);
+        var ref = sectionAt(x, y, z);
+        return ref != null && chunks.getStore().getComponent(ref, BlockSection.getComponentType()) != null;
     }
 
     private Cell read(int x, int y, int z) {
-        var ref = sections.sectionAt(x, y, z);
+        var ref = sectionAt(x, y, z);
         if (ref == null) {
             return Cell.UNLOADED;
         }
