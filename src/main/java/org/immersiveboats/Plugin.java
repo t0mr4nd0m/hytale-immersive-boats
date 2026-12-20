@@ -5,6 +5,7 @@ import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 
 import org.immersiveboats.boat.BoatBurnSystem;
 import org.immersiveboats.boat.BoatDebugSystem;
+import org.immersiveboats.boat.BoatDismountSystem;
 import org.immersiveboats.boat.BoatHullRefreshSystem;
 import org.immersiveboats.boat.BoatInertiaSystem;
 import org.immersiveboats.boat.BoatKnockdownSystem;
@@ -62,6 +63,7 @@ public class Plugin extends JavaPlugin {
         var burning = registry.registerComponent(BoatBurnSystem.Burning.class, "ImmersiveBoats_BurningBoat",
                 BoatBurnSystem.Burning.CODEC);
         registry.registerSystem(new BoatBurnSystem(burning, inertia, physics));
+        registry.registerSystem(new BoatDismountSystem());
         var pickup = new BoatPickupSystem(playerSettings, physics, burning);
         registry.registerSystem(pickup);
         registry.registerSystem(new BoatDebugSystem(debug, physics, pickup));

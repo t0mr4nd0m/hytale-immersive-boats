@@ -6,6 +6,8 @@ import com.hypixel.hytale.component.Archetype;
 import com.hypixel.hytale.component.ComponentRegistry;
 import com.hypixel.hytale.component.EmptyResourceStorage;
 import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.RemoveReason;
+import com.hypixel.hytale.protocol.ComponentUpdateType;
 import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
@@ -115,6 +117,22 @@ public final class BoatControllerChecks {
             if (BoatControllerHandoff.replaceDriverController(store, mountType, nextPilot, boat, MovementControllerType.Boat) != null
                     || BoatControllerHandoff.hasServerControl(nextPilot, nextPilot, boat, store.getComponent(nextPilot, mountType))) {
                 throw new AssertionError("Changing to a passenger seat must not grant control or restore the driver controller.");
+            }
+            store.removeEntity(boat, RemoveReason.REMOVE);
+            if (!BoatDismountSystem.finishDismount(store, mountType, nextPilot, boat)
+                    || store.getComponent(nextPilot, mountType) != null
+                    || !BoatDismountSystem.finishDismount(store, mountType, nextPilot, boat)) {
+                throw new AssertionError("Boat removal must release passengers even if native cleanup already ran.");
+            }
+            if (BoatDismountSystem.finishDismount(store, mountType, firstPilot, boat)
+                    || !BoatControllerHandoff.isDriverMount(store.getComponent(firstPilot, mountType), otherBoat)) {
+                throw new AssertionError("A late dismount must leave another boat's driver attached.");
+            }
+            var packet = BoatDismountSystem.removeMountUpdate(42);
+            if (packet.removed != null || packet.updates == null || packet.updates.length != 1
+                    || packet.updates[0].networkId != 42 || packet.updates[0].removed == null
+                    || packet.updates[0].removed.length != 1 || packet.updates[0].removed[0] != ComponentUpdateType.Mounted) {
+                throw new AssertionError("The local update must remove only the rider's mount component.");
             }
         } finally {
             registry.shutdown();
