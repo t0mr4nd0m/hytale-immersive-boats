@@ -281,6 +281,20 @@ public final class BoatControllerChecks {
                 throw new AssertionError("A different Y or Z section must be checked independently");
             }
             expect("unloaded lava section", 0, reader.lavaHeight(-1, size, 0));
+            var third = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+            chunks.next = third;
+            int before = chunks.lookups;
+            if (reader.sectionAt(-1, size, 0) != third || reader.sectionAt(-1, size + 1, 0) != third
+                    || reader.sectionAt(0, 0, 0) != second || reader.sectionAt(-1, 0, 0) != first
+                    || chunks.lookups != before + 1) {
+                throw new AssertionError("A third section must be cached without displacing either neighbour");
+            }
+            store.removeEntity(second, RemoveReason.REMOVE);
+            chunks.next = null;
+            if (reader.sectionAt(0, 0, 0) != null) throw new AssertionError("Invalid neighbour was reused");
+            chunks.next = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+            if (reader.sectionAt(0, 0, 0) != chunks.next) throw new AssertionError("Reloaded neighbour was missed");
+            chunks.next = null;
             store.removeEntity(first, RemoveReason.REMOVE);
             if (reader.sectionAt(-1, 0, 0) != null) throw new AssertionError("Invalid section was reused");
             chunks.next = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));

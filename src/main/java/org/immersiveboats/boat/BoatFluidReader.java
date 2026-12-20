@@ -18,14 +18,14 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
     private final ChunkStore chunks;
     private Ref<ChunkStore> firstSection;
     private int firstX, firstY, firstZ;
-    private SectionReader otherSections;
+    private BoundarySections boundary;
 
     BoatFluidReader(ChunkStore chunks) {
         this.chunks = chunks;
     }
 
-    // Most hull probes fit in one section. Allocate Hytale's section map only
-    // when the same update also needs a different section.
+    // Keep the common single-section path small. A hull crossing one boundary
+    // needs just one more reference, not a full section map.
     @Nullable
     Ref<ChunkStore> sectionAt(int x, int y, int z) {
         int sx = ChunkUtil.chunkCoordinate(x);
@@ -35,10 +35,19 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
             if (sx == firstX && sy == firstY && sz == firstZ) {
                 return firstSection;
             }
-            if (otherSections == null) {
-                otherSections = new SectionReader(chunks);
+            if (boundary != null && boundary.ref.isValid()) {
+                if (boundary.x == sx && boundary.y == sy && boundary.z == sz) {
+                    return boundary.ref;
+                }
+                if (boundary.others == null) {
+                    boundary.others = new SectionReader(chunks);
+                }
+                return boundary.others.sectionAt(x, y, z);
             }
-            return otherSections.sectionAt(x, y, z);
+            var second = chunks.getChunkSectionReferenceAtBlock(x, y, z);
+            if (second == null || !second.isValid()) return null;
+            boundary = new BoundarySections(sx, sy, sz, second);
+            return second;
         }
         var ref = chunks.getChunkSectionReferenceAtBlock(x, y, z);
         if (ref == null || !ref.isValid()) {
@@ -49,6 +58,19 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
         firstY = sy;
         firstZ = sz;
         return ref;
+    }
+
+    private static final class BoundarySections {
+        final int x, y, z;
+        final Ref<ChunkStore> ref;
+        SectionReader others;
+
+        BoundarySections(int x, int y, int z, Ref<ChunkStore> ref) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.ref = ref;
+        }
     }
 
     @Override
