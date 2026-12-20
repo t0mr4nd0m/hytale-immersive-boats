@@ -262,6 +262,13 @@ public final class BoatControllerChecks {
         var store = registry.addStore(chunks, new EmptyResourceStorage());
         try {
             var reader = new BoatFluidReader(chunks);
+            var water = BoatWaterSurface.Fluid.WATER;
+            var none = BoatWaterSurface.Fluid.NONE;
+            if (reader.contactAt(0, 0, 0, 0, true) != water
+                    || reader.contactAt(0, 0, 0, 0, false) != none || reader.waterAt(0, 0, 0) != null) {
+                throw new AssertionError("Only hull probes opting in can assume water in unloaded sections");
+            }
+            chunks.lookups = 0;
             if (reader.loaded(-1, 0, 0)) throw new AssertionError("Missing section reported as loaded");
             var first = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
             chunks.next = first;

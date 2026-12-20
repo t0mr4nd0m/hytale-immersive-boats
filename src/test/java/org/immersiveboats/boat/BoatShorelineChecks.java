@@ -4,7 +4,6 @@ import com.hypixel.hytale.math.shape.Box;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.immersiveboats.settings.FluidSettingsChecks;
 import org.immersiveboats.settings.LandInteraction;
-import org.immersiveboats.boat.BoatFluidReader.Cell;
 import org.immersiveboats.boat.BoatPickupSystem.Reason;
 import org.immersiveboats.boat.BoatWaterSurface.Fluid;
 import org.joml.Vector3d;
@@ -19,25 +18,25 @@ public final class BoatShorelineChecks {
     private static final double BOW_TOWARD_WATER = Math.PI;
 
     private static void checkFluidCells() {
-        if (Cell.UNLOADED.contact(0, 0, true) != Fluid.WATER
-                || Cell.UNLOADED.contact(0, 0, false) != Fluid.NONE
-                || Cell.EMPTY.contact(0, 0, true) != Fluid.NONE
-                || Cell.UNLOADED.water() != null) {
-            throw new AssertionError("Only hull probes opting in can assume water in unloaded sections");
-        }
-        var lava = new Cell("Lava", "Lava", 4, 8);
-        var lavaWater = lava.water();
-        var blockWater = Cell.BLOCK_LAVA.water();
-        if (lava.contact(2, 2.5, false) != Fluid.LAVA || lava.contact(2, 2.51, false) != Fluid.NONE
+        var lavaWater = BoatFluidReader.water("Lava", "Lava", 4, 8);
+        var blockWater = BoatFluidReader.BLOCK_LAVA;
+        if (BoatFluidReader.contact("Lava", "Lava", 4, 8, 2, 2.5) != Fluid.LAVA
+                || BoatFluidReader.contact("Lava", "Lava", 4, 8, 2, 2.51) != Fluid.NONE
                 || lavaWater == null || lavaWater.height() != 0.5
-                || blockWater == null || blockWater.height() != 1 || blockWater.fluid() != Fluid.LAVA
-                || Cell.BLOCK_LAVA.contact(2, 3.01, false) != Fluid.LAVA) {
+                || blockWater.height() != 1 || blockWater.fluid() != Fluid.LAVA) {
             throw new AssertionError("Lava contact must respect the storage layer and fluid level");
         }
-        var tar = new Cell("Tar_Void_Source", "Water", 1, 1);
-        var tarWater = tar.water();
-        if (tar.contact(0, 1, false) != Fluid.TAR || tarWater == null || tarWater.fluid() != Fluid.TAR) {
+        var tarWater = BoatFluidReader.water("Tar_Void_Source", "Water", 1, 1);
+        if (BoatFluidReader.contact("Tar_Void_Source", "Water", 1, 1, 0, 1) != Fluid.TAR
+                || tarWater == null || tarWater.fluid() != Fluid.TAR) {
             throw new AssertionError("Tar must retain its identity despite water FX");
+        }
+        var tarWithoutFx = BoatFluidReader.water("Tar", null, 1, 1);
+        if (tarWithoutFx == null || tarWithoutFx.fluid() != Fluid.TAR
+                || BoatFluidReader.contact("Tar", null, 1, 1, 0, 0) != Fluid.NONE
+                || BoatFluidReader.water("Water", "Water", 0, 8) != null
+                || BoatFluidReader.water("Unknown", null, 1, 1) != null) {
+            throw new AssertionError("Surface identity and navigable contact must remain independent");
         }
     }
 
@@ -58,7 +57,7 @@ public final class BoatShorelineChecks {
             var state = new BoatPhysicsSettings.State(physics, true, true, BoatPhysicsSettings.IceTuning.DEFAULT,
                     BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                     BoatPhysicsSettings.LandTuning.DEFAULT, true, new BoatPhysicsSettings.FluidTuning(true, 100), 50, 50, 100, true);
-            boolean slime = new Cell("Slime", "Slime", 1, 1).navigable();
+            boolean slime = BoatFluidReader.contact("Slime", "Slime", 1, 1, 0, 1) == Fluid.SLIME;
             checkDebugDecision(state);
             expectPickup("center on slime", state, BoatHull.Support.SOLID, slime, slime, false);
             expectPickup("hull on slime", state, BoatHull.Support.NONE, false, slime, false);

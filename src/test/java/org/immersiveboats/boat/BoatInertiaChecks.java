@@ -7,7 +7,6 @@ import com.hypixel.hytale.protocol.InputActionConfig;
 import com.hypixel.hytale.protocol.InputKey;
 import com.hypixel.hytale.server.core.modules.collision.CollisionResult;
 import com.hypixel.hytale.server.core.modules.collision.MovingBoxBoxCollisionEvaluator;
-import org.immersiveboats.boat.BoatFluidReader.Cell;
 import org.immersiveboats.settings.BoatPhysicsSettings.IceTuning;
 import org.immersiveboats.settings.BoatPhysicsSettings.LandTuning;
 import org.joml.Vector3d;
@@ -177,19 +176,20 @@ public final class BoatInertiaChecks {
         checkLoadedPaths();
         checkFluidControl();
         for (String fx : List.of("Slime", "Water", "Lava")) {
-            if (!new Cell(fx, fx, 1, 1).navigable()) {
+            if (BoatFluidReader.contact(fx, fx, 1, 1, 0, 0) == BoatWaterSurface.Fluid.NONE) {
                 throw new AssertionError("Expected navigable fluid for " + fx);
             }
         }
-        if (new Cell("Unknown", "Unknown", 1, 1).navigable() || new Cell("Water", "Water", 0, 8).navigable()) {
+        if (BoatFluidReader.contact("Unknown", "Unknown", 1, 1, 0, 0) != BoatWaterSurface.Fluid.NONE
+                || BoatFluidReader.contact("Water", "Water", 0, 8, 0, 0) != BoatWaterSurface.Fluid.NONE) {
             throw new AssertionError("Unknown or empty fluids should not be navigable.");
         }
         for (String id : List.of("Tar", "Tar_Source", "Tar_Void", "Tar_Void_Source")) {
-            if (new Cell(id, "Water", 1, 1).type() != BoatWaterSurface.Fluid.TAR) {
+            if (BoatFluidReader.contact(id, "Water", 1, 1, 0, 1) != BoatWaterSurface.Fluid.TAR) {
                 throw new AssertionError("Expected tar for " + id);
             }
         }
-        if (new Cell("Water_Source", "Water", 1, 1).type() != BoatWaterSurface.Fluid.WATER) {
+        if (BoatFluidReader.contact("Water_Source", "Water", 1, 1, 0, 1) != BoatWaterSurface.Fluid.WATER) {
             throw new AssertionError("Tar settings must not affect water.");
         }
         for (var type : BoatWaterSurface.Fluid.values()) {

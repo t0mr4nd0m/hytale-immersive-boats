@@ -15,6 +15,7 @@ import javax.annotation.Nullable;
 /** Shares section references only within one system update for one boat. */
 final class BoatFluidReader implements BoatTrajectory.Storage {
     private static final String LAVA_FX = "Lava";
+    static final WaterBlock BLOCK_LAVA = new WaterBlock(1, 1, Fluid.LAVA);
     private final ChunkStore chunks;
     private Ref<ChunkStore> firstSection;
     private int firstX, firstY, firstZ;
@@ -85,29 +86,29 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
         return block != null && "Lava".equals(block.getGroup());
     }
 
-    private Cell read(int x, int y, int z) {
-        var ref = sectionAt(x, y, z);
-        if (ref == null) {
-            return Cell.UNLOADED;
-        }
-        if (isLavaBlock(ref, x, y, z)) {
-            return Cell.BLOCK_LAVA;
-        }
-        var section = chunks.getStore().getComponent(ref, FluidSection.getComponentType());
-        var fluid = section == null ? null : section.getFluid(x, y, z);
-        if (fluid == null) {
-            return Cell.EMPTY;
-        }
-        return new Cell(fluid.getId(), fluid.getFluidFXId(), section.getFluidLevel(x, y, z), fluid.getMaxFluidLevel());
-    }
-
     @Nullable
     WaterBlock waterAt(int x, int y, int z) {
-        return read(x, y, z).water();
+        var ref = sectionAt(x, y, z);
+        if (ref == null) return null;
+        if (isLavaBlock(ref, x, y, z)) return BLOCK_LAVA;
+        var section = chunks.getStore().getComponent(ref, FluidSection.getComponentType());
+        if (section == null) return null;
+        var fluid = section.getFluid(x, y, z);
+        if (fluid == null) return null;
+        return water(fluid.getId(), fluid.getFluidFXId(), section.getFluidLevel(x, y, z), fluid.getMaxFluidLevel());
     }
 
     Fluid contactAt(int x, int y, int z, double keel, boolean assumeWaterInUnloadedSections) {
-        return read(x, y, z).contact(y, keel, assumeWaterInUnloadedSections);
+        var ref = sectionAt(x, y, z);
+        if (ref == null) return assumeWaterInUnloadedSections ? Fluid.WATER : Fluid.NONE;
+        // Block-layer lava fills the sampled block regardless of the fluid level.
+        if (isLavaBlock(ref, x, y, z)) return Fluid.LAVA;
+        var section = chunks.getStore().getComponent(ref, FluidSection.getComponentType());
+        if (section == null) return Fluid.NONE;
+        var fluid = section.getFluid(x, y, z);
+        if (fluid == null) return Fluid.NONE;
+        return contact(fluid.getId(), fluid.getFluidFXId(), section.getFluidLevel(x, y, z),
+                fluid.getMaxFluidLevel(), y, keel);
     }
 
     double lavaHeight(int x, int y, int z) {
@@ -117,7 +118,7 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
         return fluidLavaHeight(chunks.getStore().getComponent(ref, FluidSection.getComponentType()), x, y, z);
     }
 
-    // Burn probes only need the height. Avoid building a Cell for every hull sample.
+    // Burn probes only need the height.
     static double fluidLavaHeight(@Nullable FluidSection section, int x, int y, int z) {
         if (section == null) return 0;
         var fluid = section.getFluid(x, y, z);
@@ -125,54 +126,34 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
         return BoatWaterSurface.height(section.getFluidLevel(x, y, z), fluid.getMaxFluidLevel());
     }
 
-    enum Layer { UNLOADED, EMPTY, BLOCK, FLUID }
+    private static Fluid effectType(@Nullable String fx) {
+        return switch (fx) {
+            case "Water" -> Fluid.WATER;
+            case "Slime" -> Fluid.SLIME;
+            case LAVA_FX -> Fluid.LAVA;
+            case null, default -> Fluid.NONE;
+        };
+    }
 
-    record Cell(Layer layer, Fluid type, Fluid fxType, int level, int maxLevel) {
-        static final Cell UNLOADED = new Cell(Layer.UNLOADED, Fluid.NONE, Fluid.NONE, 0, 1);
-        static final Cell EMPTY = new Cell(Layer.EMPTY, Fluid.NONE, Fluid.NONE, 0, 1);
-        static final Cell BLOCK_LAVA = new Cell(Layer.BLOCK, Fluid.LAVA, Fluid.LAVA, 1, 1);
+    // Tar shares water FX, but its ID determines the boat's speed settings.
+    private static Fluid type(String id, Fluid effect) {
+        return switch (id) {
+            case "Tar", "Tar_Source", "Tar_Void", "Tar_Void_Source" -> Fluid.TAR;
+            default -> effect;
+        };
+    }
 
-        Cell(String id, String fx, int level, int maxLevel) {
-            this(id, switch (fx) {
-                case "Water" -> Fluid.WATER;
-                case "Slime" -> Fluid.SLIME;
-                case LAVA_FX -> Fluid.LAVA;
-                case null, default -> Fluid.NONE;
-            }, level, maxLevel);
-        }
+    @Nullable
+    static WaterBlock water(String id, @Nullable String fx, int level, int maxLevel) {
+        if (level <= 0) return null;
+        var fluid = type(id, effectType(fx));
+        return fluid == Fluid.NONE ? null : new WaterBlock(level, maxLevel, fluid);
+    }
 
-        // Tar shares water FX. Keep the FX classification for hull contact and burning.
-        private Cell(String id, Fluid fxType, int level, int maxLevel) {
-            this(Layer.FLUID, switch (id) {
-                case "Tar", "Tar_Source", "Tar_Void", "Tar_Void_Source" -> Fluid.TAR;
-                default -> fxType;
-            }, fxType, level, maxLevel);
-        }
-
-        boolean navigable() {
-            return level > 0 && fxType != Fluid.NONE;
-        }
-
-        @Nullable
-        WaterBlock water() {
-            if (level <= 0) {
-                return null;
-            }
-            return type == Fluid.NONE ? null : new WaterBlock(level, maxLevel, type);
-        }
-
-        Fluid contact(int y, double keel, boolean assumeWaterInUnloadedSections) {
-            if (layer == Layer.UNLOADED && assumeWaterInUnloadedSections) {
-                return Fluid.WATER;
-            }
-            // Block-layer lava fills the entire sampled block regardless of fluid level.
-            if (layer == Layer.BLOCK) {
-                return Fluid.LAVA;
-            }
-            if (navigable() && y + BoatWaterSurface.height(level, maxLevel) >= keel) {
-                return type;
-            }
-            return Fluid.NONE;
-        }
+    static Fluid contact(String id, @Nullable String fx, int level, int maxLevel, int y, double keel) {
+        if (level <= 0) return Fluid.NONE;
+        var effect = effectType(fx);
+        return effect != Fluid.NONE && y + BoatWaterSurface.height(level, maxLevel) >= keel
+                ? type(id, effect) : Fluid.NONE;
     }
 }
