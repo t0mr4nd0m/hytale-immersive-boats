@@ -5,11 +5,14 @@
 ### Performance
 
 - Reused a single `CollisionResult` across all four hull boxes when calculating drift.
-- Reused hull collision boxes within each tick for checks at the same heading.
+- Reused hull collision boxes within and across ticks while the boat’s heading and hull dimensions remain unchanged. Successful turns now retain the boxes used to validate the turn.
 - Reduced section lookups from four to one when the entire hull stays within a single section during movement.
 - Reused temporary vectors when calculating impacts from nearby entities and other boats.
 - Skipped detailed collision checks for NPCs whose hitboxes lie outside the volume swept by the moving hull.
 - Reused `SweptBounds` across NPC collision checks, saving 64 bytes per sweep after the first use on each thread.
+- Reused a `CollisionResult` and two temporary vectors when checking for support beneath the hull.
+- Deferred creating the `SectionReader` and its internal data structures until fluid queries span multiple sections.
+- Avoided creating temporary `Cell` objects when checking whether a boat is in contact with lava.
 
 ### Fixes
 
