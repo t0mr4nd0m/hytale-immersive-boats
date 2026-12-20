@@ -261,57 +261,81 @@ public final class BoatControllerChecks {
         var registry = new ComponentRegistry<ChunkStore>();
         var store = registry.addStore(chunks, new EmptyResourceStorage());
         try {
-            var reader = new BoatFluidReader(chunks);
-            var water = BoatWaterSurface.Fluid.WATER;
-            var none = BoatWaterSurface.Fluid.NONE;
-            if (reader.contactAt(0, 0, 0, 0, true) != water
-                    || reader.contactAt(0, 0, 0, 0, false) != none || reader.waterAt(0, 0, 0) != null) {
-                throw new AssertionError("Only hull probes opting in can assume water in unloaded sections");
+            try (var reader = BoatFluidReader.acquire(chunks)) {
+                var water = BoatWaterSurface.Fluid.WATER;
+                var none = BoatWaterSurface.Fluid.NONE;
+                if (reader.contactAt(0, 0, 0, 0, true) != water
+                        || reader.contactAt(0, 0, 0, 0, false) != none || reader.waterAt(0, 0, 0) != null) {
+                    throw new AssertionError("Only hull probes opting in can assume water in unloaded sections");
+                }
+                chunks.lookups = 0;
+                if (reader.loaded(-1, 0, 0)) throw new AssertionError("Missing section reported as loaded");
+                var first = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+                chunks.next = first;
+                int size = ChunkUtil.SIZE;
+                if (reader.sectionAt(-1, 0, 0) != first || reader.sectionAt(-size, size - 1, size - 1) != first
+                        || chunks.lookups != 2) {
+                    throw new AssertionError("Retry missing sections and reuse the first valid reference");
+                }
+                var second = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+                chunks.next = second;
+                if (reader.sectionAt(0, 0, 0) != second || reader.sectionAt(1, 0, 0) != second
+                        || reader.sectionAt(-1, 0, 0) != first || chunks.lookups != 3) {
+                    throw new AssertionError("Boundary crossings must preserve both cached sections");
+                }
+                chunks.next = null;
+                if (reader.loaded(-1, size, 0) || reader.loaded(-1, 0, -1)) {
+                    throw new AssertionError("A different Y or Z section must be checked independently");
+                }
+                expect("unloaded lava section", 0, reader.lavaHeight(-1, size, 0));
+                var third = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+                chunks.next = third;
+                int before = chunks.lookups;
+                if (reader.sectionAt(-1, size, 0) != third || reader.sectionAt(-1, size + 1, 0) != third
+                        || reader.sectionAt(0, 0, 0) != second || reader.sectionAt(-1, 0, 0) != first
+                        || chunks.lookups != before + 1) {
+                    throw new AssertionError("A third section must be cached without displacing either neighbour");
+                }
+                store.removeEntity(second, RemoveReason.REMOVE);
+                chunks.next = null;
+                if (reader.sectionAt(0, 0, 0) != null) throw new AssertionError("Invalid neighbour was reused");
+                chunks.next = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+                if (reader.sectionAt(0, 0, 0) != chunks.next) throw new AssertionError("Reloaded neighbour was missed");
+                chunks.next = null;
+                store.removeEntity(first, RemoveReason.REMOVE);
+                if (reader.sectionAt(-1, 0, 0) != null) throw new AssertionError("Invalid section was reused");
+                chunks.next = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+                if (reader.sectionAt(-1, 0, 0) != chunks.next) throw new AssertionError("Reloaded section was missed");
+                try (var nested = BoatFluidReader.acquire(new Sections())) {
+                    if (nested == reader || nested.sectionAt(-1, 0, 0) != null
+                            || reader.sectionAt(-1, 0, 0) != chunks.next) {
+                        throw new AssertionError("Nested probes must not replace the active reader");
+                    }
+                }
             }
-            chunks.lookups = 0;
-            if (reader.loaded(-1, 0, 0)) throw new AssertionError("Missing section reported as loaded");
-            var first = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
-            chunks.next = first;
-            int size = ChunkUtil.SIZE;
-            if (reader.sectionAt(-1, 0, 0) != first || reader.sectionAt(-size, size - 1, size - 1) != first
-                    || chunks.lookups != 2) {
-                throw new AssertionError("Retry missing sections and reuse the first valid reference");
-            }
-            var second = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
-            chunks.next = second;
-            if (reader.sectionAt(0, 0, 0) != second || reader.sectionAt(1, 0, 0) != second
-                    || reader.sectionAt(-1, 0, 0) != first || chunks.lookups != 3) {
-                throw new AssertionError("Boundary crossings must preserve both cached sections");
-            }
-            chunks.next = null;
-            if (reader.loaded(-1, size, 0) || reader.loaded(-1, 0, -1)) {
-                throw new AssertionError("A different Y or Z section must be checked independently");
-            }
-            expect("unloaded lava section", 0, reader.lavaHeight(-1, size, 0));
-            var third = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
-            chunks.next = third;
-            int before = chunks.lookups;
-            if (reader.sectionAt(-1, size, 0) != third || reader.sectionAt(-1, size + 1, 0) != third
-                    || reader.sectionAt(0, 0, 0) != second || reader.sectionAt(-1, 0, 0) != first
-                    || chunks.lookups != before + 1) {
-                throw new AssertionError("A third section must be cached without displacing either neighbour");
-            }
-            store.removeEntity(second, RemoveReason.REMOVE);
-            chunks.next = null;
-            if (reader.sectionAt(0, 0, 0) != null) throw new AssertionError("Invalid neighbour was reused");
-            chunks.next = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
-            if (reader.sectionAt(0, 0, 0) != chunks.next) throw new AssertionError("Reloaded neighbour was missed");
-            chunks.next = null;
-            store.removeEntity(first, RemoveReason.REMOVE);
-            if (reader.sectionAt(-1, 0, 0) != null) throw new AssertionError("Invalid section was reused");
-            chunks.next = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
-            if (reader.sectionAt(-1, 0, 0) != chunks.next) throw new AssertionError("Reloaded section was missed");
-            chunks.next = null;
-            if (new BoatFluidReader(chunks).sectionAt(-1, 0, 0) != null) {
-                throw new AssertionError("Section references must not survive across updates");
-            }
+            var other = new Sections();
+            other.next = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+            checkReaderReuse(chunks, other, other.next);
         } finally {
             registry.shutdown();
+        }
+    }
+
+    private static void checkReaderReuse(ChunkStore firstWorld, ChunkStore secondWorld, Ref<ChunkStore> expected) {
+        BoatFluidReader previous;
+        try (var reader = BoatFluidReader.acquire(firstWorld)) {
+            previous = reader;
+            for (int i = 0; i < 3; i++) {
+                if (reader.sectionAt(i * ChunkUtil.SIZE, 0, 0) == null) throw new AssertionError("Missing test section");
+            }
+        }
+        try (var reader = BoatFluidReader.acquire(secondWorld)) {
+            if (reader != previous) throw new AssertionError("Sequential updates must reuse the reader");
+            for (int i = 0; i < 3; i++) {
+                if (reader.sectionAt(i * ChunkUtil.SIZE, 0, 0) != expected) {
+                    throw new AssertionError("Section references must not survive across updates");
+                }
+            }
         }
     }
 

@@ -77,36 +77,37 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
         double travel = Math.hypot(dx, dz);
         double headingX = Math.sin(yaw);
         double headingZ = Math.cos(yaw);
-        var fluids = new BoatFluidReader(store.getExternalData().getWorld().getChunkStore());
-        if (travel > MAX_TRAVEL || Math.abs(dy) > 1.0) {
-            return;
-        }
+        try (var fluids = BoatFluidReader.acquire(store.getExternalData().getWorld().getChunkStore())) {
+            if (travel > MAX_TRAVEL || Math.abs(dy) > 1.0) {
+                return;
+            }
 
-        double sideZ = -headingX;
-        double longitudinalTravel = dx * headingX + dz * headingZ;
-        boolean advancing = Math.abs(longitudinalTravel) >= MIN_TRAVEL;
-        double sideTravel = dx * headingZ + dz * sideZ;
-        boolean turning = Math.abs(turn) >= MIN_TURN;
-        if (advancing) {
-            double foamOffset = Math.copySign(HULL_END_FOAM_OFFSET, longitudinalTravel);
-            double foamX = position.x + headingX * foamOffset;
-            double foamZ = position.z + headingZ * foamOffset;
-            emitFoam(fluids, commands, foamX - headingZ * LEADING_FOAM_HALF_WIDTH,
-                    position.y, foamZ - sideZ * LEADING_FOAM_HALF_WIDTH, 1.0f);
-            emitFoam(fluids, commands, foamX + headingZ * LEADING_FOAM_HALF_WIDTH,
-                    position.y, foamZ + sideZ * LEADING_FOAM_HALF_WIDTH, 1.0f);
-        }
+            double sideZ = -headingX;
+            double longitudinalTravel = dx * headingX + dz * headingZ;
+            boolean advancing = Math.abs(longitudinalTravel) >= MIN_TRAVEL;
+            double sideTravel = dx * headingZ + dz * sideZ;
+            boolean turning = Math.abs(turn) >= MIN_TURN;
+            if (advancing) {
+                double foamOffset = Math.copySign(HULL_END_FOAM_OFFSET, longitudinalTravel);
+                double foamX = position.x + headingX * foamOffset;
+                double foamZ = position.z + headingZ * foamOffset;
+                emitFoam(fluids, commands, foamX - headingZ * LEADING_FOAM_HALF_WIDTH,
+                        position.y, foamZ - sideZ * LEADING_FOAM_HALF_WIDTH, 1.0f);
+                emitFoam(fluids, commands, foamX + headingZ * LEADING_FOAM_HALF_WIDTH,
+                        position.y, foamZ + sideZ * LEADING_FOAM_HALF_WIDTH, 1.0f);
+            }
 
-        // As the hull pivots, opposite ends sweep water on opposite sides.
-        double turnOffset = turning ? Math.copySign(TURN_OFFSET, turn) : 0;
-        float sideScale = turning ? TURN_SPLASH_SCALE : 1.0f;
-        if (turning || sideTravel >= MIN_SIDE_TRAVEL) {
-            emitFoam(fluids, commands, position.x + headingZ * SIDE_OFFSET + headingX * turnOffset,
-                    position.y, position.z + sideZ * SIDE_OFFSET + headingZ * turnOffset, sideScale);
-        }
-        if (turning || sideTravel <= -MIN_SIDE_TRAVEL) {
-            emitFoam(fluids, commands, position.x - headingZ * SIDE_OFFSET - headingX * turnOffset,
-                    position.y, position.z - sideZ * SIDE_OFFSET - headingZ * turnOffset, sideScale);
+            // As the hull pivots, opposite ends sweep water on opposite sides.
+            double turnOffset = turning ? Math.copySign(TURN_OFFSET, turn) : 0;
+            float sideScale = turning ? TURN_SPLASH_SCALE : 1.0f;
+            if (turning || sideTravel >= MIN_SIDE_TRAVEL) {
+                emitFoam(fluids, commands, position.x + headingZ * SIDE_OFFSET + headingX * turnOffset,
+                        position.y, position.z + sideZ * SIDE_OFFSET + headingZ * turnOffset, sideScale);
+            }
+            if (turning || sideTravel <= -MIN_SIDE_TRAVEL) {
+                emitFoam(fluids, commands, position.x - headingZ * SIDE_OFFSET - headingX * turnOffset,
+                        position.y, position.z - sideZ * SIDE_OFFSET - headingZ * turnOffset, sideScale);
+            }
         }
     }
 

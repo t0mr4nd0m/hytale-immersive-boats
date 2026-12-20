@@ -13,16 +13,31 @@ import org.immersiveboats.boat.BoatWaterSurface.WaterBlock;
 import javax.annotation.Nullable;
 
 /** Shares section references only within one system update for one boat. */
-final class BoatFluidReader implements BoatTrajectory.Storage {
+final class BoatFluidReader implements BoatTrajectory.Storage, AutoCloseable {
+    private static final ThreadLocal<BoatFluidReader> LOCAL = ThreadLocal.withInitial(BoatFluidReader::new);
     private static final String LAVA_FX = "Lava";
     static final WaterBlock BLOCK_LAVA = new WaterBlock(1, 1, Fluid.LAVA);
-    private final ChunkStore chunks;
+    private ChunkStore chunks;
     private Ref<ChunkStore> firstSection;
     private int firstX, firstY, firstZ;
     private BoundarySections boundary;
 
-    BoatFluidReader(ChunkStore chunks) {
-        this.chunks = chunks;
+    private BoatFluidReader() {}
+
+    /** Borrow for synchronous use in a try-with-resources block. */
+    static BoatFluidReader acquire(ChunkStore chunks) {
+        var reader = LOCAL.get();
+        // A nested query must not replace the outer update's world or cached sections.
+        if (reader.chunks != null) reader = new BoatFluidReader();
+        reader.chunks = chunks;
+        return reader;
+    }
+
+    @Override
+    public void close() {
+        firstSection = null;
+        boundary = null;
+        chunks = null;
     }
 
     // Keep the common single-section path small. A hull crossing one boundary

@@ -141,6 +141,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         if (dt <= 0) {
             return;
         }
+        try (var fluids = BoatFluidReader.acquire(store.getExternalData().getWorld().getChunkStore())) {
+            updateBoat(dt, index, chunk, commands, fluids);
+        }
+    }
+
+    private void updateBoat(float dt, int index, ArchetypeChunk<EntityStore> chunk,
+                            CommandBuffer<EntityStore> commands, BoatFluidReader fluids) {
         var boat = chunk.getReferenceTo(index);
         var settings = physics.state();
         var state = chunk.getComponent(index, inertia);
@@ -200,7 +207,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 || nativeDriver && (isSprinting(movement) || isSprinting(riderMovement)));
         var collisionBoxes = state.collisionBoxes(bounds, yaw);
         var hull = collisionBoxes.hull;
-        var fluids = new BoatFluidReader(store.getExternalData().getWorld().getChunkStore());
         boolean nativeNpcHit = false;
         state.shore.waterApproachTime = Math.max(0, state.shore.waterApproachTime - dt);
         if (nativeDriver) {

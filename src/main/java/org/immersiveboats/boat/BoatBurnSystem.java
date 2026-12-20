@@ -88,59 +88,60 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
             return;
         }
         var position = transform.getPosition();
-        var fluids = new BoatFluidReader(store.getExternalData().getWorld().getChunkStore());
-        var hull = hullAt(index, chunk, transform);
-        if (state == null) {
-            if (hull != null && touchesLava(fluids, position, hull)) {
-                commands.addComponent(boat, burning, Burning.startHeating());
-            }
-            return;
-        }
-
-        if (!state.hasIgnited()) {
-            var result = state.advanceHeating(dt, hull != null && touchesLava(fluids, position, hull));
-            if (result == HeatingResult.CANCELLED) {
-                commands.tryRemoveComponent(boat, burning);
+        try (var fluids = BoatFluidReader.acquire(store.getExternalData().getWorld().getChunkStore())) {
+            var hull = hullAt(index, chunk, transform);
+            if (state == null) {
+                if (hull != null && touchesLava(fluids, position, hull)) {
+                    commands.addComponent(boat, burning, Burning.startHeating());
+                }
                 return;
             }
-            if (result == HeatingResult.HEATING) {
+
+            if (!state.hasIgnited()) {
+                var result = state.advanceHeating(dt, hull != null && touchesLava(fluids, position, hull));
+                if (result == HeatingResult.CANCELLED) {
+                    commands.tryRemoveComponent(boat, burning);
+                    return;
+                }
+                if (result == HeatingResult.HEATING) {
+                    return;
+                }
+                applyFireEffect(boat, index, chunk, commands);
+            } else {
+                state.secondsLeft -= dt;
+            }
+
+            disableBoarding(boat, index, chunk, commands);
+            if (state.secondsLeft <= 0) {
+                var surface = finalFlamePosition(fluids, position, hull);
+                commands.tryRemoveEntity(boat, RemoveReason.REMOVE);
+                commands.run(currentStore -> ParticleUtil.spawnParticleEffect(FINAL_FLAME, surface, currentStore));
                 return;
             }
-            applyFireEffect(boat, index, chunk, commands);
-        } else {
-            state.secondsLeft -= dt;
-        }
-
-        disableBoarding(boat, index, chunk, commands);
-        if (state.secondsLeft <= 0) {
-            var surface = finalFlamePosition(fluids, position, hull);
-            commands.tryRemoveEntity(boat, RemoveReason.REMOVE);
-            commands.run(currentStore -> ParticleUtil.spawnParticleEffect(FINAL_FLAME, surface, currentStore));
-            return;
-        }
-        if (hull == null) {
-            return;
-        }
-        double surfaceY = lavaSurfaceY(fluids, hull.worldX(position, hull.x(), hull.z()),
-                hull.worldZ(position, hull.x(), hull.z()), position.y + hull.bottom(), position.y + hull.top());
-        if (Double.isFinite(surfaceY) || touchesLava(fluids, position, hull)) {
-            if (state.sinkDepth == 0) {
-                state.sinkStartY = position.y;
-                double surface = Double.isFinite(surfaceY) ? surfaceY : position.y + hull.bottom();
-                state.sinkDepth = Math.max(hull.top() - hull.bottom(),
-                        position.y + hull.top() - surface) + 0.15;
+            if (hull == null) {
+                return;
             }
-            // Use the ignition height as a baseline so vanilla buoyancy cannot undo the descent.
-            double progress = 1.0 - state.secondsLeft / BURN_SECONDS;
-            position.y = Math.min(position.y, state.sinkStartY - progress * state.sinkDepth);
-            var velocity = chunk.getComponent(index, Velocity.getComponentType());
-            if (velocity != null) {
-                velocity.setY(0);
+            double surfaceY = lavaSurfaceY(fluids, hull.worldX(position, hull.x(), hull.z()),
+                    hull.worldZ(position, hull.x(), hull.z()), position.y + hull.bottom(), position.y + hull.top());
+            if (Double.isFinite(surfaceY) || touchesLava(fluids, position, hull)) {
+                if (state.sinkDepth == 0) {
+                    state.sinkStartY = position.y;
+                    double surface = Double.isFinite(surfaceY) ? surfaceY : position.y + hull.bottom();
+                    state.sinkDepth = Math.max(hull.top() - hull.bottom(),
+                            position.y + hull.top() - surface) + 0.15;
+                }
+                // Use the ignition height as a baseline so vanilla buoyancy cannot undo the descent.
+                double progress = 1.0 - state.secondsLeft / BURN_SECONDS;
+                position.y = Math.min(position.y, state.sinkStartY - progress * state.sinkDepth);
+                var velocity = chunk.getComponent(index, Velocity.getComponentType());
+                if (velocity != null) {
+                    velocity.setY(0);
+                }
             }
-        }
-        state.secondsUntilFlames -= dt;
-        if (state.secondsUntilFlames <= 0) {
-            spawnFlames(position, hull, surfaceY, state, commands);
+            state.secondsUntilFlames -= dt;
+            if (state.secondsUntilFlames <= 0) {
+                spawnFlames(position, hull, surfaceY, state, commands);
+            }
         }
     }
 

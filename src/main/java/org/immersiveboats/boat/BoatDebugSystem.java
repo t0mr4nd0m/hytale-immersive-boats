@@ -81,7 +81,6 @@ public final class BoatDebugSystem extends DelayedEntitySystem<EntityStore> {
         var hull = BoatHull.forBoat(bounds, nearestTransform.getRotation().yaw());
         var position = nearestTransform.getPosition();
         var world = store.getExternalData().getWorld();
-        var fluids = new BoatFluidReader(world.getChunkStore());
         var decision = pickup.decide(commands, chunk.getReferenceTo(index), nearest, world);
         String key = "immersive_boats.debug.reason." + decision.reason().name();
         String reason = I18nModule.get().getMessage(viewer.getLanguage(), key);
@@ -95,14 +94,16 @@ public final class BoatDebugSystem extends DelayedEntitySystem<EntityStore> {
         viewer.getPacketHandler().writeNoCache(new DisplayDebug(DebugShape.Text, Matrix4dUtil.asFloatData(label),
                 decision.reason().collectible ? DebugUtils.COLOR_YELLOW : DebugUtils.COLOR_CYAN,
                 0.14f, DebugFlags.None, null, 1f, decision.action() + "\n" + reason + "\n" + status));
-        hull.debugSamples(fluids, position, settings.enabled(), (x, z, wet, column) -> {
-            double y = position.y + hull.top() + (column ? 0.65 : 0.95);
-            var matrix = new Matrix4d().translation(x, y, z).scale(column ? 0.09 : 0.16);
-            viewer.getPacketHandler().writeNoCache(new DisplayDebug(
-                    column ? DebugShape.Cube : DebugShape.Sphere, Matrix4dUtil.asFloatData(matrix),
-                    wet ? DebugUtils.COLOR_LIME : DebugUtils.COLOR_RED, 0.14f,
-                    DebugFlags.NoWireframe, null, 1f, null));
-        });
+        try (var fluids = BoatFluidReader.acquire(world.getChunkStore())) {
+            hull.debugSamples(fluids, position, settings.enabled(), (x, z, wet, column) -> {
+                double y = position.y + hull.top() + (column ? 0.65 : 0.95);
+                var matrix = new Matrix4d().translation(x, y, z).scale(column ? 0.09 : 0.16);
+                viewer.getPacketHandler().writeNoCache(new DisplayDebug(
+                        column ? DebugShape.Cube : DebugShape.Sphere, Matrix4dUtil.asFloatData(matrix),
+                        wet ? DebugUtils.COLOR_LIME : DebugUtils.COLOR_RED, 0.14f,
+                        DebugFlags.NoWireframe, null, 1f, null));
+            });
+        }
     }
 
     static String statusKey(BoatPhysicsSettings.State settings) {
