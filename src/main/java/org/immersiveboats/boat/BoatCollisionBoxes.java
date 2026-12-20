@@ -3,7 +3,7 @@ package org.immersiveboats.boat;
 import com.hypixel.hytale.builtin.mounts.interactions.SpawnBoatInteraction;
 import com.hypixel.hytale.math.shape.Box;
 
-/** Local geometry for one boat, one tick and one heading. */
+/** Local geometry for one boat while its bounds and heading remain unchanged. */
 final class BoatCollisionBoxes {
     private final Box bounds;
     final float yaw;
@@ -15,6 +15,10 @@ final class BoatCollisionBoxes {
         this.bounds = bounds;
         this.yaw = yaw;
         hull = BoatHull.forBoat(bounds, yaw);
+    }
+
+    BoatCollisionBoxes turned(float nextYaw) {
+        return new BoatCollisionBoxes(bounds, nextYaw);
     }
 
     Box[] full() {

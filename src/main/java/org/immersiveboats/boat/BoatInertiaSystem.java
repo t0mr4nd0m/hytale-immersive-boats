@@ -198,7 +198,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         var riderMovement = piloted ? commands.getComponent(driver, MovementStatesComponent.getComponentType()) : null;
         state.sprinting = piloted && (throttle > 0 && state.controls.contains(BoatControl.SPRINT)
                 || nativeDriver && (isSprinting(movement) || isSprinting(riderMovement)));
-        var collisionBoxes = new BoatCollisionBoxes(bounds, yaw);
+        var collisionBoxes = state.collisionBoxes(bounds, yaw);
         var hull = collisionBoxes.hull;
         var fluids = new BoatFluidReader(store.getExternalData().getWorld().getChunkStore());
         boolean nativeNpcHit = false;
@@ -361,8 +361,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     state.angularVelocity = 0;
                 }
             }
-            var turned = nextYaw == yaw ? null : new BoatCollisionBoxes(bounds, nextYaw);
+            var turned = nextYaw == yaw ? null : collisionBoxes.turned(nextYaw);
             if (turned != null && BoatTrajectory.canTurn(commands, position, turned)) {
+                state.cachedBoxes = turned;
                 collisionBoxes = turned;
                 yaw = nextYaw;
                 hull = collisionBoxes.hull;
@@ -851,6 +852,18 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         private final EnumSet<BoatControl> controls = EnumSet.noneOf(BoatControl.class);
         private double splashCooldown;
         private final BoatImpacts impacts = new BoatImpacts();
+        // Model bounds can change in place. Keep an independent snapshot per boat,
+        // and let cloned components start with their own empty geometry cache.
+        private final Box collisionBounds = new Box();
+        private BoatCollisionBoxes cachedBoxes;
+
+        BoatCollisionBoxes collisionBoxes(Box bounds, float yaw) {
+            if (cachedBoxes == null || cachedBoxes.yaw != yaw
+                    || !collisionBounds.min.equals(bounds.min) || !collisionBounds.max.equals(bounds.max)) {
+                cachedBoxes = new BoatCollisionBoxes(collisionBounds.assign(bounds), yaw);
+            }
+            return cachedBoxes;
+        }
 
         @Nullable
         Ref<EntityStore> serverDriver() {

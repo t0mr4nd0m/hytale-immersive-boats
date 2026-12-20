@@ -31,14 +31,24 @@ public final class BoatControllerChecks {
 
     private static void checkHullBoxReuse() {
         var bounds = new Box(-0.9, -0.25, -1.08, 0.9, 0.5, 2);
-        var current = new BoatCollisionBoxes(bounds, 0);
+        var state = new BoatInertiaSystem.Inertia();
+        var current = state.collisionBoxes(bounds, 0);
         var original = current.full();
-        var turned = new BoatCollisionBoxes(bounds, (float) (Math.PI / 2));
+        current.boxes(true);
+        var next = state.collisionBoxes(new Box(bounds), 0);
+        if (next != current || next.full() != original) {
+            throw new AssertionError("Equal model bounds must reuse the hull across ticks");
+        }
+        expect("next tick restores the keel", -0.25, original[0].min.y);
+        if (state.clone().collisionBoxes(bounds, 0).full() == original) {
+            throw new AssertionError("Cloned boats must not share mutable collision boxes");
+        }
+        var turned = current.turned((float) (Math.PI / 2));
         var candidate = turned.boxes(true);
         if (candidate == original || candidate[0].min.x == original[0].min.x) {
             throw new AssertionError("Turn validation needs independent boxes at the proposed heading");
         }
-        if (current.full() != original || turned.full() != candidate) {
+        if (state.collisionBoxes(bounds, 0).full() != original || turned.full() != candidate) {
             throw new AssertionError("Each heading should reuse its own collision boxes");
         }
         for (int i = 0; i < 3; i++) {
@@ -54,6 +64,28 @@ public final class BoatControllerChecks {
         }
         expect("unchanged model bounds", -0.25, bounds.min.y);
         expect("rejected turn preserves original keel", -0.25, original[0].min.y);
+
+        var heading = state.collisionBoxes(bounds, turned.yaw);
+        if (heading.full() == original || !heading.full()[0].min.equals(candidate[0].min)) {
+            throw new AssertionError("An external yaw change must rebuild the hull");
+        }
+        for (var corner : List.of(bounds.min, bounds.max)) {
+            for (int axis = 0; axis < 3; axis++) {
+                var previous = state.collisionBoxes(bounds, turned.yaw).full();
+                corner.setComponent(axis, corner.get(axis) + 0.125);
+                var resized = state.collisionBoxes(bounds, turned.yaw);
+                var fresh = new BoatCollisionBoxes(bounds, turned.yaw);
+                if (resized.full() == previous || !resized.hull.equals(fresh.hull)) {
+                    throw new AssertionError("In-place bounds changes must invalidate the cached geometry");
+                }
+                for (int i = 0; i < previous.length; i++) {
+                    if (!resized.full()[i].min.equals(fresh.full()[i].min)
+                            || !resized.full()[i].max.equals(fresh.full()[i].max)) {
+                        throw new AssertionError("Resized collision boxes must match fresh native geometry");
+                    }
+                }
+            }
+        }
     }
 
     static void main() {
