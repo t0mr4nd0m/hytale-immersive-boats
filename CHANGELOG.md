@@ -9,16 +9,17 @@
 - Reduced section lookups from four to one when the entire hull stays within a single section during movement.
 - Reused temporary vectors when calculating impacts from nearby entities and other boats.
 - Skipped detailed collision checks for NPCs whose hitboxes lie outside the volume swept by the moving hull.
+- Reused `SweptBounds` across NPC collision checks, saving 64 bytes per sweep after the first use on each thread.
 
 ### Fixes
 
 - fix: prevent boat inertia from moving into unloaded sections
+- fix: prevent riders getting stuck and unable to move when a boat burns in lava, including when it disappears before ignition completes.
 
 ### Technical
 
 - refactor: centralize boat fluid queries using SectionReader
 - refactor: centralize fluid classification in BoatFluidReader
-
 
 ## 1.0.2
 
