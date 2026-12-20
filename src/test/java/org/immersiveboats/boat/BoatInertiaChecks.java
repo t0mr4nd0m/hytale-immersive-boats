@@ -32,6 +32,11 @@ public final class BoatInertiaChecks {
                 || !path.intersects(start, npc, new Vector3d(-16.7, 12, 45))) {
             throw new AssertionError("NPC filtering must account for size, height and edge contact");
         }
+        var shortPath = BoatNpcCollisions.SweptBounds.of(new Box[]{boxes[0]}, new Vector3d(-1, 0, 0));
+        if (shortPath != path || shortPath.intersects(start, large, beside)
+                || !shortPath.intersects(start, npc, new Vector3d(-20, 12, 41))) {
+            throw new AssertionError("Reused bounds must match the new hull and travel direction");
+        }
 
         var sweep = new MovingBoxBoxCollisionEvaluator();
         sweep.setCheckForOnGround(false);

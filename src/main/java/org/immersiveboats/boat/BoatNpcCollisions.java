@@ -140,7 +140,14 @@ final class BoatNpcCollisions {
 
     // Conservative bounds relative to the boat's starting position. Only the native
     // evaluator decides whether a candidate inside this volume actually makes contact.
-    record SweptBounds(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+    static final class SweptBounds {
+        // Same lifetime as the thread-local candidate list. Never retain a sweep across queries.
+        private static final ThreadLocal<SweptBounds> LOCAL = ThreadLocal.withInitial(SweptBounds::new);
+        private double minX, minY, minZ;
+        private double maxX, maxY, maxZ;
+
+        private SweptBounds() {}
+
         static SweptBounds of(Box[] boxes, Vector3d travel) {
             double minX = Double.POSITIVE_INFINITY;
             double minY = Double.POSITIVE_INFINITY;
@@ -157,10 +164,14 @@ final class BoatNpcCollisions {
                 maxZ = Math.max(maxZ, box.max.z);
             }
             double margin = CollisionModuleConfig.MOVEMENT_THRESHOLD;
-            return new SweptBounds(minX + Math.min(0, travel.x) - margin,
-                    minY + Math.min(0, travel.y) - margin, minZ + Math.min(0, travel.z) - margin,
-                    maxX + Math.max(0, travel.x) + margin, maxY + Math.max(0, travel.y) + margin,
-                    maxZ + Math.max(0, travel.z) + margin);
+            var path = LOCAL.get();
+            path.minX = minX + Math.min(0, travel.x) - margin;
+            path.minY = minY + Math.min(0, travel.y) - margin;
+            path.minZ = minZ + Math.min(0, travel.z) - margin;
+            path.maxX = maxX + Math.max(0, travel.x) + margin;
+            path.maxY = maxY + Math.max(0, travel.y) + margin;
+            path.maxZ = maxZ + Math.max(0, travel.z) + margin;
+            return path;
         }
 
         boolean intersects(Vector3d position, Box npc, Vector3d npcPosition) {
