@@ -17,6 +17,30 @@ import java.util.List;
 import java.util.Map;
 
 public final class BoatInertiaChecks {
+    private static void checkSupportProbeReuse() {
+        var first = BoatHull.SupportProbe.prepare(new Vector3d(10, 5, -2));
+        var start = first.start;
+        var down = first.down;
+        var result = first.result;
+        result.newCollision().collisionStart = 0.25;
+        result.getConfig().clear();
+        result.getConfig().setCollideWithDamageBlocks(true);
+        down.zero();
+
+        var position = new Vector3d(-3, 0, 7);
+        var next = BoatHull.SupportProbe.prepare(position);
+        if (next.result != result || next.start != start || next.down != down) {
+            throw new AssertionError("A second support probe should reuse its result and vectors");
+        }
+        if (result.getFirstBlockCollision() != null || result.getConfig().extraBlockCollisionFilter == null
+                || result.getConfig().isCollidingWithDamageBlocks()) {
+            throw new AssertionError("New support probes must discard hits and restore collision filters");
+        }
+        expect("probe leaves boat position intact", new Vector3d(-3, 0, 7), position);
+        expect("probe starts above the new position", new Vector3d(-3, 0.01, 7), start);
+        expect("probe restores downward travel", new Vector3d(0, -0.06, 0), down);
+    }
+
     private static void checkNpcSweptBounds() {
         var boxes = new Box[]{
                 new Box(-1, 0, -1.5, 0.5, 0.5, 0),
@@ -146,6 +170,7 @@ public final class BoatInertiaChecks {
     }
 
     static void main() {
+        checkSupportProbeReuse();
         checkNpcSweptBounds();
         checkDriftHitReuse();
         checkSectionLookups();

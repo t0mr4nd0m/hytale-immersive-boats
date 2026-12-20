@@ -30,16 +30,11 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
     }
 
     static Support supportBelow(ComponentAccessor<EntityStore> accessor, Vector3d position, Box[] boxes) {
-        // Start slightly above the resting position to account for rounding in the client position.
-        var start = new Vector3d(position).add(0, ICE_CONTACT_TOLERANCE, 0);
-        var down = new Vector3d(0, -SUPPORT_PROBE_DEPTH, 0);
-        var result = new CollisionResult();
-        result.getConfig().setCollideWithDamageBlocks(false);
-        result.getConfig().extraBlockCollisionFilter = config -> SpawnBoatInteraction.isHardBlock(config.blockType);
+        var probe = SupportProbe.prepare(position);
         var surface = Support.NONE;
         for (var box : boxes) {
-            CollisionModule.findCollisions(box, start, down, false, result, accessor);
-            var support = result.getFirstBlockCollision();
+            CollisionModule.findCollisions(box, probe.start, probe.down, false, probe.result, accessor);
+            var support = probe.result.getFirstBlockCollision();
             if (support != null && support.blockType != null) {
                 if ("Ice".equals(support.blockType.getGroup())) {
                     return Support.ICE;
@@ -50,6 +45,29 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
             }
         }
         return surface;
+    }
+
+    // Borrowed only for the synchronous hull checks on the current world thread.
+    static final class SupportProbe {
+        private static final ThreadLocal<SupportProbe> LOCAL = ThreadLocal.withInitial(SupportProbe::new);
+        final Vector3d start = new Vector3d();
+        final Vector3d down = new Vector3d();
+        final CollisionResult result = new CollisionResult();
+
+        private SupportProbe() {}
+
+        static SupportProbe prepare(Vector3d position) {
+            var probe = LOCAL.get();
+            // Account for rounding of the resting position sent by the client.
+            probe.start.set(position).add(0, ICE_CONTACT_TOLERANCE, 0);
+            probe.down.set(0, -SUPPORT_PROBE_DEPTH, 0);
+            probe.result.reset();
+            // Hytale clears the extra filter after a sweep. Restore it for each new probe.
+            var config = probe.result.getConfig();
+            config.setCollideWithDamageBlocks(false);
+            config.extraBlockCollisionFilter = c -> SpawnBoatInteraction.isHardBlock(c.blockType);
+            return probe;
+        }
     }
 
     enum Support {
