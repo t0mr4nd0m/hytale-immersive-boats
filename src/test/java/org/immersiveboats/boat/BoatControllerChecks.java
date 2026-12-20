@@ -11,6 +11,8 @@ import com.hypixel.hytale.protocol.ComponentUpdateType;
 import com.hypixel.hytale.math.shape.Box;
 import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.protocol.MovementControllerType;
+import com.hypixel.hytale.server.core.asset.type.fluid.Fluid;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.joml.Vector3d;
@@ -55,6 +57,7 @@ public final class BoatControllerChecks {
     }
 
     static void main() {
+        checkLavaHeights();
         checkSectionReuse();
         checkHullBoxReuse();
         var registry = new ComponentRegistry<EntityStore>();
@@ -145,6 +148,38 @@ public final class BoatControllerChecks {
         System.out.println("Passed pilot animation scenarios.");
     }
 
+    private static void checkLavaHeights() {
+        class Sample extends FluidSection {
+            Fluid fluid;
+            boolean allowLevel;
+
+            @Override
+            public Fluid getFluid(int x, int y, int z) {
+                return fluid;
+            }
+
+            @Override
+            public byte getFluidLevel(int x, int y, int z) {
+                if (!allowLevel) throw new AssertionError("Only lava needs a level lookup");
+                return (byte) y;
+            }
+        }
+        var sample = new Sample();
+        expect("missing fluid section", 0, BoatFluidReader.fluidLavaHeight(null, 0, 1, 0));
+        expect("empty cell", 0, BoatFluidReader.fluidLavaHeight(sample, 0, 1, 0));
+        for (String fx : new String[]{null, "Water", "Slime", "Unknown", "Lava"}) {
+            sample.fluid = new Fluid("Water".equals(fx) ? "Tar_Source" : "Test") {
+                @Override public String getFluidFXId() { return fx; }
+                @Override public int getMaxFluidLevel() { return 8; }
+            };
+            sample.allowLevel = "Lava".equals(fx);
+            for (int level = 0; level <= 9; level++) {
+                double expected = sample.allowLevel ? Math.min(1, level / 8.0) : 0;
+                expect("lava height for " + fx, expected, BoatFluidReader.fluidLavaHeight(sample, 0, level, 0));
+            }
+        }
+    }
+
     @SuppressWarnings("DataFlowIssue")
     private static void checkSectionReuse() {
         class Sections extends ChunkStore {
@@ -189,6 +224,7 @@ public final class BoatControllerChecks {
             if (reader.loaded(-1, size, 0) || reader.loaded(-1, 0, -1)) {
                 throw new AssertionError("A different Y or Z section must be checked independently");
             }
+            expect("unloaded lava section", 0, reader.lavaHeight(-1, size, 0));
             store.removeEntity(first, RemoveReason.REMOVE);
             if (reader.sectionAt(-1, 0, 0) != null) throw new AssertionError("Invalid section was reused");
             chunks.next = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));

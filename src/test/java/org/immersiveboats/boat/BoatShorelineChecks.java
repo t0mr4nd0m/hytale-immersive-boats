@@ -22,21 +22,21 @@ public final class BoatShorelineChecks {
         if (Cell.UNLOADED.contact(0, 0, true) != Fluid.WATER
                 || Cell.UNLOADED.contact(0, 0, false) != Fluid.NONE
                 || Cell.EMPTY.contact(0, 0, true) != Fluid.NONE
-                || Cell.UNLOADED.water() != null || Cell.UNLOADED.lavaHeight() != 0) {
+                || Cell.UNLOADED.water() != null) {
             throw new AssertionError("Only hull probes opting in can assume water in unloaded sections");
         }
         var lava = new Cell("Lava", "Lava", 4, 8);
         var lavaWater = lava.water();
         var blockWater = Cell.BLOCK_LAVA.water();
         if (lava.contact(2, 2.5, false) != Fluid.LAVA || lava.contact(2, 2.51, false) != Fluid.NONE
-                || lava.lavaHeight() != 0.5 || lavaWater == null || lavaWater.height() != 0.5
-                || Cell.BLOCK_LAVA.lavaHeight() != 1 || blockWater == null || blockWater.fluid() != Fluid.LAVA
+                || lavaWater == null || lavaWater.height() != 0.5
+                || blockWater == null || blockWater.height() != 1 || blockWater.fluid() != Fluid.LAVA
                 || Cell.BLOCK_LAVA.contact(2, 3.01, false) != Fluid.LAVA) {
             throw new AssertionError("Lava contact must respect the storage layer and fluid level");
         }
         var tar = new Cell("Tar_Void_Source", "Water", 1, 1);
         var tarWater = tar.water();
-        if (tar.contact(0, 1, false) != Fluid.TAR || tarWater == null || tarWater.fluid() != Fluid.TAR || tar.lavaHeight() != 0) {
+        if (tar.contact(0, 1, false) != Fluid.TAR || tarWater == null || tarWater.fluid() != Fluid.TAR) {
             throw new AssertionError("Tar must retain its identity despite water FX");
         }
     }

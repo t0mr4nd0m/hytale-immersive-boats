@@ -14,6 +14,7 @@ import javax.annotation.Nullable;
 
 /** Shares section references only within one system update for one boat. */
 final class BoatFluidReader implements BoatTrajectory.Storage {
+    private static final String LAVA_FX = "Lava";
     private final ChunkStore chunks;
     private Ref<ChunkStore> firstSection;
     private int firstX, firstY, firstZ;
@@ -56,18 +57,21 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
         return ref != null && chunks.getStore().getComponent(ref, BlockSection.getComponentType()) != null;
     }
 
+    private boolean isLavaBlock(Ref<ChunkStore> ref, int x, int y, int z) {
+        var blocks = chunks.getStore().getComponent(ref, BlockSection.getComponentType());
+        var block = blocks == null ? null : BlockType.getAssetMap().getAsset(blocks.get(x, y, z));
+        return block != null && "Lava".equals(block.getGroup());
+    }
+
     private Cell read(int x, int y, int z) {
         var ref = sectionAt(x, y, z);
         if (ref == null) {
             return Cell.UNLOADED;
         }
-        var store = chunks.getStore();
-        var blocks = store.getComponent(ref, BlockSection.getComponentType());
-        var block = blocks == null ? null : BlockType.getAssetMap().getAsset(blocks.get(x, y, z));
-        if (block != null && "Lava".equals(block.getGroup())) {
+        if (isLavaBlock(ref, x, y, z)) {
             return Cell.BLOCK_LAVA;
         }
-        var section = store.getComponent(ref, FluidSection.getComponentType());
+        var section = chunks.getStore().getComponent(ref, FluidSection.getComponentType());
         var fluid = section == null ? null : section.getFluid(x, y, z);
         if (fluid == null) {
             return Cell.EMPTY;
@@ -85,7 +89,18 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
     }
 
     double lavaHeight(int x, int y, int z) {
-        return read(x, y, z).lavaHeight();
+        var ref = sectionAt(x, y, z);
+        if (ref == null) return 0;
+        if (isLavaBlock(ref, x, y, z)) return 1;
+        return fluidLavaHeight(chunks.getStore().getComponent(ref, FluidSection.getComponentType()), x, y, z);
+    }
+
+    // Burn probes only need the height. Avoid building a Cell for every hull sample.
+    static double fluidLavaHeight(@Nullable FluidSection section, int x, int y, int z) {
+        if (section == null) return 0;
+        var fluid = section.getFluid(x, y, z);
+        if (fluid == null || !LAVA_FX.equals(fluid.getFluidFXId())) return 0;
+        return BoatWaterSurface.height(section.getFluidLevel(x, y, z), fluid.getMaxFluidLevel());
     }
 
     enum Layer { UNLOADED, EMPTY, BLOCK, FLUID }
@@ -99,7 +114,7 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
             this(id, switch (fx) {
                 case "Water" -> Fluid.WATER;
                 case "Slime" -> Fluid.SLIME;
-                case "Lava" -> Fluid.LAVA;
+                case LAVA_FX -> Fluid.LAVA;
                 case null, default -> Fluid.NONE;
             }, level, maxLevel);
         }
@@ -136,10 +151,6 @@ final class BoatFluidReader implements BoatTrajectory.Storage {
                 return type;
             }
             return Fluid.NONE;
-        }
-
-        double lavaHeight() {
-            return fxType == Fluid.LAVA ? BoatWaterSurface.height(level, maxLevel) : 0;
         }
     }
 }
