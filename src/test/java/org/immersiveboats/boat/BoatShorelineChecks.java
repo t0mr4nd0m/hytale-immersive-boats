@@ -151,8 +151,37 @@ public final class BoatShorelineChecks {
         checkWaterSurfaces();
         checkShorelineTransitions();
         checkDiagonalBankStart();
+        checkParallelBankTurn();
         System.out.println("Passed shoreline movement scenarios.");
         System.out.println("Passed shoreline, surface interaction, lava contact and heating, and water surface cases.");
+    }
+
+    private static void checkParallelBankTurn() {
+        var hull = BoatHull.forBoat(BOUNDS, 0);
+        BoatHull.WaterColumn water = (x, _, _, _, keel) -> x < 0 && keel <= 1;
+        var surface = new BoatWaterSurface.Surface(1, Fluid.WATER, false);
+        for (double x : new double[]{0.25, -0.25}) {
+            var position = new Vector3d(x, 1, 0.5);
+            var center = x < 0 ? surface : BoatWaterSurface.Surface.NONE;
+            if (!hull.touchesWater(position, water) || hull.centerTouchesWater(position, water) != (x < 0)) {
+                throw new AssertionError("Expected a hull straddling a straight bank");
+            }
+            for (int turn : new int[]{-1, 1}) {
+                boolean check = BoatInertiaSystem.canStartBankTurn(0, turn, position, position, center, 1);
+                var contact = BoatEnvironment.classify(center.height(), 1, false, true, false, check, true,
+                        () -> BoatHull.Support.SOLID);
+                if (!check || contact.support() != BoatHull.Support.SOLID
+                        || Math.signum(BoatInertiaSystem.steerBoat(0, turn, 0.05)) != turn) {
+                    throw new AssertionError("A parallel bank must allow checking support for either turn");
+                }
+            }
+            if (BoatInertiaSystem.canStartBankTurn(1, 1, position, position, center, 1)
+                    || BoatInertiaSystem.canStartBankTurn(-1, 1, position, position, center, 1)
+                    || BoatInertiaSystem.canStartBankTurn(0, 1, new Vector3d(position).add(0, 0, 0.1), position, center, 1)
+                    || BoatInertiaSystem.canStartBankTurn(0, 1, position, position, surface, 0.75)) {
+                throw new AssertionError("Bank turns must not override travel or floating below the waterline");
+            }
+        }
     }
 
     private static void checkDiagonalBankStart() {
