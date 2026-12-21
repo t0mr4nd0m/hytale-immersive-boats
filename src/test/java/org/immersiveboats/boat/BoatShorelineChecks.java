@@ -167,7 +167,7 @@ public final class BoatShorelineChecks {
                 throw new AssertionError("Expected a hull straddling a straight bank");
             }
             for (int turn : new int[]{-1, 1}) {
-                boolean check = BoatInertiaSystem.canStartBankTurn(0, turn, position, position, center, 1);
+                boolean check = BoatInertiaSystem.canStartBankTurn(turn, false, position, position, center, 1);
                 var contact = BoatEnvironment.classify(center.height(), 1, false, true, false, check, true,
                         () -> BoatHull.Support.SOLID);
                 if (!check || contact.support() != BoatHull.Support.SOLID
@@ -175,10 +175,10 @@ public final class BoatShorelineChecks {
                     throw new AssertionError("A parallel bank must allow checking support for either turn");
                 }
             }
-            if (BoatInertiaSystem.canStartBankTurn(1, 1, position, position, center, 1)
-                    || BoatInertiaSystem.canStartBankTurn(-1, 1, position, position, center, 1)
-                    || BoatInertiaSystem.canStartBankTurn(0, 1, new Vector3d(position).add(0, 0, 0.1), position, center, 1)
-                    || BoatInertiaSystem.canStartBankTurn(0, 1, position, position, surface, 0.75)) {
+            if (BoatInertiaSystem.canStartBankTurn(0, true, position, position, center, 1)
+                    || BoatInertiaSystem.canStartBankTurn(1, true, new Vector3d(position).add(0, 0, 0.0031), position, center, 1)
+                    || BoatInertiaSystem.canStartBankTurn(1, true, new Vector3d(position).add(0, 0.001, 0), position, center, 1)
+                    || BoatInertiaSystem.canStartBankTurn(1, false, position, position, surface, 0.75)) {
                 throw new AssertionError("Bank turns must not override travel or floating below the waterline");
             }
         }

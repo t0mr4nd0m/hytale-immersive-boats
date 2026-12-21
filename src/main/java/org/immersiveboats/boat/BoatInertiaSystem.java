@@ -48,6 +48,7 @@ import static org.immersiveboats.boat.BoatTrajectory.STOP_SPEED;
 
 public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     private static final double BOAT_TURN_SPEED = 2.2;
+    private static final double BANK_TURN_CORRECTION = 0.003;
     private static final double WATER_APPROACH_TIME = 0.15;
     static final double MAX_SPEED = 12.0;
     private static final float LAND_STAMINA_PER_SECOND = 1.0f;
@@ -247,9 +248,10 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         var fluid = environment.sampleSurface(sameServerDriver);
         int turn = (state.controls.contains(BoatControl.LEFT) ? 1 : 0)
                 - (state.controls.contains(BoatControl.RIGHT) ? 1 : 0);
-        boolean landInput = state.controls.contains(BoatControl.SPRINT) && (throttle != 0 || turn != 0);
+        boolean landInput = hasLandInput(state.controls.contains(BoatControl.SPRINT), throttle, turn);
         boolean checkBankTurn = piloted && settings.canDriveOnLand() && landInput
-                && canStartBankTurn(throttle, turn, state.previous, position, fluid, position.y + hull.bottom());
+                && canStartBankTurn(turn, nativeDriver && driver.equals(state.refreshDriver()),
+                        state.previous, position, fluid, position.y + hull.bottom());
         var contact = environment.observe(fluid, sameServerDriver,
                 piloted || state.animations.hasBoatAnimation() || state.serverDriver != null, iceEnabled,
                 checkBankTurn || (piloted && throttle < 0) || state.shore.shoreMomentum,
@@ -301,7 +303,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 && !onIce && support != BoatHull.Support.NONE;
         // Keep vanilla braking until the first stationary sample, without a settling timer.
         boolean landStart = settings.canDriveOnLand() && nativeDriver && landInput && onLand
-                && stoppedOnLand(state.previous, position);
+                && (turningOnBank || stoppedOnLand(state.previous, position));
         boolean landControl = landStart || (settings.canDriveOnLand() && sameServerDriver);
         boolean fluidContact = piloted && allowsNativeFluid(onIce, onMud)
                 && touchesNavigableFluid(afloat, environment::hullTouchesWater, environment::touchesCurrent);
@@ -816,9 +818,19 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         return previous.distanceSquared(position) <= 1e-10;
     }
 
-    static boolean canStartBankTurn(int throttle, int turn, Vector3d previous, Vector3d position,
+    static boolean hasLandInput(boolean sprint, int throttle, int turn) {
+        return sprint && (throttle != 0 || turn != 0);
+    }
+
+    static boolean canStartBankTurn(int turn, boolean pendingRefresh, Vector3d previous, Vector3d position,
                                     BoatWaterSurface.Surface fluid, double bottom) {
-        if (throttle != 0 || turn == 0 || !stoppedOnLand(previous, position)) return false;
+        if (turn == 0) return false;
+        // The native controller can nudge a stopped boat horizontally during the hull refresh.
+        // Keep the strict stop requirement for the first tick, even with forward/reverse held.
+        if (!stoppedOnLand(previous, position)) {
+            if (!pendingRefresh || previous.y != position.y
+                    || previous.distanceSquared(position) > BANK_TURN_CORRECTION * BANK_TURN_CORRECTION) return false;
+        }
         return fluid.fluid() == BoatWaterSurface.Fluid.NONE
                 || (fluid.fluid() == BoatWaterSurface.Fluid.WATER && !fluid.falling()
                     && bottom >= fluid.height() - BoatHull.ICE_CONTACT_TOLERANCE);

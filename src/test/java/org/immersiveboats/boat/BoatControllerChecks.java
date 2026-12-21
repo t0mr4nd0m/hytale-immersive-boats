@@ -188,6 +188,7 @@ public final class BoatControllerChecks {
             checkShoreStepCancellation(firstPilot);
             checkPilotAnimations(firstPilot, nextPilot);
             checkHullRefresh(firstPilot, nextPilot);
+            checkBankTurnHandoff(firstPilot);
 
             var nativeMount = Objects.requireNonNull(store.getComponent(firstPilot, mountType));
             if (BoatInertiaSystem.keepsServerControl(false, false, BoatHull.Support.SOLID, false)
@@ -442,6 +443,34 @@ public final class BoatControllerChecks {
             for (int i = 0; i < 3; i++) {
                 if (reader.sectionAt(i * ChunkUtil.SIZE, 0, 0) != expected) {
                     throw new AssertionError("Section references must not survive across updates");
+                }
+            }
+        }
+    }
+
+    private static void checkBankTurnHandoff(Ref<EntityStore> pilot) {
+        var start = new Vector3d(0, 117, 0);
+        // Horizontal corrections observed on the refresh tick in TEST.
+        for (var corrected : List.of(new Vector3d(3.588274148569326E-5, 117, 5.363756645238027E-5),
+                new Vector3d(0.0027753910571846063, 117, 1.1538679063960444E-4))) {
+            for (int throttle : new int[]{-1, 0, 1}) {
+                for (int turn : new int[]{-1, 1}) {
+                    var state = new BoatInertiaSystem.Inertia();
+                    var fluid = BoatWaterSurface.Surface.NONE;
+                    if (!BoatInertiaSystem.hasLandInput(true, throttle, turn)
+                            || BoatInertiaSystem.hasLandInput(false, throttle, turn)
+                            || BoatInertiaSystem.canStartBankTurn(turn, false, start, corrected, fluid, 117)
+                            || !BoatInertiaSystem.canStartBankTurn(turn, false, start, start, fluid, 117)
+                            || state.readyForPassenger(pilot)) {
+                        throw new AssertionError("A bank turn must start with a stationary sprint and hull refresh");
+                    }
+                    boolean turnRequested = BoatInertiaSystem.canStartBankTurn(turn, pilot.equals(state.refreshDriver()),
+                            start, corrected, fluid, 117);
+                    boolean keep = BoatInertiaSystem.keepsServerControl(false, false, BoatHull.Support.SOLID, turnRequested);
+                    if (!state.readyForPassenger(keep ? pilot : null)
+                            || BoatInertiaSystem.keepsServerControl(false, false, BoatHull.Support.NONE, turnRequested)) {
+                        throw new AssertionError("Only a supported bank turn should survive the refresh correction");
+                    }
                 }
             }
         }
