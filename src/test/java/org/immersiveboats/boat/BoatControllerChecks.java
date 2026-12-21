@@ -57,7 +57,7 @@ public final class BoatControllerChecks {
         var hull = new BoatCollisionBoxes(bounds, 0);
         var first = hull.beginDrift(true);
         first.getConfig().setCollideWithDamageBlocks(true);
-        first.getConfig().extraBlockCollisionFilter = config -> false;
+        first.getConfig().extraBlockCollisionFilter = _ -> false;
         hull.finishDrift(first, false);
         hull.full();
         if (new BoatCollisionBoxes(bounds, 0).beginDrift(true) == first

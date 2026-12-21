@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+### Performance
+- Safely reuse CollisionResult across boat drift calculations
+- 
+
 ## 1.0.3
 
 ### Performance

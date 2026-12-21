@@ -16,13 +16,16 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 public final class LocalBoatControls {
@@ -33,13 +36,13 @@ public final class LocalBoatControls {
             "StrafeRight", "ImmersiveBoats_BoatRight",
             "Sprint", "ImmersiveBoats_BoatSprint");
 
-    private final Path settings;
+    private final InputSettings settings;
     private final BoatPhysicsSettings physics;
     private PlayerRef owner;
     private Map<Integer, InputActionConfig> sent = Map.of();
 
     private LocalBoatControls(Path settings, BoatPhysicsSettings physics) {
-        this.settings = settings;
+        this.settings = new InputSettings(settings);
         this.physics = physics;
     }
 
@@ -90,6 +93,45 @@ public final class LocalBoatControls {
         return List.of();
     }
 
+    // Only the scheduled update accesses this cache. Asset definitions can change independently.
+    static final class InputSettings {
+        private final Path path;
+        private BasicFileAttributes cachedFile;
+        private JsonObject cachedInputs;
+
+        InputSettings(Path path) {
+            this.path = path;
+        }
+
+        private static boolean sameFileVersion(BasicFileAttributes a, BasicFileAttributes b) {
+            return a.size() == b.size() && a.lastModifiedTime().equals(b.lastModifiedTime())
+                    && a.creationTime().equals(b.creationTime()) && Objects.equals(a.fileKey(), b.fileKey());
+        }
+
+        @Nullable
+        JsonObject read(boolean forceReload) {
+            try {
+                var before = Files.readAttributes(path, BasicFileAttributes.class);
+                if (!forceReload && cachedFile != null && sameFileVersion(cachedFile, before)) return cachedInputs;
+                cachedFile = null;
+                JsonObject inputs;
+                try (var reader = Files.newBufferedReader(path)) {
+                    inputs = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("InputActions");
+                }
+                if (inputs == null || !sameFileVersion(before, Files.readAttributes(path, BasicFileAttributes.class))) {
+                    return null;
+                }
+                cachedInputs = inputs;
+                cachedFile = before;
+                return inputs;
+            } catch (IOException | RuntimeException ignored) {
+                // The client may still be writing the file. Keep the current bindings and retry.
+                cachedFile = null;
+                return null;
+            }
+        }
+    }
+
     private void update() {
         var client = Universe.get().getPlayer(SingleplayerModule.getUuid());
         var ref = client == null ? null : client.getReference();
@@ -99,13 +141,7 @@ public final class LocalBoatControls {
             return;
         }
 
-        JsonObject inputs;
-        try (var reader = Files.newBufferedReader(settings)) {
-            inputs = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("InputActions");
-        } catch (IOException | RuntimeException ignored) {
-            // The client may still be writing the file. Keep the current bindings and retry.
-            return;
-        }
+        var inputs = settings.read(client != owner);
         if (inputs == null) {
             return;
         }

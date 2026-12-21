@@ -11,7 +11,10 @@ import org.immersiveboats.settings.BoatPhysicsSettings.IceTuning;
 import org.immersiveboats.settings.BoatPhysicsSettings.LandTuning;
 import org.joml.Vector3d;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Map;
 
@@ -168,7 +171,48 @@ public final class BoatInertiaChecks {
         }
     }
 
-    static void main() {
+    private static void checkInputSettingsCache() throws IOException {
+        var path = Files.createTempFile("boat-controls-", ".json");
+        try {
+            var settings = new LocalBoatControls.InputSettings(path);
+            String original = """
+                    {"InputActions":{"Sprint":{"Bindings":[{"SourceType":0,"Scancode":4}]}}}
+                    """;
+            Files.writeString(path, original);
+            var first = settings.read(false);
+            if (first == null || settings.read(false) != first) {
+                throw new AssertionError("Unchanged controls should reuse the parsed input actions");
+            }
+            var time = Files.getLastModifiedTime(path);
+            Files.writeString(path, original.replace(":4", ":5"));
+            Files.setLastModifiedTime(path, FileTime.fromMillis(time.toMillis() + 5000));
+            var changed = settings.read(false);
+            if (changed == null || changed == first) throw new AssertionError("Same-size edit was missed");
+            var config = new InputActionConfig();
+            LocalBoatControls.applyKeyboardBinding(config, changed.getAsJsonObject("Sprint"));
+            if (config.scancode != InputKey.B) throw new AssertionError("Edited key was not applied");
+            var reconnect = settings.read(true);
+            if (reconnect == changed || !changed.equals(reconnect)) {
+                throw new AssertionError("Reconnecting should reload the current bindings");
+            }
+            var modified = Files.getLastModifiedTime(path);
+            for (String partial : List.of("{", "{}")) {
+                Files.writeString(path, partial);
+                Files.setLastModifiedTime(path, modified);
+                if (settings.read(false) != null) throw new AssertionError("Incomplete settings must be retried");
+            }
+            Files.delete(path);
+            if (settings.read(false) != null) throw new AssertionError("Missing settings must not be sent");
+            Files.writeString(path, original);
+            Files.setLastModifiedTime(path, modified);
+            if (!first.equals(settings.read(false))) throw new AssertionError("Restored controls were missed");
+        } finally {
+            Files.deleteIfExists(path);
+        }
+    }
+
+    static void main() throws IOException {
+        checkInputSettingsCache();
         checkSupportProbeReuse();
         checkNpcSweptBounds();
         checkDriftHitReuse();
