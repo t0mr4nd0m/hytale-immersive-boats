@@ -377,9 +377,14 @@ public final class BoatShorelineChecks {
 
     private static void checkLavaHeating() {
         var hull = BoatHull.forBoat(BOUNDS, BOW_TOWARD_LAND);
-        BoatBurnSystem.LavaHeight lava = (x, y, z) -> x == 0 && y == 0 && z == -1 ? 1 : 0;
-        boolean inLava = BoatBurnSystem.touchesLava(new Vector3d(0.5, 1.05, 1.5), hull, lava);
-        boolean outOfLava = BoatBurnSystem.touchesLava(new Vector3d(0.5, 1.05, 5), hull, lava);
+        var probe = new BoatBurnSystem.LavaProbe((x, y, z) -> x == 0 && y == 0 && z == -1 ? 1 : 0);
+        boolean inLava = probe.touches(new Vector3d(0.5, 1.05, 1.5), hull);
+        boolean outOfLava = probe.touches(new Vector3d(0.5, 1.05, 5), hull);
+        if (probe.touches(new Vector3d(0.5, 1.10, 1.5), hull)
+                || probe.touches(new Vector3d(0.5, -2, 1.5), hull)
+                || !probe.touches(new Vector3d(0.5, 1.05, 1.5), hull)) {
+            throw new AssertionError("Reused lava probes must refresh both vertical bounds after each move");
+        }
 
         var leaving = BoatBurnSystem.Burning.startHeating();
         if (leaving.advanceHeating(1, inLava) != BoatBurnSystem.HeatingResult.HEATING
@@ -451,8 +456,8 @@ public final class BoatShorelineChecks {
     private static void checkLava(String scenario, double hullY, double lavaHeight, boolean expected) {
         var position = new Vector3d(0.5, hullY, 1.5);
         var hull = BoatHull.forBoat(BOUNDS, BOW_TOWARD_LAND);
-        boolean contact = BoatBurnSystem.touchesLava(position, hull,
-                (x, y, z) -> x == 0 && y == 0 && z == -1 ? lavaHeight : 0);
+        var probe = new BoatBurnSystem.LavaProbe((x, y, z) -> x == 0 && y == 0 && z == -1 ? lavaHeight : 0);
+        boolean contact = probe.touches(position, hull);
         if (contact != expected) {
             throw new AssertionError(scenario + ": expected lava contact " + expected + ", got " + contact);
         }

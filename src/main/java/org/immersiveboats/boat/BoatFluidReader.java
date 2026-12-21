@@ -17,6 +17,7 @@ final class BoatFluidReader implements BoatTrajectory.Storage, AutoCloseable {
     private static final ThreadLocal<BoatFluidReader> LOCAL = ThreadLocal.withInitial(BoatFluidReader::new);
     private static final String LAVA_FX = "Lava";
     static final WaterBlock BLOCK_LAVA = new WaterBlock(1, 1, Fluid.LAVA);
+    final BoatBurnSystem.LavaProbe lavaProbe = new BoatBurnSystem.LavaProbe(this::lavaHeight);
     private ChunkStore chunks;
     private Ref<ChunkStore> firstSection;
     private int firstX, firstY, firstZ;

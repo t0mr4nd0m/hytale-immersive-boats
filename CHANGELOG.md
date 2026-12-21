@@ -6,6 +6,7 @@
 - Safely reuse CollisionResult across boat drift calculations
 - Cache local boat control settings to avoid repeated JSON parsing
 - Reuse BoatEnvironment instances across boat updates
+- Eliminate temporary lambda allocations in boat lava checks
 
 ## 1.0.3
 

@@ -245,14 +245,28 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
     }
 
     static boolean touchesLava(BoatFluidReader fluids, Vector3d position, BoatHull hull) {
-        return touchesLava(position, hull, fluids::lavaHeight);
+        return fluids.lavaProbe.touches(position, hull);
     }
 
-    static boolean touchesLava(Vector3d position, BoatHull hull, LavaHeight lava) {
-        double bottom = position.y + hull.bottom() - BoatHull.FLUID_CONTACT_DEPTH;
-        int minY = (int) Math.ceil(bottom) - 1;
-        int maxY = (int) Math.ceil(position.y + hull.top());
-        return hull.anyColumn(position, (x, z) -> {
+    // Each reader owns its probe, including readers borrowed for nested updates.
+    static final class LavaProbe implements BoatHull.ColumnCheck {
+        private final LavaHeight lava;
+        private double bottom;
+        private int minY, maxY;
+
+        LavaProbe(LavaHeight lava) {
+            this.lava = lava;
+        }
+
+        boolean touches(Vector3d position, BoatHull hull) {
+            bottom = position.y + hull.bottom() - BoatHull.FLUID_CONTACT_DEPTH;
+            minY = (int) Math.ceil(bottom) - 1;
+            maxY = (int) Math.ceil(position.y + hull.top());
+            return hull.anyColumn(position, this);
+        }
+
+        @Override
+        public boolean test(int x, int z) {
             for (int y = minY; y < maxY; y++) {
                 double height = lava.at(x, y, z);
                 if (height > 0 && y + height >= bottom) {
@@ -260,7 +274,7 @@ public final class BoatBurnSystem extends EntityTickingSystem<EntityStore> {
                 }
             }
             return false;
-        });
+        }
     }
 
     @FunctionalInterface
