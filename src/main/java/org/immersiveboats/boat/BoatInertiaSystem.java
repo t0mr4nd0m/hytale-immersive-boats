@@ -141,13 +141,14 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         if (dt <= 0) {
             return;
         }
-        try (var fluids = BoatFluidReader.acquire(store.getExternalData().getWorld().getChunkStore())) {
-            updateBoat(dt, index, chunk, commands, fluids);
+        try (var fluids = BoatFluidReader.acquire(store.getExternalData().getWorld().getChunkStore());
+             var environment = BoatEnvironment.acquire(fluids, commands)) {
+            updateBoat(dt, index, chunk, commands, fluids, environment);
         }
     }
 
     private void updateBoat(float dt, int index, ArchetypeChunk<EntityStore> chunk,
-                            CommandBuffer<EntityStore> commands, BoatFluidReader fluids) {
+                            CommandBuffer<EntityStore> commands, BoatFluidReader fluids, BoatEnvironment environment) {
         var boat = chunk.getReferenceTo(index);
         var settings = physics.state();
         var state = chunk.getComponent(index, inertia);
@@ -241,7 +242,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 }
             }
         }
-        var environment = new BoatEnvironment(fluids, commands, position, collisionBoxes);
+        // Vertical NPC collisions may have adjusted the keel since the start of this tick.
+        environment.prepare(position, collisionBoxes);
         var fluid = environment.sampleSurface(sameServerDriver);
         var contact = environment.observe(fluid, sameServerDriver,
                 piloted || state.animations.hasBoatAnimation() || state.serverDriver != null, iceEnabled,

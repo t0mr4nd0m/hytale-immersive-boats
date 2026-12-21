@@ -4,7 +4,8 @@
 
 ### Performance
 - Safely reuse CollisionResult across boat drift calculations
-- 
+- Cache local boat control settings to avoid repeated JSON parsing
+- Reuse BoatEnvironment instances across boat updates
 
 ## 1.0.3
 

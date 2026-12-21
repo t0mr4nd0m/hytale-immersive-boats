@@ -7,21 +7,37 @@ import org.joml.Vector3d;
 
 import java.util.function.Supplier;
 
-final class BoatEnvironment {
-    private final BoatFluidReader fluids;
-    private final CommandBuffer<EntityStore> commands;
-    private final BoatHull hull;
-    private final Vector3d position;
-    private final BoatCollisionBoxes collisionBoxes;
-    private final double centerX;
-    private final double centerZ;
-    private final double hullBottom;
+final class BoatEnvironment implements AutoCloseable {
+    private static final ThreadLocal<BoatEnvironment> LOCAL = ThreadLocal.withInitial(BoatEnvironment::new);
+    private BoatFluidReader fluids;
+    private CommandBuffer<EntityStore> commands;
+    private Vector3d position;
+    private BoatCollisionBoxes collisionBoxes;
+    private double centerX;
+    private double centerZ;
+    private double hullBottom;
 
-    BoatEnvironment(BoatFluidReader fluids, CommandBuffer<EntityStore> commands,
-                    Vector3d position, BoatCollisionBoxes collisionBoxes) {
-        this.fluids = fluids;
-        this.commands = commands;
-        this.hull = collisionBoxes.hull;
+    private BoatEnvironment() {}
+
+    static BoatEnvironment acquire(BoatFluidReader fluids, CommandBuffer<EntityStore> commands) {
+        var environment = LOCAL.get();
+        // A nested update must leave the outer boat's probes intact.
+        if (environment.fluids != null) environment = new BoatEnvironment();
+        environment.fluids = fluids;
+        environment.commands = commands;
+        return environment;
+    }
+
+    @Override
+    public void close() {
+        fluids = null;
+        commands = null;
+        position = null;
+        collisionBoxes = null;
+    }
+
+    void prepare(Vector3d position, BoatCollisionBoxes collisionBoxes) {
+        var hull = collisionBoxes.hull;
         this.position = position;
         this.collisionBoxes = collisionBoxes;
         centerX = hull.worldX(position, hull.x(), hull.z());
@@ -67,7 +83,7 @@ final class BoatEnvironment {
     }
 
     boolean hullTouchesWater() {
-        return hull.touchesWater(fluids, position, false);
+        return collisionBoxes.hull.touchesWater(fluids, position, false);
     }
 
     BoatHull.Support supportBelow() {

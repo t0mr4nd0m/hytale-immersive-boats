@@ -143,6 +143,7 @@ public final class BoatControllerChecks {
     static void main() {
         checkLavaHeights();
         checkSectionReuse();
+        checkEnvironmentReuse();
         checkHullBoxReuse();
         checkDriftResultReuse();
         checkBurnHullReuse();
@@ -348,6 +349,55 @@ public final class BoatControllerChecks {
             checkReaderReuse(chunks, other, other.next);
         } finally {
             registry.shutdown();
+        }
+    }
+
+    @SuppressWarnings("DataFlowIssue")
+    private static void checkEnvironmentReuse() {
+        class ProbeStore extends ChunkStore {
+            final Vector3d last = new Vector3d();
+
+            ProbeStore() {
+                super(null);
+            }
+
+            @Override
+            public Ref<ChunkStore> getChunkSectionReferenceAtBlock(int x, int y, int z) {
+                last.set(x, y, z);
+                return null;
+            }
+
+            void checkProbe(BoatEnvironment environment, Vector3d position, BoatHull hull) {
+                last.set(Double.NaN);
+                environment.sampleSurface(false);
+                // An empty column is scanned down to the block below the keel.
+                expect("probe X", Math.floor(hull.worldX(position, hull.x(), hull.z())), last.x);
+                expect("probe Y", Math.floor(position.y + hull.bottom()) - 1, last.y);
+                expect("probe Z", Math.floor(hull.worldZ(position, hull.x(), hull.z())), last.z);
+            }
+        }
+        var first = new ProbeStore();
+        var second = new ProbeStore();
+        var start = new Vector3d(2, 5, 3);
+        var end = new Vector3d(-12, 8, 24);
+        var initial = new BoatCollisionBoxes(new Box(-1, 0, -1, 1, 1, 2), 0);
+        var changed = new BoatCollisionBoxes(new Box(-1, -0.5, -1, 1, 1, 4), (float) (Math.PI / 2));
+        BoatEnvironment previous;
+        try (var fluids = BoatFluidReader.acquire(first); var outer = BoatEnvironment.acquire(fluids, null)) {
+            previous = outer;
+            outer.prepare(start, initial);
+            try (var nestedFluids = BoatFluidReader.acquire(second);
+                 var nested = BoatEnvironment.acquire(nestedFluids, null)) {
+                if (nested == outer) throw new AssertionError("Nested boats must have independent environments");
+                nested.prepare(end, changed);
+                second.checkProbe(nested, end, changed.hull);
+            }
+            first.checkProbe(outer, start, initial.hull);
+        }
+        try (var fluids = BoatFluidReader.acquire(second); var next = BoatEnvironment.acquire(fluids, null)) {
+            if (next != previous) throw new AssertionError("Sequential updates must reuse the environment");
+            next.prepare(end, changed);
+            second.checkProbe(next, end, changed.hull);
         }
     }
 
