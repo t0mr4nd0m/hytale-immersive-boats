@@ -260,6 +260,13 @@ public final class BoatInertiaChecks {
         var incoming = new Vector3d(-1.45, 0, 0);
         var contact = new Vector3d(-1.25, 0, 0);
         var solver = new BoatImpacts.ImpactSolver();
+        if (solver.prepare(origin, origin, 1)
+                || solver.prepare(origin, new Vector3d(Math.nextDown(BoatImpacts.MIN_CLOSING_SPEED), 0, 0), 1)
+                || solver.prepare(origin, new Vector3d(8, 0, 0), 0.1)
+                || solver.prepare(origin, new Vector3d(0.5, 1.1, 0), 0.1)
+                || !solver.prepare(origin, new Vector3d(BoatImpacts.MIN_CLOSING_SPEED, 0, 0), 1)) {
+            throw new AssertionError("Only valid samples at or above the speed threshold need an impact sweep.");
+        }
         result = solver.impact(entity, incoming, contact, boat, origin, origin, 0.1, false);
         expect("side impact pushes an empty boat", new Vector3d(1.1, 0, 0), result);
         var saved = new Vector3d(result);
@@ -278,8 +285,8 @@ public final class BoatInertiaChecks {
                 0.1, false);
         expect("a contact departing the opposite side adds no impulse", origin, result);
         if (!BoatImpacts.isDeckMovement(boat, origin, origin, new Vector3d(0, 0.2, 0),
-                new Vector3d(1.25, 0.2, 0), entity.bottom(), false)
-                || BoatImpacts.isDeckMovement(boat, origin, origin, incoming, contact, entity.bottom(), false)) {
+                new Vector3d(1.25, 0.2, 0), entity.bottom())
+                || BoatImpacts.isDeckMovement(boat, origin, origin, incoming, contact, entity.bottom())) {
             throw new AssertionError("Stepping off the deck must not count as a lateral impact.");
         }
         result = solver.impact(entity, incoming, contact, boat, origin, new Vector3d(2, 0, 0), 0.1,

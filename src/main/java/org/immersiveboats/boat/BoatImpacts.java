@@ -98,17 +98,22 @@ final class BoatImpacts {
             if (before == null) {
                 continue;
             }
-            var source = otherBoat
-                    ? BoatHull.forBoat(BoatHull.bounds(commands.getComponent(other, ModelComponent.getComponentType()),
-                            bounds), transform.getRotation().yaw())
-                    : BoatHull.of(bounds.getBoundingBox(), 0);
-            if (isDeckMovement(hull, previousPosition, position, before, point, source.bottom(), otherBoat)) {
+            // Keep every position in the history, even when no contact sweep is needed.
+            var entityBox = otherBoat ? null : bounds.getBoundingBox();
+            if (!otherBoat && isDeckMovement(hull, previousPosition, position, before, point, entityBox.min.y)) {
                 continue;
             }
             if (solver == null) {
                 solver = new ImpactSolver();
             }
-            var impulse = solver.impact(source, before, point, hull, position, velocity, dt, otherBoat);
+            if (!solver.prepare(before, point, dt)) {
+                continue;
+            }
+            var source = otherBoat
+                    ? BoatHull.forBoat(BoatHull.bounds(commands.getComponent(other, ModelComponent.getComponentType()),
+                            bounds), transform.getRotation().yaw())
+                    : BoatHull.of(entityBox, 0);
+            var impulse = solver.preparedImpact(source, before, point, hull, position, velocity, otherBoat);
             if (impulse.lengthSquared() > strongest.lengthSquared()) {
                 strongest.set(impulse);
             }
@@ -124,10 +129,10 @@ final class BoatImpacts {
     }
 
     static boolean isDeckMovement(BoatHull hull, Vector3d previousPosition, Vector3d position,
-                                  Vector3d before, Vector3d after, double sourceBottom, boolean otherBoat) {
+                                  Vector3d before, Vector3d after, double sourceBottom) {
         // Riders stepping off or walking on the deck should not push the boat.
-        return !otherBoat && (hull.isOnBoard(position, after, sourceBottom)
-                || hull.isOnBoard(previousPosition, before, sourceBottom));
+        return hull.isOnBoard(position, after, sourceBottom)
+                || hull.isOnBoard(previousPosition, before, sourceBottom);
     }
 
     static final class ImpactSolver {
@@ -141,11 +146,20 @@ final class BoatImpacts {
         // The caller copies the strongest impulse before processing the next candidate.
         Vector3d impact(BoatHull source, Vector3d before, Vector3d after, BoatHull target, Vector3d targetPosition,
                            Vector3d targetVelocity, double dt, boolean boat) {
-            impulse.zero();
-            BoatInertiaSystem.sampleVelocity(before, after, dt, velocity);
-            if (velocity.lengthSquared() < MIN_CLOSING_SPEED * MIN_CLOSING_SPEED) {
+            if (!prepare(before, after, dt)) {
                 return impulse;
             }
+            return preparedImpact(source, before, after, target, targetPosition, targetVelocity, boat);
+        }
+
+        boolean prepare(Vector3d before, Vector3d after, double dt) {
+            impulse.zero();
+            BoatInertiaSystem.sampleVelocity(before, after, dt, velocity);
+            return velocity.lengthSquared() >= MIN_CLOSING_SPEED * MIN_CLOSING_SPEED;
+        }
+
+        private Vector3d preparedImpact(BoatHull source, Vector3d before, Vector3d after, BoatHull target,
+                                        Vector3d targetPosition, Vector3d targetVelocity, boolean boat) {
             after.sub(before, travel);
             int steps = (int) Math.ceil(Math.hypot(travel.x, travel.z) / CONTACT_STEP);
             double targetX = target.worldX(targetPosition, target.x(), target.z());

@@ -13,6 +13,7 @@
 - Eliminate temporary lambda allocations in boat lava checks
 - Reuse BoatEnvironment.Contact instances across ticks
 - Eliminate temporary lambdas in BoatAnimations
+- Filter impact candidates before allocating BoatHull instances
 
 ## 1.0.3
 
