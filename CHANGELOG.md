@@ -15,6 +15,7 @@
 - Reuse BoatEnvironment.Contact instances across ticks
 - Eliminate temporary lambdas in BoatAnimations
 - Filter impact candidates before allocating BoatHull instances
+- Eliminate temporary iterators in boat collision queries
 
 ## 1.0.3
 

@@ -90,7 +90,8 @@ final class BoatNpcCollisions {
         MovingBoxBoxCollisionEvaluator sweep = null;
         Hit first = null;
         double closest = 1;
-        for (var npc : candidates) {
+        for (int i = 0, size = candidates.size(); i < size; i++) {
+            var npc = candidates.get(i);
             if (!npc.isValid() || commands.getComponent(npc, npcType) == null
                     || commands.getComponent(npc, DeathComponent.getComponentType()) != null || skip.test(npc)) {
                 continue;

@@ -78,7 +78,8 @@ final class BoatImpacts {
         current.clear();
         var strongest = new Vector3d();
         var npcType = settings.npc().collisions() ? null : NPCComponent.getComponentType();
-        for (var other : refs) {
+        for (int i = 0, size = refs.size(); i < size; i++) {
+            var other = refs.get(i);
             if (!other.isValid() || other.equals(boat)
                     || (npcType != null && commands.getComponent(other, npcType) != null)) {
                 continue;
