@@ -4,12 +4,14 @@
 
 ### Fixes
 - fix: allow grounded boats to turn parallel to the shoreline
+- fix: shoreline steering lockups when moving forward or backward
 
 ### Performance
 - Safely reuse CollisionResult across boat drift calculations
 - Cache local boat control settings to avoid repeated JSON parsing
 - Reuse BoatEnvironment instances across boat updates
 - Eliminate temporary lambda allocations in boat lava checks
+- Reuse BoatEnvironment.Contact instances across ticks
 
 ## 1.0.3
 

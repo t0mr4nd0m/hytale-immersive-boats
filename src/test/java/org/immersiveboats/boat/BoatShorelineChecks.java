@@ -152,8 +152,23 @@ public final class BoatShorelineChecks {
         checkShorelineTransitions();
         checkDiagonalBankStart();
         checkParallelBankTurn();
+        checkContactReuse();
         System.out.println("Passed shoreline movement scenarios.");
         System.out.println("Passed shoreline, surface interaction, lava contact and heating, and water surface cases.");
+    }
+
+    private static void checkContactReuse() {
+        var contact = new BoatEnvironment.Contact();
+        contact.classify(1, 1, true, true, true, false, false, () -> BoatHull.Support.ICE);
+        if (contact.afloat() || contact.support() != BoatHull.Support.ICE) {
+            throw new AssertionError("Ice must take precedence at the waterline");
+        }
+        contact.classify(2, 1.9, true, true, true, false, true, () -> {
+            throw new AssertionError("A floating hull below the ice threshold needs no support probe");
+        });
+        if (!contact.afloat() || contact.waterSurface() != 2 || contact.support() != BoatHull.Support.NONE) {
+            throw new AssertionError("Open water must clear the previous ice contact");
+        }
     }
 
     private static void checkParallelBankTurn() {
@@ -168,7 +183,7 @@ public final class BoatShorelineChecks {
             }
             for (int turn : new int[]{-1, 1}) {
                 boolean check = BoatInertiaSystem.canStartBankTurn(turn, false, position, position, center, 1);
-                var contact = BoatEnvironment.classify(center.height(), 1, false, true, false, check, true,
+                var contact = new BoatEnvironment.Contact().classify(center.height(), 1, false, true, false, check, true,
                         () -> BoatHull.Support.SOLID);
                 if (!check || contact.support() != BoatHull.Support.SOLID
                         || Math.signum(BoatInertiaSystem.steerBoat(0, turn, 0.05)) != turn) {
@@ -275,9 +290,9 @@ public final class BoatShorelineChecks {
             int speed = BoatInertiaSystem.fluidSpeedPercent(type, 50, 25, 100);
             for (double bottom : new double[]{1, 0.8, 0.75}) {
                 var surface = BoatWaterSurface.sample(0.5, bottom, 0.5, false, (_, y, _) -> y == 0 ? flow : null);
-                var nativeContact = BoatEnvironment.classify(surface.height(), bottom, false, true, false,
+                var nativeContact = new BoatEnvironment.Contact().classify(surface.height(), bottom, false, true, false,
                         false, true, () -> BoatHull.Support.SOLID);
-                var serverContact = BoatEnvironment.classify(surface.height(), bottom, true, true, false,
+                var serverContact = new BoatEnvironment.Contact().classify(surface.height(), bottom, true, true, false,
                         false, true, () -> BoatHull.Support.SOLID);
                 boolean limit = nativeContact.afloat() && BoatInertiaSystem.canLimitFluidSpeed(surface, bottom, speed);
                 boolean expected = bottom <= 0.8 && (type == Fluid.SLIME || type == Fluid.LAVA);
@@ -364,7 +379,7 @@ public final class BoatShorelineChecks {
             }
         }
 
-        var dryBank = BoatEnvironment.classify(Double.NaN, 1, false, false, false, false, true,
+        var dryBank = new BoatEnvironment.Contact().classify(Double.NaN, 1, false, false, false, false, true,
                 () -> BoatHull.Support.SOLID);
         var approach = new Vector3d(0, 0, 6);
         var solid = BoatHull.Support.SOLID;

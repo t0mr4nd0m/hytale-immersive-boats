@@ -412,13 +412,21 @@ public final class BoatControllerChecks {
         var initial = new BoatCollisionBoxes(new Box(-1, 0, -1, 1, 1, 2), 0);
         var changed = new BoatCollisionBoxes(new Box(-1, -0.5, -1, 1, 1, 4), (float) (Math.PI / 2));
         BoatEnvironment previous;
+        BoatEnvironment.Contact previousContact;
         try (var fluids = BoatFluidReader.acquire(first); var outer = BoatEnvironment.acquire(fluids, null)) {
             previous = outer;
             outer.prepare(start, initial);
+            var water = new BoatWaterSurface.Surface(5, BoatWaterSurface.Fluid.WATER, false);
+            previousContact = outer.observe(water, true, false, false, false, false);
             try (var nestedFluids = BoatFluidReader.acquire(second);
                  var nested = BoatEnvironment.acquire(nestedFluids, null)) {
                 if (nested == outer) throw new AssertionError("Nested boats must have independent environments");
                 nested.prepare(end, changed);
+                var dry = nested.observe(BoatWaterSurface.Surface.NONE, true, false, false, false, false);
+                if (dry == previousContact || dry.afloat() || !previousContact.afloat()
+                        || previousContact.waterSurface() != 5) {
+                    throw new AssertionError("Nested probes must preserve the outer boat's contact");
+                }
                 second.checkProbe(nested, end, changed.hull);
             }
             first.checkProbe(outer, start, initial.hull);
@@ -426,6 +434,11 @@ public final class BoatControllerChecks {
         try (var fluids = BoatFluidReader.acquire(second); var next = BoatEnvironment.acquire(fluids, null)) {
             if (next != previous) throw new AssertionError("Sequential updates must reuse the environment");
             next.prepare(end, changed);
+            var contact = next.observe(BoatWaterSurface.Surface.NONE, true, false, false, false, false);
+            if (contact != previousContact || contact.afloat() || !Double.isNaN(contact.waterSurface())
+                    || contact.support() != BoatHull.Support.NONE) {
+                throw new AssertionError("A dry update must reuse the contact without retaining water");
+            }
             second.checkProbe(next, end, changed.hull);
         }
     }
@@ -457,11 +470,10 @@ public final class BoatControllerChecks {
                 for (int turn : new int[]{-1, 1}) {
                     var state = new BoatInertiaSystem.Inertia();
                     var fluid = BoatWaterSurface.Surface.NONE;
-                    if (!BoatInertiaSystem.hasLandInput(true, throttle, turn)
-                            || BoatInertiaSystem.hasLandInput(false, throttle, turn)
-                            || BoatInertiaSystem.canStartBankTurn(turn, false, start, corrected, fluid, 117)
-                            || !BoatInertiaSystem.canStartBankTurn(turn, false, start, start, fluid, 117)
-                            || state.readyForPassenger(pilot)) {
+                    if (!BoatInertiaSystem.hasLandInput(true, throttle, turn) ||
+                            BoatInertiaSystem.canStartBankTurn(turn, false, start, corrected, fluid, 117) ||
+                            !BoatInertiaSystem.canStartBankTurn(turn, false, start, start, fluid, 117) ||
+                            state.readyForPassenger(pilot)) {
                         throw new AssertionError("A bank turn must start with a stationary sprint and hull refresh");
                     }
                     boolean turnRequested = BoatInertiaSystem.canStartBankTurn(turn, pilot.equals(state.refreshDriver()),

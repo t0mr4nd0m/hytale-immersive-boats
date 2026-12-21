@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 
 final class BoatEnvironment implements AutoCloseable {
     private static final ThreadLocal<BoatEnvironment> LOCAL = ThreadLocal.withInitial(BoatEnvironment::new);
+    private final Contact reusableContact = new Contact();
     private BoatFluidReader fluids;
     private CommandBuffer<EntityStore> commands;
     private Vector3d position;
@@ -49,23 +50,11 @@ final class BoatEnvironment implements AutoCloseable {
         return BoatWaterSurface.sample(fluids, centerX, hullBottom, centerZ, buoyantOnly);
     }
 
+    /** The result belongs to this environment and is valid only until the next observation or close. */
     Contact observe(BoatWaterSurface.Surface surface, boolean serverDriver, boolean checkIceHeight, boolean iceEnabled,
                     boolean checkSupport, boolean checkDrySupport) {
-        return classify(surface.height(), hullBottom, serverDriver, checkIceHeight, iceEnabled,
+        return reusableContact.classify(surface.height(), hullBottom, serverDriver, checkIceHeight, iceEnabled,
                 checkSupport, checkDrySupport, this::supportBelow);
-    }
-
-    static Contact classify(double surface, double bottom, boolean serverDriver, boolean checkIceHeight,
-                            boolean iceEnabled, boolean checkSupport, boolean checkDrySupport,
-                            Supplier<BoatHull.Support> probeSupport) {
-        boolean afloat = !Double.isNaN(surface) && (!serverDriver || isBuoyant(surface, bottom));
-        boolean atIceHeight = checkIceHeight && bottom >= surface - BoatHull.ICE_CONTACT_TOLERANCE;
-        var support = checkSupport || (!afloat && checkDrySupport) || (iceEnabled && atIceHeight)
-                ? probeSupport.get() : BoatHull.Support.NONE;
-        if (iceEnabled && support == BoatHull.Support.ICE) {
-            afloat = false;
-        }
-        return new Contact(surface, afloat, support);
     }
 
     boolean hasBuoyantWater(boolean serverDriver, Contact contact) {
@@ -90,5 +79,35 @@ final class BoatEnvironment implements AutoCloseable {
         return BoatHull.supportBelow(commands, position, collisionBoxes.full());
     }
 
-    record Contact(double waterSurface, boolean afloat, BoatHull.Support support) {}
+    static final class Contact {
+        private double waterSurface;
+        private boolean afloat;
+        private BoatHull.Support support;
+
+        Contact classify(double surface, double bottom, boolean serverDriver, boolean checkIceHeight,
+                         boolean iceEnabled, boolean checkSupport, boolean checkDrySupport,
+                         Supplier<BoatHull.Support> probeSupport) {
+            waterSurface = surface;
+            afloat = !Double.isNaN(surface) && (!serverDriver || isBuoyant(surface, bottom));
+            boolean atIceHeight = checkIceHeight && bottom >= surface - BoatHull.ICE_CONTACT_TOLERANCE;
+            support = checkSupport || (!afloat && checkDrySupport) || (iceEnabled && atIceHeight)
+                    ? probeSupport.get() : BoatHull.Support.NONE;
+            if (iceEnabled && support == BoatHull.Support.ICE) {
+                afloat = false;
+            }
+            return this;
+        }
+
+        double waterSurface() {
+            return waterSurface;
+        }
+
+        boolean afloat() {
+            return afloat;
+        }
+
+        BoatHull.Support support() {
+            return support;
+        }
+    }
 }
