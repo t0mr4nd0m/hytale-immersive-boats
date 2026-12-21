@@ -147,6 +147,11 @@ $C.@PageOverlay {
           @Percentage #TrailOpacity {}
         }
 
+        @SettingRow {
+          @SettingLabel #GroundOarEffectsLabel {}
+          $C.@CheckBox #GroundOarEffects { Anchor: (Width: 22, Height: 22, Right: 12); }
+        }
+
         Group { Anchor: (Height: 12); }
         $C.@ContentSeparator {}
         Group { Anchor: (Height: 12); }

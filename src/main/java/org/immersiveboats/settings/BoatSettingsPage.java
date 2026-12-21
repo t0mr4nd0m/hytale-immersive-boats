@@ -63,6 +63,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#ServerHeading.Text", Message.translation(TRANSLATIONS + "serverHeading"));
         commands.set("#OpacityLabel.Text", Message.translation(TRANSLATIONS + "opacity"));
         commands.set("#TrailOpacityLabel.Text", Message.translation(TRANSLATIONS + "trailOpacity"));
+        commands.set("#GroundOarEffectsLabel.Text", Message.translation(TRANSLATIONS + "groundOarEffects"));
         commands.set("#InteractionLabel.Text", Message.translation(TRANSLATIONS + "interaction"));
         commands.set("#InteractionLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.mode"));
         commands.set("#HideDriverHeldItemsLabel.Text", Message.translation(TRANSLATIONS + "hideDriverHeldItems"));
@@ -132,6 +133,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         var apply = EventData.of("Action", "apply")
                 .append("@Opacity", "#Opacity.Value")
                 .append("@TrailOpacity", "#TrailOpacity.Value")
+                .append("@GroundOarEffects", "#GroundOarEffects.Value")
                 .append("@Mode", "#Mode.Value")
                 .append("@HideDriverHeldItems", "#HideDriverHeldItems.Value")
                 .append("@AutoBoatCamera", "#AutoBoatCamera.Value");
@@ -256,6 +258,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#AutoBoatCamera.Value", preferences.autoBoatCamera());
         commands.set("#Opacity.Value", preferences.opacity());
         commands.set("#TrailOpacity.Value", preferences.trailOpacity());
+        commands.set("#GroundOarEffects.Value", preferences.groundOarEffects());
         commands.set("#Mode.Value", preferences.interaction().argument());
         if (editingPhysics) {
             updateDependencies(commands, physicsValues.enabled(), physicsValues.fall().enabled(),
@@ -345,7 +348,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         if (mode == null) {
             return "invalidMode";
         }
-        if (input.hideDriverHeldItems == null || input.autoBoatCamera == null) {
+        if (input.hideDriverHeldItems == null || input.autoBoatCamera == null || input.groundOarEffects == null) {
             return "invalidAction";
         }
         var submittedPhysics = initialPhysics;
@@ -396,7 +399,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             return "physicsPermission";
         }
         var submittedPreferences = new BoatPlayerSettings.Values(input.opacity, mode, input.hideDriverHeldItems,
-                input.autoBoatCamera, input.trailOpacity);
+                input.autoBoatCamera, input.trailOpacity, input.groundOarEffects);
         boolean playerSaveFailed = false;
         if (!submittedPreferences.equals(lastSavedPreferences)) {
             try {
@@ -469,6 +472,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                         data -> data.opacity).add()
                 .append(new KeyedCodec<>("@TrailOpacity", Codec.INTEGER),
                         (data, value) -> data.trailOpacity = value, data -> data.trailOpacity).add()
+                .append(new KeyedCodec<>("@GroundOarEffects", Codec.BOOLEAN),
+                        (data, value) -> data.groundOarEffects = value, data -> data.groundOarEffects).add()
                 .append(new KeyedCodec<>("@Mode", Codec.STRING), (data, value) -> data.mode = value,
                         data -> data.mode).add()
                 .append(new KeyedCodec<>("@HideDriverHeldItems", Codec.BOOLEAN),
@@ -528,6 +533,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         private String action = "";
         private Integer opacity;
         private Integer trailOpacity;
+        private Boolean groundOarEffects;
         private String mode;
         private Boolean hideDriverHeldItems;
         private Boolean autoBoatCamera;

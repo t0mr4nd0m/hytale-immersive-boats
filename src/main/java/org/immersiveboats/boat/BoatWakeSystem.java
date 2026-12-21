@@ -141,6 +141,23 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
         }
     }
 
+    void emitOarEffects(CommandBuffer<EntityStore> commands, BoatFluidReader terrain, BoatHull hull,
+                        Vector3d position, int throttle, int turn) {
+        var viewers = SpatialResource.<EntityStore>getThreadLocalReferenceList();
+        commands.getResource(EntityModule.get().getPlayerSpatialResourceType()).getSpatialStructure()
+                .collect(position, ParticleUtil.DEFAULT_PARTICLE_DISTANCE, viewers);
+        for (int i = viewers.size() - 1; i >= 0; i--) {
+            var viewer = viewers.get(i);
+            var player = viewer.isValid() ? commands.getComponent(viewer, PlayerRef.getComponentType()) : null;
+            if (player == null || !playerSettings.get(player.getUuid()).groundOarEffects()) {
+                viewers.remove(i);
+            }
+        }
+        if (!viewers.isEmpty()) {
+            BoatOarDust.emit(commands, terrain, hull, position, throttle, turn, viewers);
+        }
+    }
+
     void spawn(Vector3d position, float yaw, float scale, String base, CommandBuffer<EntityStore> commands) {
         boolean trail = !PARTICLE.equals(base);
         var viewers = SpatialResource.<EntityStore>getThreadLocalReferenceList();

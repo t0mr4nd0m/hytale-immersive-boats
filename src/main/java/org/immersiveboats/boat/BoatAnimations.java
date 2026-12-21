@@ -22,6 +22,7 @@ final class BoatAnimations {
     private static final RiderAnimationSender RIDER_SENDER = BoatAnimations::sendRiderAnimation;
 
     private String boatAnimation;
+    private double rowingFrame;
     private String riderAnimation;
 
     boolean hasBoatAnimation() {
@@ -31,6 +32,7 @@ final class BoatAnimations {
     BoatAnimations copy() {
         var copy = new BoatAnimations();
         copy.boatAnimation = boatAnimation;
+        copy.rowingFrame = rowingFrame;
         copy.riderAnimation = riderAnimation;
         return copy;
     }
@@ -62,6 +64,18 @@ final class BoatAnimations {
             }
         }
         updateRiderAnimation(commands, serverDriver, riderAnimation == null ? null : driver, riderAnimation, RIDER_SENDER);
+    }
+
+    boolean advanceStroke(double dt) {
+        if (boatAnimation == null || !boatAnimation.startsWith("Row")) return false;
+        // The boat clips use 60 frames per second. Approximate blade entry once per loop.
+        int duration = boatAnimation.startsWith("RowTurn") ? 75
+                : boatAnimation.startsWith("RowForwardFast") ? 45 : 60;
+        double contact = boatAnimation.startsWith("RowBackward") ? 8 : duration * 0.55;
+        double next = rowingFrame + dt * 60;
+        boolean stroke = next >= (rowingFrame < contact ? contact : duration + contact);
+        rowingFrame = next % duration;
+        return stroke;
     }
 
     static String rowingAnimation(int throttle, int turn, boolean sprinting) {
@@ -133,5 +147,6 @@ final class BoatAnimations {
             AnimationUtils.playAnimation(boat, AnimationSlot.Movement, animation, commands);
         }
         boatAnimation = animation;
+        rowingFrame = 0;
     }
 }

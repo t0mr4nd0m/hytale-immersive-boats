@@ -112,7 +112,11 @@ final class BoatFluidReader implements BoatTrajectory.Storage, BoatGroundTrail.T
         int bz = (int) Math.floor(z);
         var block = trailBlock(bx, by, bz);
         if (block == null) return Double.NaN;
-        double surface = BoatGroundTrail.surface(by, keel, block.getGroup(), block.getBlockSoundSetId(), block.getHitboxType());
+        return exposedSurface(bx, bz, BoatGroundTrail.surface(by, keel, block.getGroup(),
+                block.getBlockSoundSetId(), block.getHitboxType()));
+    }
+
+    double exposedSurface(int bx, int bz, double surface) {
         if (Double.isNaN(surface)) return Double.NaN;
         int above = (int) Math.floor(surface);
         if (!loaded(bx, above, bz) || waterAt(bx, above, bz) != null) return Double.NaN;

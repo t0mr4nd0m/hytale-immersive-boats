@@ -390,12 +390,16 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 }
             }
         }
+        boolean stroke = state.animations.advanceStroke(dt);
         if (piloted) {
             var motion = BoatMovement.piloted(serverDriven, nativeNpcHit,
                     driveBlocked, canDrive, support);
             if (serverDriven && steppingAshore) {
                 state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, fluids, position, collisionBoxes, dt, npcTuning).remaining();
             } else if (motion == BoatMovement.DRIVE) {
+                if (stroke && !limitedFluid && (onIce || onMud || (onLand && landInput))) {
+                    wake.emitOarEffects(commands, fluids, hull, position, throttle, turn);
+                }
                 boolean accelerating = throttle != 0;
                 var surface = GlideSurface.forContact(onIce, onMud, onLand);
                 if (limitedFluid || onMud) {

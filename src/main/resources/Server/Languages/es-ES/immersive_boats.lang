@@ -33,6 +33,7 @@ settings.serverHeading = Ajustes del servidor
 settings.serverReadOnly = Sólo un administrador del servidor puede modificar estos ajustes.
 settings.opacity = Opacidad de la espuma (%)
 settings.trailOpacity = Opacidad de la estela en tierra (%)
+settings.groundOarEffects = Mostrar efectos de las paladas en tierra
 settings.hideDriverHeldItems = Ocultar objetos al conducir
 settings.autoBoatCamera = Tercera persona en bote
 settings.physics = Activar física de Immersive Boats

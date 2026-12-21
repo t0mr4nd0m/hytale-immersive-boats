@@ -14,10 +14,11 @@ import java.util.logging.Level;
 
 public final class BoatPlayerSettings {
     public static final int MAX_PERCENT = 100;
-    static final Values DEFAULTS = new Values(MAX_PERCENT, LandInteraction.PICK_UP, true, true, 50);
+    static final Values DEFAULTS = new Values(MAX_PERCENT, LandInteraction.PICK_UP, true, true, 50, true);
     private static final HytaleLogger LOGGER = HytaleLogger.forEnclosingClass();
     private static final String OPACITY = "foam-opacity";
     private static final String TRAIL_OPACITY = "ground-trail-opacity";
+    private static final String GROUND_OAR_EFFECTS = "ground-oar-effects";
     private static final String LAND_INTERACTION = "land-interaction";
     private static final String HIDE_DRIVER_HELD_ITEMS = "hide-driver-held-items";
     private static final String AUTO_BOAT_CAMERA = "auto-boat-camera";
@@ -92,7 +93,8 @@ public final class BoatPlayerSettings {
                 interaction == null ? DEFAULTS.interaction() : interaction,
                 !"false".equalsIgnoreCase(properties.getProperty(HIDE_DRIVER_HELD_ITEMS)),
                 !"false".equalsIgnoreCase(properties.getProperty(AUTO_BOAT_CAMERA)),
-                percent(properties.getProperty(TRAIL_OPACITY), DEFAULTS.trailOpacity()));
+                percent(properties.getProperty(TRAIL_OPACITY), DEFAULTS.trailOpacity()),
+                !"false".equalsIgnoreCase(properties.getProperty(GROUND_OAR_EFFECTS)));
     }
 
     private static int percent(String value, int fallback) {
@@ -108,6 +110,7 @@ public final class BoatPlayerSettings {
         var properties = new Properties();
         properties.setProperty(OPACITY, Integer.toString(updated.opacity()));
         properties.setProperty(TRAIL_OPACITY, Integer.toString(updated.trailOpacity()));
+        properties.setProperty(GROUND_OAR_EFFECTS, Boolean.toString(updated.groundOarEffects()));
         properties.setProperty(LAND_INTERACTION, updated.interaction().argument());
         properties.setProperty(HIDE_DRIVER_HELD_ITEMS, Boolean.toString(updated.hideDriverHeldItems()));
         properties.setProperty(AUTO_BOAT_CAMERA, Boolean.toString(updated.autoBoatCamera()));
@@ -124,6 +127,6 @@ public final class BoatPlayerSettings {
     }
 
     public record Values(int opacity, LandInteraction interaction, boolean hideDriverHeldItems,
-                         boolean autoBoatCamera, int trailOpacity) {
+                         boolean autoBoatCamera, int trailOpacity, boolean groundOarEffects) {
     }
 }

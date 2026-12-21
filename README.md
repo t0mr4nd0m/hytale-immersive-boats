@@ -45,11 +45,10 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ### VFX & Animations
 - Dynamic Wake: Boats moving across water leave a foamy wake, even when drifting without a driver.
-- Ground trails: Boats leave two shallow tracks on grass, dirt, sand, snow and mud. They fade over two seconds without changing the terrain.
-
 - Two-Handed Rowing: Rowing takes both hands, so whatever you’re holding gets tucked away in your pockets.
-
 - Stranded Rowing: The rowing animation now plays even when your boat is stranded. At least everyone can now see how hard you’re trying!
+- Ground trails: Boats leave two shallow tracks on grass, dirt, sand, snow and mud. They fade over two seconds without changing the terrain.
+- Terrain rowing particle effects.
 
 ### Language Support
 
@@ -95,7 +94,13 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ## ⚙️ Configuration
 
-Open `/boat_settings` to choose how you interact with stranded boats, hide held items while driving, auto-switch to 3rd person view and adjust foam and ground trail opacity independently. Ground trail opacity defaults to 50%. Set it to 0 to hide tracks or 100 for full intensity. Hover over setting labels for help.
+Open `/boat_settings` to: 
+- Choose how you interact with stranded boats
+- Hide held items while driving
+- Auto-switch to 3rd person view
+- Adjust foam opacity (set 0% to disable it)
+- Adjust ground trail opacity (Set it to 0% to hide tracks)
+- Show ground rowing particle effects.
 
 <img src="assets/config-player.png" alt="Player settings"/>
 
@@ -107,7 +112,7 @@ Open `/boat_settings` to choose how you interact with stranded boats, hide held 
 | **DROP AS AN ITEM** | Drop the boat as an item in the world. |
 | **BOARD** | Leave boarding to Hytale, even when stranded. |
 
-Near a shore, the mod checks the hull’s position, fluid contact and the movement settings for the supporting surface. It keeps boarding available when it detects a way to row out. With land movement active, a boat on dry ground can still be driven. Player preferences also work with mod physics off.
+>When land movement or ice movement are enabled, this setting will be ignored and player will board in each case. 
 
 - **Restore defaults** resets the editable controls.
 - **Save changes** applies them and closes the menu.

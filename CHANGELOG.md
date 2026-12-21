@@ -19,6 +19,7 @@ water-speed-percent = 100
 ### VFX
 
 - Ground trails: Boats leave two shallow tracks on grass, dirt, sand, snow and mud. They fade over two seconds without changing the terrain.
+- Terrain rowing particle effects.
 
 ### Fixes
 - fix: allow grounded boats to turn parallel to the shoreline
