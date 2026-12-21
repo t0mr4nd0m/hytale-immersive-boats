@@ -165,7 +165,8 @@ Near a shore, the mod checks the hull’s position, fluid contact and the moveme
 
 <img src="assets/config-server-land-movement.png" alt="Land Movement Settings"/>
 
-- Hold sprint and steer to move on solid ground. Speed ranges from 25% of water speed at level 1 to 100% at level 100. Adjust stamina consumption separately from 0 to 100.
+- Hold sprint and steer to move on solid ground. Land speed defaults to **5% of water sprint speed**, half the default wet mud speed. Set `land-speed-percent` from 1 to 100 or use `/boat_settings`. Stamina cost is independent.
+- Existing worlds keep their original land physics until you change the speed. For older levels, the slider shows the rounded percentage of the old water speed limit. Select 5 to use the new default.
 - Keep holding sprint and forward while landing. Once the boat stops, it starts moving on land automatically.
 
 ---

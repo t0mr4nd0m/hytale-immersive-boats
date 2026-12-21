@@ -5,6 +5,16 @@
 ### Features
 
 - Add automatic third-person camera when boarding boats.
+- Configure land movement speed as a percentage of water speed.
+
+```
+land-speed-percent = 5
+mud-speed-percent = 10
+slime-speed-percent = 10
+lava-speed-percent = 20
+tar-speed-percent = 25
+water-speed-percent = 100
+```
 
 ### Fixes
 - fix: allow grounded boats to turn parallel to the shoreline

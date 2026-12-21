@@ -403,7 +403,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     GlideSurface.accelerateOnFluid(state.velocity, yaw, thrust, dt,
                             onMud ? settings.mud().speedPercent() : fluidSpeed);
                 } else if (surface == GlideSurface.LAND) {
-                    GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, settings.land().speedLevel());
+                    GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, settings.land().speed());
                 } else if (accelerating) {
                     double thrust = state.sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
                     surface.accelerate(state.velocity, yaw, thrust, dt, settings.ice());
@@ -683,7 +683,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             velocity.zero();
         } else {
             if (surface == GlideSurface.LAND && accelerating) {
-                GlideSurface.applyLandSprintDrag(velocity, dt, settings.land().speedLevel());
+                GlideSurface.applyLandSprintDrag(velocity, dt, settings.land().speed());
             } else {
                 surface.applyDrag(velocity, dt, accelerating, tuning);
             }
@@ -764,21 +764,27 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
 
         static void accelerateOnLand(Vector3d velocity, float yaw, double throttle, double dt,
-                                     int speedLevel) {
-            double limit = Math.max(landSpeedLimit(speedLevel), velocity.length());
-            applyThrust(velocity, yaw, throttle, dt, 2.5, limit);
+                                     BoatPhysicsSettings.LandSpeed speed) {
+            double limit = Math.max(landSpeedLimit(speed), velocity.length());
+            // Land propulsion requires sprint. Scale both thrust and drag like water while rowing.
+            double acceleration = speed.legacy() ? 2.5 : WATER_ACCELERATION * SPRINT_THRUST_MULTIPLIER * speed.percent() / 100.0;
+            applyThrust(velocity, yaw, throttle, dt, acceleration, limit);
         }
 
-        private static double landSpeedLimit(int level) {
+        private static double landSpeedLimit(BoatPhysicsSettings.LandSpeed speed) {
+            if (!speed.legacy()) return MAX_SPEED * speed.percent() / 100.0;
+            int level = speed.level();
+            if (level == 0) return 0.8;
             return MAX_SPEED * (0.25 + 0.75 * (level - 1) / 99.0);
         }
 
-        static void applyLandSprintDrag(Vector3d velocity, double dt, int speedLevel) {
-            // Only dissipate excess momentum carried onto land while sprinting.
-            double limit = landSpeedLimit(speedLevel);
+        static void applyLandSprintDrag(Vector3d velocity, double dt, BoatPhysicsSettings.LandSpeed tuning) {
+            double limit = landSpeedLimit(tuning);
             double speed = velocity.length();
             if (speed > limit) {
                 velocity.normalize(Math.max(limit, speed * Math.exp(-LAND.drag * dt)));
+            } else if (!tuning.legacy()) {
+                velocity.mul(Math.exp(-WATER.drag * dt));
             }
         }
 

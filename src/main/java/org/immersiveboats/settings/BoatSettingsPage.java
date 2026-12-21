@@ -208,7 +208,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         status(commands, "IceRebound", ice, ICE_REBOUND.toPercent(state.ice().rebound()));
         status(commands, "IceImpactSpin", ice, ICE_IMPACT_SPIN.toPercent(state.ice().impactSpin()));
         status(commands, "LandEnabled", state.canDriveOnLand());
-        status(commands, "LandSpeed", land, state.land().speedLevel());
+        status(commands, "LandSpeed", land, state.land().speed().percent());
         status(commands, "LandStamina", land, LAND_STAMINA.toPercent(state.land().staminaPercent()));
     }
 
@@ -281,7 +281,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             commands.set("#SlimeSpeed.Value", physicsValues.slimeSpeedPercent());
             commands.set("#TarSpeed.Value", physicsValues.tarSpeedPercent());
             commands.set("#LandEnabled.Value", physicsValues.land().enabled());
-            commands.set("#LandSpeed.Value", physicsValues.land().speedLevel());
+            commands.set("#LandSpeed.Value", physicsValues.land().speed().percent());
             commands.set("#LandStamina.Value", LAND_STAMINA.toPercent(physicsValues.land().staminaPercent()));
         }
     }
@@ -382,7 +382,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     new BoatPhysicsSettings.NpcTuning(input.npcCollisions, input.npcDamageEnabled, input.npcDamage),
                     new BoatPhysicsSettings.FallTuning(input.dismountOnFall, input.fallHeight),
                     new BoatPhysicsSettings.LandTuning(input.landEnabled,
-                            input.landSpeed,
+                            initialLand.speed().withPercent(input.landSpeed),
                             LAND_STAMINA.fromPercent(input.landStamina, initialLand.staminaPercent())),
                     input.burnOnLava,
                     new BoatPhysicsSettings.FluidTuning(input.mudEnabled, input.mudSpeed),

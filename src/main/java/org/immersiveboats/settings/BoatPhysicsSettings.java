@@ -24,7 +24,8 @@ public final class BoatPhysicsSettings {
     private static final String DISMOUNT_ON_FALL = "dismount-on-fall";
     private static final String FALL_HEIGHT = "dismount-fall-height";
     private static final String LAND_ENABLED = "boats-on-land";
-    private static final String LAND_SPEED = "land-speed-level";
+    private static final String LAND_SPEED = "land-speed-percent";
+    private static final String LEGACY_LAND_LEVEL = "land-speed-level";
     private static final String LAND_STAMINA = "land-stamina-percent";
 
     private static final String FLUID_SPEED_CONTROL = "fluid-speed-control";
@@ -57,12 +58,6 @@ public final class BoatPhysicsSettings {
             properties.load(input);
         }
         var defaults = IceTuning.DEFAULT;
-        int landSpeed = readNumber(properties, LAND_SPEED, LandTuning.DEFAULT.speedLevel(), 1, 100);
-        if (!properties.containsKey(LAND_SPEED)) {
-            // Recover the old slider position from its stored thrust multiplier.
-            int legacy = readNumber(properties, "land-speed-percent", 100, 10, 200);
-            landSpeed = legacy < 100 ? Math.max(1, Math.round((legacy - 10) * 50f / 90)) : Math.round(legacy / 2f);
-        }
         state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)),
                 !"false".equalsIgnoreCase(properties.getProperty(ENTITY_PUSHING)),
                 !"false".equalsIgnoreCase(properties.getProperty(BOAT_COLLISIONS)),
@@ -79,7 +74,7 @@ public final class BoatPhysicsSettings {
                 new FallTuning(!"false".equalsIgnoreCase(properties.getProperty(DISMOUNT_ON_FALL)),
                         readNumber(properties, FALL_HEIGHT, FallTuning.DEFAULT.height(), 0, FallTuning.MAX_HEIGHT)),
                 new LandTuning(!"false".equalsIgnoreCase(properties.getProperty(LAND_ENABLED)),
-                        landSpeed,
+                        readLandSpeed(properties),
                         readNumber(properties, LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
                 !"false".equalsIgnoreCase(properties.getProperty(BURN_ON_LAVA)),
                 new FluidTuning(!"false".equalsIgnoreCase(properties.getProperty(MUD_ENABLED)),
@@ -113,7 +108,12 @@ public final class BoatPhysicsSettings {
         properties.setProperty(DISMOUNT_ON_FALL, Boolean.toString(updated.fall().enabled()));
         properties.setProperty(FALL_HEIGHT, Integer.toString(updated.fall().height()));
         properties.setProperty(LAND_ENABLED, Boolean.toString(updated.land().enabled()));
-        properties.setProperty(LAND_SPEED, Integer.toString(updated.land().speedLevel()));
+        var speed = updated.land().speed();
+        if (speed.legacy()) {
+            properties.setProperty(LEGACY_LAND_LEVEL, Integer.toString(speed.level()));
+        } else {
+            properties.setProperty(LAND_SPEED, Integer.toString(speed.percent()));
+        }
         properties.setProperty(LAND_STAMINA, Integer.toString(updated.land().staminaPercent()));
         properties.setProperty(FLUID_SPEED_CONTROL, Boolean.toString(updated.fluidSpeedControl()));
         properties.setProperty(MUD_ENABLED, Boolean.toString(updated.mud().enabled()));
@@ -166,7 +166,7 @@ public final class BoatPhysicsSettings {
                         oldFall.height() == newFall.height() ? currentFall.height() : newFall.height()),
                 new LandTuning(
                         oldLand.enabled() == newLand.enabled() ? currentLand.enabled() : newLand.enabled(),
-                        oldLand.speedLevel() == newLand.speedLevel() ? currentLand.speedLevel() : newLand.speedLevel(),
+                        oldLand.speed().equals(newLand.speed()) ? currentLand.speed() : newLand.speed(),
                         oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()),
                 initial.burnOnLava() == submitted.burnOnLava() ? currentState.burnOnLava() : submitted.burnOnLava(),
                 currentState.mud().merge(initial.mud(), submitted.mud()),
@@ -218,11 +218,44 @@ public final class BoatPhysicsSettings {
         public static final FallTuning DEFAULT = new FallTuning(true, MAX_HEIGHT);
     }
 
-    public record LandTuning(boolean enabled, int speedLevel, int staminaPercent) {
+    private static LandSpeed readLandSpeed(Properties properties) {
+        // The old thrust-based format always wrote ice-max-speed alongside land-speed-percent.
+        boolean oldFormat = properties.containsKey("ice-max-speed") && !properties.containsKey(ICE_MAX_SPEED);
+        int value = readNumber(properties, LAND_SPEED, -1, 1, 200);
+        if (value > 0 && value <= 100 && (!oldFormat || value < 10)) return LandSpeed.relative(value);
+        int preview = readNumber(properties, "land-water-speed-percent", -1, 1, 100);
+        if (preview > 0) return LandSpeed.relative(preview);
+        int level = readNumber(properties, LEGACY_LAND_LEVEL, -1, 0, 100);
+        if (level >= 0) return LandSpeed.fromLevel(level);
+        if (value < 10) return LandTuning.DEFAULT.speed();
+        return LandSpeed.fromLevel(value < 100 ? Math.max(1, Math.round((value - 10) * 50f / 90))
+                : Math.round(value / 2f));
+    }
+
+    public record LandSpeed(int percent, int level) {
+        public static LandSpeed relative(int percent) {
+            return new LandSpeed(percent, -1);
+        }
+
+        public static LandSpeed fromLevel(int level) {
+            int display = level == 0 ? 7 : (int) Math.round(25 + 75.0 * (level - 1) / 99);
+            return new LandSpeed(display, level);
+        }
+
+        public boolean legacy() {
+            return level >= 0;
+        }
+
+        LandSpeed withPercent(int value) {
+            return value == percent ? this : relative(value);
+        }
+    }
+
+    public record LandTuning(boolean enabled, LandSpeed speed, int staminaPercent) {
         static final int MIN_PERCENT = 10;
         static final int MAX_PERCENT = 200;
         static final int DEFAULT_PERCENT = 100;
-        public static final LandTuning DEFAULT = new LandTuning(true, 50, DEFAULT_PERCENT);
+        public static final LandTuning DEFAULT = new LandTuning(true, LandSpeed.relative(5), DEFAULT_PERCENT);
     }
 
     public record FluidTuning(boolean enabled, int speedPercent) {

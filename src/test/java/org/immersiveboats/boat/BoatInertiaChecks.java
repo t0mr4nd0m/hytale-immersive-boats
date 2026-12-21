@@ -8,6 +8,7 @@ import com.hypixel.hytale.protocol.InputKey;
 import com.hypixel.hytale.server.core.modules.collision.CollisionResult;
 import com.hypixel.hytale.server.core.modules.collision.MovingBoxBoxCollisionEvaluator;
 import org.immersiveboats.settings.BoatPhysicsSettings.IceTuning;
+import org.immersiveboats.settings.BoatPhysicsSettings.LandSpeed;
 import org.immersiveboats.settings.BoatPhysicsSettings.LandTuning;
 import org.joml.Vector3d;
 
@@ -375,29 +376,29 @@ public final class BoatInertiaChecks {
         var land = BoatInertiaSystem.GlideSurface.LAND;
         var landSpeed = new Vector3d(0, 0, -12);
         var landDefaults = LandTuning.DEFAULT;
-        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, landDefaults.speedLevel());
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, landDefaults.speed());
         expect("held sprint preserves incoming speed on the first land step", new Vector3d(0, 0, -12), landSpeed);
-        BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSpeed, 0.05, 50);
+        BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSpeed, 0.05, LandSpeed.fromLevel(50));
         expect("friction eases the transition", new Vector3d(0, 0, -12 * Math.exp(-0.15)), landSpeed);
         for (int tick = 0; tick < 60; tick++) {
-            BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, 50);
-            BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSpeed, 0.05, 50);
+            BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, LandSpeed.fromLevel(50));
+            BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSpeed, 0.05, LandSpeed.fromLevel(50));
         }
         expect("held sprint settles at the configured speed", new Vector3d(0, 0, -(3 + 49.0 / 11)), landSpeed);
         for (int level : new int[]{1, 34, 67, 100}) {
             landSpeed.zero();
             for (int tick = 0; tick < 120; tick++) {
-                BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, level);
-                BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSpeed, 0.05, level);
+                BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, LandSpeed.fromLevel(level));
+                BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSpeed, 0.05, LandSpeed.fromLevel(level));
             }
             double expected = 3 + (level - 1) / 11.0;
             expect("land speed level " + level, new Vector3d(0, 0, -expected), landSpeed);
         }
         landSpeed.zero();
-        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, -1, 0.1, landDefaults.speedLevel());
-        expect("the boat can reverse on land", new Vector3d(0, 0, 0.25), landSpeed);
+        BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, -1, 0.1, landDefaults.speed());
+        expect("the boat can reverse on land", new Vector3d(0, 0, 0.0375), landSpeed);
         land.applyDrag(landSpeed, 0.1, false, defaults);
-        expect("land friction slows a coasting boat", new Vector3d(0, 0, 0.25 * Math.exp(-0.3)), landSpeed);
+        expect("land friction slows a coasting boat", new Vector3d(0, 0, 0.0375 * Math.exp(-0.3)), landSpeed);
         var shorelineSpeed = BoatInertiaSystem.shoreCoastVelocity(
                 BoatInertiaSystem.surfaceEntryVelocity(origin, new Vector3d(0, 0, -6), 0.1, 0, 1));
         expect("shore entry keeps recent approach speed when the last water tick stopped at the lip",
@@ -408,6 +409,17 @@ public final class BoatInertiaChecks {
         expect("shore entry loses momentum to land friction", new Vector3d(0, 0, -1.5 * Math.exp(-0.3)),
                 shorelineSpeed);
         var mud = BoatInertiaSystem.GlideSurface.forContact(false, true, false);
+        for (double dt : new double[]{1.0 / 20, 1.0 / 30, 1.0 / 60}) {
+            var onLand = new Vector3d();
+            var inMud = new Vector3d();
+            for (int tick = 0; tick < 600; tick++) {
+                BoatInertiaSystem.GlideSurface.accelerateOnLand(onLand, 0, 1, dt, landDefaults.speed());
+                BoatInertiaSystem.GlideSurface.applyLandSprintDrag(onLand, dt, landDefaults.speed());
+                BoatInertiaSystem.GlideSurface.accelerateOnFluid(inMud, 0, 1.5, dt, 10);
+                mud.applyDrag(inMud, dt, true, defaults);
+            }
+            expect("default land speed is half of wet mud", new Vector3d(inMud).mul(0.5), onLand);
+        }
         for (int setting = 1; setting <= 100; setting++) {
             double factor = setting / 100.0;
             var entering = new Vector3d(8, 0, 0);
@@ -415,9 +427,17 @@ public final class BoatInertiaChecks {
             if (entering.length() > BoatInertiaSystem.MAX_SPEED * factor + 1e-9) {
                 throw new AssertionError("Incoming momentum must respect the fluid speed limit.");
             }
+            var landSetting = LandSpeed.relative(setting);
+            var landSprint = new Vector3d();
+            var waterSprint = new Vector3d();
             var inWater = new Vector3d();
             var inMud = new Vector3d();
             for (int tick = 0; tick < 200; tick++) {
+                water.accelerate(waterSprint, 0, 1.5, 0.05, defaults);
+                BoatInertiaSystem.GlideSurface.accelerateOnLand(landSprint, 0, 1, 0.05, landSetting);
+                water.applyDrag(waterSprint, 0.05, true, defaults);
+                BoatInertiaSystem.GlideSurface.applyLandSprintDrag(landSprint, 0.05, landSetting);
+                expect("land speed relative to water", new Vector3d(waterSprint).mul(factor), landSprint);
                 water.accelerate(inWater, 0, 1, 0.05, defaults);
                 BoatInertiaSystem.GlideSurface.accelerateOnFluid(inMud, 0, 1, 0.05, setting);
                 water.applyDrag(inWater, 0.05, true, defaults);

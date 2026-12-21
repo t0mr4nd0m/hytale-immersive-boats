@@ -517,7 +517,7 @@ public final class BoatShorelineChecks {
                 new BoatPhysicsSettings.IceTuning(ice, defaults.acceleration(), defaults.maxSpeed(),
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
-                new BoatPhysicsSettings.LandTuning(land, 100, 100), true,
+                new BoatPhysicsSettings.LandTuning(land, BoatPhysicsSettings.LandSpeed.relative(100), 100), true,
                 new BoatPhysicsSettings.FluidTuning(mud, 80), 50, 50, 100, true);
     }
 

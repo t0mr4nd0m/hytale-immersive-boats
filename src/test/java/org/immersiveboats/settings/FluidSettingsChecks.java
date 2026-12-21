@@ -5,45 +5,86 @@ import org.immersiveboats.settings.BoatPhysicsSettings.State;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 
 public final class FluidSettingsChecks {
+    private static void verifyLandSpeed(Path file) throws IOException {
+        var defaults = BoatPhysicsSettings.DEFAULTS;
+        var partial = new BoatPhysicsSettings(file);
+        partial.load();
+        if (defaults.land().speed().percent() != 5 || !partial.state().land().equals(defaults.land())) {
+            throw new AssertionError("Missing land speed must use the slow default.");
+        }
+        for (int level : new int[]{0, 1, 50, 100}) {
+            Files.writeString(file, "land-speed-level=" + level + "\nice-max-speed-level=50\n");
+            partial.load();
+            var before = partial.state();
+            var speed = before.land().speed();
+            if (speed.level() != level || !speed.withPercent(speed.percent()).equals(speed)) {
+                throw new AssertionError("Explicit land speed must take precedence over legacy settings.");
+            }
+            partial.saveChanges(before, withMud(before, new FluidTuning(true, 20)));
+            partial.load();
+            if (!partial.state().land().equals(before.land())) {
+                throw new AssertionError("Changing mud speed must preserve the exact saved land speed.");
+            }
+        }
+        for (int percent : new int[]{1, 5, 75, 100}) {
+            Files.writeString(file, "land-speed-percent=" + percent + "\nland-speed-level=50\n");
+            partial.load();
+            var before = partial.state();
+            partial.saveChanges(before, withMud(before, new FluidTuning(true, 20)));
+            partial.load();
+            var saved = Files.readString(file);
+            if (!partial.state().land().speed().equals(BoatPhysicsSettings.LandSpeed.relative(percent))
+                    || !saved.contains("land-speed-percent=" + percent)
+                    || saved.contains("land-speed-level") || saved.contains("land-water-speed-percent")) {
+                throw new AssertionError("Water-relative land speed must persist under its canonical key.");
+            }
+        }
+        if (defaults.slimeSpeedPercent() != 10 || defaults.mud().speedPercent() != 10
+                || defaults.lavaSpeedPercent() != 20 || defaults.tarSpeedPercent() != 25) {
+            throw new AssertionError("Unexpected default fluid speeds.");
+        }
+        Files.writeString(file, "ice-max-speed=20\nland-speed-percent=75\n");
+        partial.load();
+        if (partial.state().land().speed().level() != 36) {
+            throw new AssertionError("Legacy land speed must keep its original conversion.");
+        }
+        if (partial.state().mud().speedPercent() != 10 || partial.state().slimeSpeedPercent() != 10
+                || partial.state().lavaSpeedPercent() != 20 || partial.state().tarSpeedPercent() != 25) {
+            throw new AssertionError("Missing fluid speeds must use defaults independently of land speed.");
+        }
+    }
+
+    private static void verifyIgnitionSettings(Path file) throws IOException {
+        for (boolean physics : new boolean[]{false, true}) {
+            for (boolean lava : new boolean[]{false, true}) {
+                Files.writeString(file, "enhanced-physics=" + physics + "\nboats-burn-on-lava=" + lava);
+                var config = new BoatPhysicsSettings(file);
+                config.load();
+                if (config.state().canBurnOnLava() != (physics && lava) || config.state().burnOnLava() != lava) {
+                    throw new AssertionError("Physics must gate ignition without changing the saved lava preference.");
+                }
+                var state = config.state();
+                if (!state.entityPushing() || !state.boatCollisions()) {
+                    throw new AssertionError("Existing servers should allow pushing and boat collisions by default.");
+                }
+                var changed = withCollisionSettings(state, physics, lava, lava ? 1 : 100);
+                config.saveChanges(state, changed);
+                config.load();
+                if (!config.state().equals(changed)) {
+                    throw new AssertionError("Pushing, boat collisions and lava speed must persist independently of ignition and physics.");
+                }
+            }
+        }
+    }
+
     public static void verify() throws IOException {
         var file = Files.createTempFile("boat-settings-", ".properties");
         try {
-            var defaults = BoatPhysicsSettings.DEFAULTS;
-            if (defaults.slimeSpeedPercent() != 10 || defaults.mud().speedPercent() != 10
-                    || defaults.lavaSpeedPercent() != 20 || defaults.tarSpeedPercent() != 25) {
-                throw new AssertionError("Unexpected default fluid speeds.");
-            }
-            Files.writeString(file, "land-speed-percent=75\n");
-            var partial = new BoatPhysicsSettings(file);
-            partial.load();
-            if (partial.state().mud().speedPercent() != 10 || partial.state().slimeSpeedPercent() != 10
-                    || partial.state().lavaSpeedPercent() != 20 || partial.state().tarSpeedPercent() != 25) {
-                throw new AssertionError("Missing fluid speeds must use defaults independently of land speed.");
-            }
-            for (boolean physics : new boolean[]{false, true}) {
-                for (boolean lava : new boolean[]{false, true}) {
-                    Files.writeString(file, "enhanced-physics=" + physics + "\nboats-burn-on-lava=" + lava);
-                    var config = new BoatPhysicsSettings(file);
-                    config.load();
-                    if (config.state().canBurnOnLava() != (physics && lava) || config.state().burnOnLava() != lava) {
-                        throw new AssertionError("Physics must gate ignition without changing the saved lava preference.");
-                    }
-                    var state = config.state();
-                    int speed = lava ? 1 : 100;
-                    if (!state.entityPushing() || !state.boatCollisions()) {
-                        throw new AssertionError("Existing servers should allow pushing and boat collisions by default.");
-                    }
-                    var changed = new State(state.enabled(), physics, lava, state.ice(), state.npc(), state.fall(), state.land(),
-                            state.burnOnLava(), state.mud(), state.slimeSpeedPercent(), speed, state.tarSpeedPercent(), state.fluidSpeedControl());
-                    config.saveChanges(state, changed);
-                    config.load();
-                    if (!config.state().equals(changed)) {
-                        throw new AssertionError("Pushing, boat collisions and lava speed must persist independently of ignition and physics.");
-                    }
-                }
-            }
+            verifyLandSpeed(file);
+            verifyIgnitionSettings(file);
             Files.writeString(file, "boats-on-slime=false\nslime-speed-percent=35\nlava-speed-percent=45\nboats-on-land=false\nmud-speed-percent=75\n");
             var settings = new BoatPhysicsSettings(file);
             settings.load();
@@ -89,6 +130,11 @@ public final class FluidSettingsChecks {
         } finally {
             Files.deleteIfExists(file);
         }
+    }
+
+    private static State withCollisionSettings(State state, boolean pushing, boolean collisions, int lavaSpeed) {
+        return new State(state.enabled(), pushing, collisions, state.ice(), state.npc(), state.fall(), state.land(),
+                state.burnOnLava(), state.mud(), state.slimeSpeedPercent(), lavaSpeed, state.tarSpeedPercent(), state.fluidSpeedControl());
     }
 
     private static State withMud(State state, FluidTuning mud) {
