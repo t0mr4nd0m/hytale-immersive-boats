@@ -140,6 +140,33 @@ public final class BoatControllerChecks {
         }
     }
 
+    private static void checkImpactPositions(Ref<EntityStore> a, Ref<EntityStore> b) {
+        var previous = new BoatImpacts.Positions();
+        var current = new BoatImpacts.Positions();
+        var transform = new Vector3d(1, 2, 3);
+        var firstSlot = previous.record(a, transform);
+        previous.record(b, transform.set(4, 5, 6));
+        current.record(b, transform.set(7, 8, 9));
+        current.record(a, transform.set(10, 11, 12));
+        transform.zero();
+        if (!previous.get(a).equals(1, 2, 3) || !previous.get(b).equals(4, 5, 6)
+                || !current.get(a).equals(10, 11, 12) || !current.get(b).equals(7, 8, 9)) {
+            throw new AssertionError("Impact history must follow entities independently of scan order");
+        }
+        var copy = new BoatImpacts.Positions();
+        copy.copyFrom(previous);
+        previous.clear();
+        if (previous.record(b, transform) != firstSlot || previous.get(a) != null
+                || !copy.get(a).equals(1, 2, 3) || !current.get(b).equals(7, 8, 9)) {
+            throw new AssertionError("Recycled slots must not retain old entities or overwrite other snapshots");
+        }
+        previous.record(b, transform.set(3, 2, 1));
+        previous.record(a, transform.zero());
+        if (!previous.get(b).equals(3, 2, 1)) {
+            throw new AssertionError("Duplicate candidates must not share a slot with the next entity");
+        }
+    }
+
     static void main() {
         checkLavaHeights();
         checkSectionReuse();
@@ -152,6 +179,7 @@ public final class BoatControllerChecks {
         try {
             var boat = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
             var otherBoat = Objects.requireNonNull(store.addEntity(Archetype.empty(), AddReason.SPAWN));
+            checkImpactPositions(boat, otherBoat);
             int driverSeat = MountedComponent.DRIVER_SEAT_INDEX;
             var mountType = registry.registerComponent(MountedComponent.class,
                     () -> mount(boat, driverSeat, MovementControllerType.Boat));

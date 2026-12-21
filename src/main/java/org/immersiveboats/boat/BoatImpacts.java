@@ -14,6 +14,7 @@ import com.hypixel.hytale.server.npc.components.NPCComponent;
 import org.immersiveboats.settings.BoatPhysicsSettings;
 import org.joml.Vector3d;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -24,18 +25,46 @@ final class BoatImpacts {
     private static final double IMPACT_TRANSFER = 0.55;
     private static final double BOAT_IMPACT_TRANSFER = 0.80;
 
-    private Map<Ref<EntityStore>, Vector3d> neighbors = new HashMap<>();
-    private Map<Ref<EntityStore>, Vector3d> nextNeighbors = new HashMap<>();
+    private Positions neighbors = new Positions();
+    private Positions nextNeighbors = new Positions();
+
+    // Each tick buffer owns its vectors. Only the map associates a slot with an entity.
+    static final class Positions {
+        private final Map<Ref<EntityStore>, Vector3d> byEntity = new HashMap<>();
+        private final ArrayList<Vector3d> slots = new ArrayList<>();
+        private int used;
+
+        Vector3d record(Ref<EntityStore> entity, Vector3d position) {
+            if (used == slots.size()) slots.add(new Vector3d());
+            var point = slots.get(used++).set(position);
+            byEntity.put(entity, point);
+            return point;
+        }
+
+        Vector3d get(Ref<EntityStore> entity) {
+            return byEntity.get(entity);
+        }
+
+        void clear() {
+            byEntity.clear();
+            used = 0;
+        }
+
+        void copyFrom(Positions source) {
+            source.byEntity.forEach(this::record);
+        }
+    }
 
     // Scratch data belongs to this boat only and is never part of its position history.
     private ImpactSolver solver;
 
     void clearHistory() {
         neighbors.clear();
+        nextNeighbors.clear();
     }
 
     void copyHistoryFrom(BoatImpacts source) {
-        source.neighbors.forEach((entity, point) -> neighbors.put(entity, new Vector3d(point)));
+        neighbors.copyFrom(source.neighbors);
     }
 
     Vector3d receiveImpact(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat,
@@ -64,8 +93,7 @@ final class BoatImpacts {
             if ((mounted != null && !mounted.isBlockMount()) || transform == null || bounds == null) {
                 continue;
             }
-            var point = new Vector3d(transform.getPosition());
-            current.put(other, point);
+            var point = current.record(other, transform.getPosition());
             var before = previous.get(other);
             if (before == null) {
                 continue;

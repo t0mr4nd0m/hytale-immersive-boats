@@ -2,6 +2,9 @@
 
 ## 1.0.4
 
+### Fixes
+- fix: allow grounded boats to turn parallel to the shoreline
+
 ### Performance
 - Safely reuse CollisionResult across boat drift calculations
 - Cache local boat control settings to avoid repeated JSON parsing
