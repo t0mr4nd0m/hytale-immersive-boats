@@ -40,7 +40,57 @@ public final class BoatShorelineChecks {
         }
     }
 
+    private static void checkGroundTrail() {
+        for (String material : new String[]{"Grass", "Dirt", "Sand", "Snow", "Mud"}) {
+            if (BoatGroundTrail.surface(4, 5.01, material, material, "Full") != 5) {
+                throw new AssertionError("Missing soft surface " + material);
+            }
+        }
+        for (String material : new String[]{"Stone", "Wood", "Ice", "Lava"}) {
+            if (!Double.isNaN(BoatGroundTrail.surface(4, 5, material, material, "Full"))) {
+                throw new AssertionError("Unexpected imprint on " + material);
+            }
+        }
+        if (BoatGroundTrail.surface(4, 4.875, "Mud", "Mud", "Block_Seven_Eighth") != 5
+                || BoatGroundTrail.surface(4, 4.885, "Snow", "Snow", "Block_Seven_Eighth") != 5
+                || !Double.isNaN(BoatGroundTrail.surface(4, 5.2, "Mud", "Mud", "Block_Seven_Eighth"))
+                || BoatGroundTrail.surface(4, 4.5, "Snow", "Snow", "Block_Half") != 4.5
+                || !Double.isNaN(BoatGroundTrail.surface(4, 5.2, "Grass", "Grass", "Full"))
+                || !Double.isNaN(BoatGroundTrail.surface(4, 5, "Dirt", "Stone", "Full"))
+                || !Double.isNaN(BoatGroundTrail.surface(4, 5, "Snow", "Snow", "Stairs"))) {
+            throw new AssertionError("Ground marks require a flat soft surface at keel height.");
+        }
+        double distance = 0;
+        int marks = 0;
+        for (int i = 0; i < 100; i++) {
+            distance = BoatGroundTrail.advance(distance, 0.043, 0);
+            marks += (int) (distance / BoatGroundTrail.SPACING);
+            distance %= BoatGroundTrail.SPACING;
+        }
+        if (marks != 28 || BoatGroundTrail.advance(distance, 0, 0) != distance
+                || BoatGroundTrail.advance(distance, 4, 0) != 0 || BoatGroundTrail.advance(distance, 0.2, 0.5) != 0) {
+            throw new AssertionError("Accumulate short movements, skipping teleports and falls.");
+        }
+        BoatGroundTrail.Terrain flat = (_, y, _) -> y;
+        var hull = BoatHull.forBoat(BOUNDS, 0);
+        var forward = BoatGroundTrail.imprint(flat, hull, 0, 5, 0, 0, -1);
+        var reverse = BoatGroundTrail.imprint(flat, hull, 0, 5, 0, 0, 1);
+        var turned = BoatGroundTrail.imprint(flat, BoatHull.forBoat(BOUNDS, Math.PI / 2), 0, 5, 0, -1, 0);
+        if (forward == null || reverse == null || turned == null
+                || !forward.equals(new Vector3d(0, 5.015, 1.08), 1e-8)
+                || !reverse.equals(new Vector3d(0, 5.015, -2), 1e-8)
+                || !turned.equals(new Vector3d(1.08, 5.015, 0), 1e-8)) {
+            throw new AssertionError("Tracks must emerge behind the moving hull in both directions.");
+        }
+        BoatGroundTrail.Terrain edge = (x, y, _) -> x > 0.2 ? Double.NaN : y;
+        if (BoatGroundTrail.imprint(edge, hull, 0, 5, 0, 0, -1) != null) {
+            throw new AssertionError("Both grooves must be supported.");
+        }
+        System.out.println("Passed ground trail materials, spacing, direction and edge checks.");
+    }
+
     static void main() throws IOException {
+        checkGroundTrail();
         FluidSettingsChecks.verify();
         checkFluidCells();
         checkDebugSamples();

@@ -30,6 +30,7 @@ settings.description = Open the Immersive Boats settings menu.
 settings.title = Immersive Boats Settings
 settings.playerHeading = Player settings
 settings.opacity = Foam opacity (%)
+settings.trailOpacity = Ground trail opacity (%)
 settings.hideDriverHeldItems = Hide held items while driving
 settings.autoBoatCamera = Third-person camera on boats
 settings.interaction = Interaction with stranded boats

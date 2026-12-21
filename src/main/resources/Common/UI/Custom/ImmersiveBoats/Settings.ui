@@ -142,6 +142,11 @@ $C.@PageOverlay {
           @Percentage #Opacity {}
         }
 
+        @SettingRow {
+          @SettingLabel #TrailOpacityLabel {}
+          @Percentage #TrailOpacity {}
+        }
+
         Group { Anchor: (Height: 12); }
         $C.@ContentSeparator {}
         Group { Anchor: (Height: 12); }

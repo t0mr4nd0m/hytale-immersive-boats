@@ -144,6 +144,10 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
                 Math.abs(cx - sx) + Math.abs(cz - sz) == 1 && contact.test(cx, cz), NAVIGATION_INSET);
     }
 
+    double baseWidth() {
+        return 2 * halfWidth * BASE_WIDTH_RATIO;
+    }
+
     private double sectionZ(boolean front) {
         return z - halfLength + 2 * halfLength * (front ? BASE_FRONT_FRACTION : BASE_STERN_FRACTION);
     }

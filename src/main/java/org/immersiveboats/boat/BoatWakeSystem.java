@@ -10,6 +10,8 @@ import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.spatial.SpatialResource;
 import com.hypixel.hytale.component.system.tick.DelayedEntitySystem;
 import com.hypixel.hytale.server.core.modules.entity.EntityModule;
+import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
+import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.ParticleUtil;
@@ -22,9 +24,10 @@ import javax.annotation.Nonnull;
 
 public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
     private static final String PARTICLE = "ImmersiveBoats_Boat_Wake";
+    private static final String TRAIL = "ImmersiveBoats_Boat_Ground_Trail";
     private static final double HULL_END_FOAM_OFFSET = 1.0;
     private static final double MIN_TRAVEL = 0.04;
-    private static final double MAX_TRAVEL = 3.0;
+    static final double MAX_TRAVEL = 3.0;
     private static final double MIN_SIDE_TRAVEL = 0.035;
     private static final double MIN_TURN = Math.toRadians(1.5);
     private static final double LEADING_FOAM_HALF_WIDTH = 0.45;
@@ -75,11 +78,20 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
         state.previous.set(position);
         state.previousYaw = yaw;
         double travel = Math.hypot(dx, dz);
+        double accumulated = BoatGroundTrail.advance(state.trailDistance, travel, dy);
+        state.trailDistance = accumulated % BoatGroundTrail.SPACING;
         double headingX = Math.sin(yaw);
         double headingZ = Math.cos(yaw);
         try (var fluids = BoatFluidReader.acquire(store.getExternalData().getWorld().getChunkStore())) {
             if (travel > MAX_TRAVEL || Math.abs(dy) > 1.0) {
                 return;
+            }
+            if (accumulated >= BoatGroundTrail.SPACING) {
+                var bounds = BoatHull.bounds(chunk.getComponent(index, ModelComponent.getComponentType()),
+                        chunk.getComponent(index, BoundingBox.getComponentType()));
+                if (bounds != null) {
+                    BoatGroundTrail.emit(this, fluids, commands, bounds, position, yaw, turn, dx, dz, travel, accumulated);
+                }
             }
 
             double sideZ = -headingX;
@@ -126,11 +138,15 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
                           double x, double hullY, double z, float scale) {
         double surface = BoatWaterSurface.find(fluids, x, hullY, z, false);
         if (!Double.isNaN(surface)) {
-            spawnFoam(new Vector3d(x, surface + 0.03, z), scale, commands);
+            spawn(new Vector3d(x, surface + 0.03, z), 0, scale, false, commands);
         }
     }
 
-    private void spawnFoam(Vector3d position, float scale, CommandBuffer<EntityStore> commands) {
+    void spawnTrail(Vector3d position, float yaw, float scale, CommandBuffer<EntityStore> commands) {
+        spawn(position, yaw, scale, true, commands);
+    }
+
+    private void spawn(Vector3d position, float yaw, float scale, boolean trail, CommandBuffer<EntityStore> commands) {
         var viewers = SpatialResource.<EntityStore>getThreadLocalReferenceList();
         commands.getResource(EntityModule.get().getPlayerSpatialResourceType()).getSpatialStructure()
                 .collect(position, ParticleUtil.DEFAULT_PARTICLE_DISTANCE, viewers);
@@ -142,11 +158,13 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
             if (player == null) {
                 continue;
             }
-            int opacity = playerSettings.get(player.getUuid()).opacity();
+            var preferences = playerSettings.get(player.getUuid());
+            int opacity = trail ? preferences.trailOpacity() : preferences.opacity();
             if (opacity > 0) {
-                String effect = opacity == BoatPlayerSettings.MAX_PERCENT ? PARTICLE : PARTICLE + "_" + opacity;
+                String base = trail ? TRAIL : PARTICLE;
+                String effect = opacity == BoatPlayerSettings.MAX_PERCENT ? base : base + "_" + opacity;
                 ParticleUtil.spawnParticleEffect(effect, position.x, position.y, position.z,
-                        0, 0, 0, scale, null, null, List.of(viewer), commands);
+                        yaw, 0, 0, scale, null, null, List.of(viewer), commands);
             }
         }
     }
@@ -154,6 +172,7 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
     public static final class WakeState implements Component<EntityStore> {
         private final Vector3d previous = new Vector3d();
         private double previousYaw;
+        private double trailDistance;
         @Override
         @SuppressWarnings("MethodDoesntCallSuperMethod")
         public WakeState clone() {
@@ -161,6 +180,7 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
             var copy = new WakeState();
             copy.previous.set(previous);
             copy.previousYaw = previousYaw;
+            copy.trailDistance = trailDistance;
             return copy;
         }
     }

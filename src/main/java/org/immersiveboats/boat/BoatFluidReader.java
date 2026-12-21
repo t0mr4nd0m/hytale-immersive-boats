@@ -13,7 +13,7 @@ import org.immersiveboats.boat.BoatWaterSurface.WaterBlock;
 import javax.annotation.Nullable;
 
 /** Shares section references only within one system update for one boat. */
-final class BoatFluidReader implements BoatTrajectory.Storage, AutoCloseable {
+final class BoatFluidReader implements BoatTrajectory.Storage, BoatGroundTrail.Terrain, AutoCloseable {
     private static final ThreadLocal<BoatFluidReader> LOCAL = ThreadLocal.withInitial(BoatFluidReader::new);
     private static final String LAVA_FX = "Lava";
     static final WaterBlock BLOCK_LAVA = new WaterBlock(1, 1, Fluid.LAVA);
@@ -94,6 +94,24 @@ final class BoatFluidReader implements BoatTrajectory.Storage, AutoCloseable {
     public boolean loaded(int x, int y, int z) {
         var ref = sectionAt(x, y, z);
         return ref != null && chunks.getStore().getComponent(ref, BlockSection.getComponentType()) != null;
+    }
+
+    // Sample only loaded terrain at the keel. A fluid covering the imprint takes precedence.
+    @Override
+    public double trailSurface(double x, double keel, double z) {
+        int bx = (int) Math.floor(x);
+        int by = (int) Math.floor(keel - BoatGroundTrail.TOLERANCE);
+        int bz = (int) Math.floor(z);
+        var ref = sectionAt(bx, by, bz);
+        if (ref == null) return Double.NaN;
+        var blocks = chunks.getStore().getComponent(ref, BlockSection.getComponentType());
+        var block = blocks == null ? null : BlockType.getAssetMap().getAsset(blocks.get(bx, by, bz));
+        if (block == null) return Double.NaN;
+        double surface = BoatGroundTrail.surface(by, keel, block.getGroup(), block.getBlockSoundSetId(), block.getHitboxType());
+        if (Double.isNaN(surface)) return Double.NaN;
+        int above = (int) Math.floor(surface);
+        if (!loaded(bx, above, bz) || waterAt(bx, above, bz) != null) return Double.NaN;
+        return surface;
     }
 
     private boolean isLavaBlock(Ref<ChunkStore> ref, int x, int y, int z) {

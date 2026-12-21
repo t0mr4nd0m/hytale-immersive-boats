@@ -45,6 +45,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ### VFX & Animations
 - Dynamic Wake: Boats moving across water leave a foamy wake, even when drifting without a driver.
+- Ground trails: Boats leave two shallow tracks on grass, dirt, sand, snow and mud. They fade over two seconds without changing the terrain.
 
 - Two-Handed Rowing: Rowing takes both hands, so whatever you’re holding gets tucked away in your pockets.
 
@@ -94,7 +95,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ## ⚙️ Configuration
 
-Open `/boat_settings` to choose how you interact with stranded boats, hide held items while driving, auto-switch to 3rd person view and adjust foam opacity. Hover over setting labels for help.
+Open `/boat_settings` to choose how you interact with stranded boats, hide held items while driving, auto-switch to 3rd person view and adjust foam and ground trail opacity independently. Set ground trail opacity to 0 to hide tracks or 100 for the default effect. Hover over setting labels for help.
 
 <img src="assets/config-player.png" alt="Player settings"/>
 
@@ -204,7 +205,7 @@ The overlay shows all candidate samples, even when the first contact settles the
 ├── pom.xml                                       # Maven build, Hytale API and test executions
 ├── assets/                                       # Documentation images
 ├── build/
-│   └── GenerateFoamOpacity.java                  # Generates foam opacity variants during the build
+│   └── GenerateFoamOpacity.java                  # Generates wake and ground trail opacity variants
 ├── src/
 │   ├── main/
 │   │   ├── java/org/immersiveboats/
