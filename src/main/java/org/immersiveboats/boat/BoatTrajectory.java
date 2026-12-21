@@ -205,14 +205,16 @@ final class BoatTrajectory {
         if (!pathLoaded(storage, collisionBoxes.full(), position, travel)) {
             return null;
         }
-        var result = new CollisionResult();
-        result.getConfig().setCollideWithDamageBlocks(false);
+        var result = collisionBoxes.beginDrift(clearSupportOverlap);
+        boolean slid = false;
         DriftHit firstHit = null;
         var boxes = collisionBoxes.boxes(clearSupportOverlap);
         for (var box : boxes) {
             CollisionModule.findCollisions(box, position, travel, true, result, commands);
+            slid |= result.isSliding;
             firstHit = DriftHit.nearest(firstHit, result.getFirstBlockCollision(), box);
         }
+        collisionBoxes.finishDrift(result, firstHit != null || slid);
         double fraction = firstHit == null ? 1 : Math.clamp(firstHit.start - 0.001, 0, 1);
         double npcTravelLimit = firstHit == null ? 1 : firstHit.start;
         return new DriftPath(boxes, travel, fraction, npcTravelLimit, firstHit);

@@ -52,6 +52,35 @@ public final class BoatControllerChecks {
         }
     }
 
+    private static void checkDriftResultReuse() {
+        var bounds = new Box(-0.9, 0, -1.08, 0.9, 0.5, 2);
+        var hull = new BoatCollisionBoxes(bounds, 0);
+        var first = hull.beginDrift(true);
+        first.getConfig().setCollideWithDamageBlocks(true);
+        first.getConfig().extraBlockCollisionFilter = config -> false;
+        hull.finishDrift(first, false);
+        hull.full();
+        if (new BoatCollisionBoxes(bounds, 0).beginDrift(true) == first
+                || hull.turned(1).beginDrift(true) == first) {
+            throw new AssertionError("A drift result must stay with its boat and heading");
+        }
+        var reused = hull.beginDrift(true);
+        if (reused != first || reused.getConfig().isCollidingWithDamageBlocks()
+                || reused.getConfig().extraBlockCollisionFilter != null) {
+            throw new AssertionError("A clear sweep must reuse a clean drift result");
+        }
+        hull.finishDrift(reused, false);
+        var lowered = hull.beginDrift(false);
+        if (lowered == reused) throw new AssertionError("Changing keel clearance must invalidate the result");
+        lowered.newCollision().collisionStart = 0.5;
+        hull.finishDrift(lowered, true);
+        var sliding = hull.beginDrift(false);
+        if (sliding == lowered) throw new AssertionError("A block hit must retire the drift result");
+        sliding.isSliding = true;
+        hull.finishDrift(sliding, true);
+        if (hull.beginDrift(false) == sliding) throw new AssertionError("A slide must retire the drift result");
+    }
+
     private static void checkHullBoxReuse() {
         var bounds = new Box(-0.9, -0.25, -1.08, 0.9, 0.5, 2);
         var state = new BoatInertiaSystem.Inertia();
@@ -115,6 +144,7 @@ public final class BoatControllerChecks {
         checkLavaHeights();
         checkSectionReuse();
         checkHullBoxReuse();
+        checkDriftResultReuse();
         checkBurnHullReuse();
         var registry = new ComponentRegistry<EntityStore>();
         var store = registry.addStore(createTestEntityStore(), new EmptyResourceStorage());

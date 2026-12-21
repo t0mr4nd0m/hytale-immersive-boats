@@ -2,6 +2,7 @@ package org.immersiveboats.boat;
 
 import com.hypixel.hytale.builtin.mounts.interactions.SpawnBoatInteraction;
 import com.hypixel.hytale.math.shape.Box;
+import com.hypixel.hytale.server.core.modules.collision.CollisionResult;
 
 /** Local geometry for one boat while its bounds and heading remain unchanged. */
 final class BoatCollisionBoxes {
@@ -10,6 +11,8 @@ final class BoatCollisionBoxes {
     final BoatHull hull;
     private Box[] boxes;
     private boolean raised;
+    private CollisionResult cachedDrift;
+    private boolean driftRaised;
 
     BoatCollisionBoxes(Box bounds, float yaw) {
         this.bounds = bounds;
@@ -19,6 +22,24 @@ final class BoatCollisionBoxes {
 
     BoatCollisionBoxes turned(float nextYaw) {
         return new BoatCollisionBoxes(bounds, nextYaw);
+    }
+
+    CollisionResult beginDrift(boolean clearSupportOverlap) {
+        // Other probes call full() between drifts, so compare the two drift heights directly.
+        var result = driftRaised == clearSupportOverlap ? cachedDrift : null;
+        cachedDrift = null;
+        driftRaised = clearSupportOverlap;
+        if (result == null) result = new CollisionResult();
+        result.getConfig().setCollideWithDamageBlocks(false);
+        return result;
+    }
+
+    void finishDrift(CollisionResult result, boolean hadContact) {
+        // reset() clears the hit lists but leaves slide state on the result.
+        if (hadContact) return;
+        result.reset();
+        result.getConfig().clear();
+        cachedDrift = result;
     }
 
     Box[] full() {
