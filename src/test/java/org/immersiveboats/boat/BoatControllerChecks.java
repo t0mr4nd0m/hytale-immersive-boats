@@ -167,7 +167,36 @@ public final class BoatControllerChecks {
         }
     }
 
-    static void main() {
+    private static void expect(String scenario, boolean expected, boolean actual) {
+        if (actual != expected) {
+            throw new AssertionError(scenario + " expected " + expected + ", got " + actual);
+        }
+    }
+
+    private static void checkBoatCamera() {
+        var pilot = new BoatCameraSystem.State();
+        var passenger = new BoatCameraSystem.State();
+        if (pilot.shouldRelease(true, true, 0)
+                || pilot.shouldRelease(true, false, 100)
+                || pilot.shouldRelease(true, false, 1_500_000_099L)
+                || !pilot.shouldRelease(true, false, 1_500_000_100L)
+                || passenger.shouldRelease(true, false, 1_500_000_100L)) {
+            throw new AssertionError("Each rider needs a separate 1.5 second dismount delay.");
+        }
+        var copy = passenger.clone();
+        if (passenger.shouldRelease(true, true, 2_000_000_000L)
+                || passenger.shouldRelease(true, false, 3_000_000_100L)
+                || !copy.shouldRelease(true, false, 3_000_000_100L)
+                || !passenger.shouldRelease(true, false, 4_500_000_100L)) {
+            throw new AssertionError("Remounting must cancel the previous camera delay.");
+        }
+        expect("Disabling the camera while aboard releases it immediately", true,
+                new BoatCameraSystem.State().shouldRelease(false, true, 0));
+    }
+
+    static void main() throws java.io.IOException {
+        checkBoatCamera();
+        org.immersiveboats.settings.BoatCameraSettingsChecks.run();
         checkLavaHeights();
         checkSectionReuse();
         checkEnvironmentReuse();
@@ -240,17 +269,17 @@ public final class BoatControllerChecks {
                     || BoatControllerHandoff.hasServerControl(nextPilot, nextPilot, boat, store.getComponent(nextPilot, mountType))) {
                 throw new AssertionError("Changing to a passenger seat must not grant control or restore the driver controller.");
             }
-            if (!BoatDismountSystem.canClearRider(boat, serverMount)
-                    || !BoatDismountSystem.canClearRider(boat, null)
-                    || BoatDismountSystem.canClearRider(boat, store.getComponent(firstPilot, mountType))) {
-                throw new AssertionError("Destroying a boat must stop rowing before or after dismount, but never on another mount.");
-            }
+            expect("Stop rowing before dismount", true, BoatDismountSystem.canClearRider(boat, serverMount));
+            expect("Leave another mount's animation alone", false,
+                    BoatDismountSystem.canClearRider(boat, store.getComponent(firstPilot, mountType)));
             store.removeEntity(boat, RemoveReason.REMOVE);
             if (!BoatDismountSystem.finishDismount(store, mountType, nextPilot, boat)
                     || store.getComponent(nextPilot, mountType) != null
                     || !BoatDismountSystem.finishDismount(store, mountType, nextPilot, boat)) {
                 throw new AssertionError("Boat removal must release passengers even if native cleanup already ran.");
             }
+            expect("Stop rowing after dismount", true,
+                    BoatDismountSystem.canClearRider(boat, store.getComponent(nextPilot, mountType)));
             if (BoatDismountSystem.finishDismount(store, mountType, firstPilot, boat)
                     || !BoatControllerHandoff.isDriverMount(store.getComponent(firstPilot, mountType), otherBoat)) {
                 throw new AssertionError("A late dismount must leave another boat's driver attached.");
@@ -539,7 +568,7 @@ public final class BoatControllerChecks {
         var updates = new ArrayList<Update>();
         var animations = new BoatAnimations();
         BoatAnimations.RiderAnimationSender send =
-                (commands, pilot, animation) -> updates.add(new Update(pilot, animation));
+                (_, pilot, animation) -> updates.add(new Update(pilot, animation));
         animations.updateRiderAnimation(null, firstPilot, firstPilot, "RowForward", send);
         animations.updateRiderAnimation(null, firstPilot, firstPilot, "RowForward", send);
         if (!updates.equals(List.of(new Update(firstPilot, "RowForward")))) {

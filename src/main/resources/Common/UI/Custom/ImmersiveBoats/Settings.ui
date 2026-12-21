@@ -133,6 +133,11 @@ $C.@PageOverlay {
         }
 
         @SettingRow {
+          @SettingLabel #AutoBoatCameraLabel {}
+          $C.@CheckBox #AutoBoatCamera { Anchor: (Width: 22, Height: 22, Right: 12); }
+        }
+
+        @SettingRow {
           @SettingLabel #OpacityLabel {}
           @Percentage #Opacity {}
         }

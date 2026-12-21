@@ -14,11 +14,12 @@ import java.util.logging.Level;
 
 public final class BoatPlayerSettings {
     public static final int MAX_PERCENT = 100;
-    static final Values DEFAULTS = new Values(MAX_PERCENT, LandInteraction.PICK_UP, true);
+    static final Values DEFAULTS = new Values(MAX_PERCENT, LandInteraction.PICK_UP, true, true);
     private static final HytaleLogger LOGGER = HytaleLogger.forEnclosingClass();
     private static final String OPACITY = "foam-opacity";
     private static final String LAND_INTERACTION = "land-interaction";
     private static final String HIDE_DRIVER_HELD_ITEMS = "hide-driver-held-items";
+    private static final String AUTO_BOAT_CAMERA = "auto-boat-camera";
     private static final String SUFFIX = ".properties";
 
     private final Path playersDirectory;
@@ -88,7 +89,8 @@ public final class BoatPlayerSettings {
         var interaction = LandInteraction.parse(properties.getProperty(LAND_INTERACTION));
         return new Values(percent(properties.getProperty(OPACITY)),
                 interaction == null ? DEFAULTS.interaction() : interaction,
-                !"false".equalsIgnoreCase(properties.getProperty(HIDE_DRIVER_HELD_ITEMS)));
+                !"false".equalsIgnoreCase(properties.getProperty(HIDE_DRIVER_HELD_ITEMS)),
+                !"false".equalsIgnoreCase(properties.getProperty(AUTO_BOAT_CAMERA)));
     }
 
     private static int percent(String value) {
@@ -105,6 +107,7 @@ public final class BoatPlayerSettings {
         properties.setProperty(OPACITY, Integer.toString(updated.opacity()));
         properties.setProperty(LAND_INTERACTION, updated.interaction().argument());
         properties.setProperty(HIDE_DRIVER_HELD_ITEMS, Boolean.toString(updated.hideDriverHeldItems()));
+        properties.setProperty(AUTO_BOAT_CAMERA, Boolean.toString(updated.autoBoatCamera()));
         Files.createDirectories(playersDirectory);
         var temporary = Files.createTempFile(playersDirectory, file.getFileName() + "-", ".tmp");
         try {
@@ -117,6 +120,6 @@ public final class BoatPlayerSettings {
         }
     }
 
-    public record Values(int opacity, LandInteraction interaction, boolean hideDriverHeldItems) {
+    public record Values(int opacity, LandInteraction interaction, boolean hideDriverHeldItems, boolean autoBoatCamera) {
     }
 }

@@ -4,6 +4,7 @@ import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 
 import org.immersiveboats.boat.BoatBurnSystem;
+import org.immersiveboats.boat.BoatCameraSystem;
 import org.immersiveboats.boat.BoatDebugSystem;
 import org.immersiveboats.boat.BoatDismountSystem;
 import org.immersiveboats.boat.BoatHullRefreshSystem;
@@ -70,6 +71,8 @@ public class Plugin extends JavaPlugin {
         var hiddenHeldItems = registry.registerComponent(BoatRiderEquipmentSystem.HiddenHeldItems.class,
                 BoatRiderEquipmentSystem.HiddenHeldItems::new);
         registry.registerSystem(new BoatRiderEquipmentSystem(hiddenHeldItems, playerSettings));
+        var camera = registry.registerComponent(BoatCameraSystem.State.class, BoatCameraSystem.State::new);
+        registry.registerSystem(new BoatCameraSystem(camera, playerSettings));
     }
 
     @Override

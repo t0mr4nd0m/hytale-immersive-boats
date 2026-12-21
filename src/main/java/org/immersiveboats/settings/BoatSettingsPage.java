@@ -65,6 +65,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#InteractionLabel.Text", Message.translation(TRANSLATIONS + "interaction"));
         commands.set("#InteractionLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.mode"));
         commands.set("#HideDriverHeldItemsLabel.Text", Message.translation(TRANSLATIONS + "hideDriverHeldItems"));
+        commands.set("#AutoBoatCameraLabel.Text", Message.translation(TRANSLATIONS + "autoBoatCamera"));
         initialPhysics = physics.state();
         editingPhysics = canEditPhysics();
         commands.set("#PhysicsHeading.Text", Message.translation(TRANSLATIONS + "physicsHeading"));
@@ -130,7 +131,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         var apply = EventData.of("Action", "apply")
                 .append("@Opacity", "#Opacity.Value")
                 .append("@Mode", "#Mode.Value")
-                .append("@HideDriverHeldItems", "#HideDriverHeldItems.Value");
+                .append("@HideDriverHeldItems", "#HideDriverHeldItems.Value")
+                .append("@AutoBoatCamera", "#AutoBoatCamera.Value");
         if (editingPhysics) {
             var dependencies = EventData.of("Action", "dependencies")
                     .append("@EnhancedPhysics", "#EnhancedPhysics.Value")
@@ -249,6 +251,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     private void setValues(UICommandBuilder commands, BoatPlayerSettings.Values preferences,
                            BoatPhysicsSettings.State physicsValues) {
         commands.set("#HideDriverHeldItems.Value", preferences.hideDriverHeldItems());
+        commands.set("#AutoBoatCamera.Value", preferences.autoBoatCamera());
         commands.set("#Opacity.Value", preferences.opacity());
         commands.set("#Mode.Value", preferences.interaction().argument());
         if (editingPhysics) {
@@ -339,7 +342,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         if (mode == null) {
             return "invalidMode";
         }
-        if (input.hideDriverHeldItems == null) {
+        if (input.hideDriverHeldItems == null || input.autoBoatCamera == null) {
             return "invalidAction";
         }
         var submittedPhysics = initialPhysics;
@@ -389,7 +392,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         if (changePhysics && !canEditPhysics()) {
             return "physicsPermission";
         }
-        var submittedPreferences = new BoatPlayerSettings.Values(input.opacity, mode, input.hideDriverHeldItems);
+        var submittedPreferences = new BoatPlayerSettings.Values(input.opacity, mode, input.hideDriverHeldItems,
+                input.autoBoatCamera);
         boolean playerSaveFailed = false;
         if (!submittedPreferences.equals(lastSavedPreferences)) {
             try {
@@ -464,6 +468,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                         data -> data.mode).add()
                 .append(new KeyedCodec<>("@HideDriverHeldItems", Codec.BOOLEAN),
                         (data, value) -> data.hideDriverHeldItems = value, data -> data.hideDriverHeldItems).add()
+                .append(new KeyedCodec<>("@AutoBoatCamera", Codec.BOOLEAN),
+                        (data, value) -> data.autoBoatCamera = value, data -> data.autoBoatCamera).add()
                 .append(new KeyedCodec<>("@EnhancedPhysics", Codec.BOOLEAN),
                         (data, value) -> data.enhancedPhysics = value, data -> data.enhancedPhysics).add()
                 .append(new KeyedCodec<>("@IceEnabled", Codec.BOOLEAN),
@@ -518,6 +524,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         private Integer opacity;
         private String mode;
         private Boolean hideDriverHeldItems;
+        private Boolean autoBoatCamera;
         private Boolean enhancedPhysics;
         private Boolean iceEnabled;
         private Integer iceAcceleration;

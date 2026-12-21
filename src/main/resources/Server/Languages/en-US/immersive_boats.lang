@@ -31,6 +31,7 @@ settings.title = Immersive Boats Settings
 settings.playerHeading = Player settings
 settings.opacity = Foam opacity (%)
 settings.hideDriverHeldItems = Hide held items while driving
+settings.autoBoatCamera = Third-person camera on boats
 settings.interaction = Interaction with stranded boats
 settings.mode.board = BOARD
 settings.mode.pick-up = PICK UP

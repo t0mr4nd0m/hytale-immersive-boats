@@ -2,6 +2,10 @@
 
 ## 1.0.4
 
+### Features
+
+- Add automatic third-person camera when boarding boats.
+
 ### Fixes
 - fix: allow grounded boats to turn parallel to the shoreline
 - fix: shoreline steering lockups when moving forward or backward

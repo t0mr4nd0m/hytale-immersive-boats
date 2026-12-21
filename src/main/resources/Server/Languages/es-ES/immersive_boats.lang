@@ -33,6 +33,7 @@ settings.serverHeading = Ajustes del servidor
 settings.serverReadOnly = Sólo un administrador del servidor puede modificar estos ajustes.
 settings.opacity = Opacidad de la espuma (%)
 settings.hideDriverHeldItems = Ocultar objetos al conducir
+settings.autoBoatCamera = Tercera persona en bote
 settings.physics = Activar física de Immersive Boats
 settings.physicsDescription = Controla la inercia, las colisiones, las embestidas, la combustión en lava y el movimiento en barro húmedo, hielo y tierra. También permite desmontar al caer. Al desactivarla, se usa la física de Hytale y se mantienen los ajustes del jugador.
 settings.iceHeading = MOVIMIENTO SOBRE HIELO

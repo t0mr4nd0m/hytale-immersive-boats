@@ -94,7 +94,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ## ⚙️ Configuration
 
-Open `/boat_settings` to choose how you interact with stranded boats, hide held items while driving, and adjust foam opacity. Hover over setting labels for help.
+Open `/boat_settings` to choose how you interact with stranded boats, hide held items while driving, auto-switch to 3rd person view and adjust foam opacity. Hover over setting labels for help.
 
 <img src="assets/config-player.png" alt="Player settings"/>
 
