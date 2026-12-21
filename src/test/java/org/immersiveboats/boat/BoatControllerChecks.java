@@ -173,6 +173,23 @@ public final class BoatControllerChecks {
         }
     }
 
+    private static void checkHiddenHeldItems() {
+        var hands = new BoatRiderEquipmentSystem.HiddenHeldItems();
+        expect("Empty hands need no updates", false, hands.refreshHands(null, null, 0.1f));
+        expect("Pickup into the selected slot hides equipment immediately", true, hands.refreshHands("Wood", null, 0.1f));
+        expect("Wait for the client inventory update", false, hands.refreshHands("Wood", null, 0.1f));
+        var copy = hands.clone();
+        expect("Replacement restarts the delay", true, hands.refreshHands("Stone", null, 0.1f));
+        expect("Previous pickup cannot trigger an early refresh", false, hands.refreshHands("Stone", null, 0.1f));
+        expect("Cloning preserves the outstanding refresh", true, copy.refreshHands("Wood", null, 0.06f));
+        expect("Reapply hiding after the pickup", true, hands.refreshHands("Stone", null, 0.06f));
+        expect("Do not resend every tick", false, hands.refreshHands("Stone", null, 1));
+        expect("Utility hand changes are also hidden", true, hands.refreshHands("Stone", "Torch", 0.1f));
+        expect("Clear both hands", true, hands.refreshHands(null, null, 0.1f));
+        expect("Empty hands cancel pending updates", false, hands.refreshHands(null, null, 1));
+        expect("Picking up the same item again refreshes equipment", true, hands.refreshHands("Stone", null, 0.1f));
+    }
+
     private static void checkBoatCamera() {
         var pilot = new BoatCameraSystem.State();
         var passenger = new BoatCameraSystem.State();
@@ -195,6 +212,7 @@ public final class BoatControllerChecks {
     }
 
     static void main() throws java.io.IOException {
+        checkHiddenHeldItems();
         checkBoatCamera();
         org.immersiveboats.settings.BoatCameraSettingsChecks.run();
         checkLavaHeights();

@@ -10,6 +10,7 @@
 - fix: allow grounded boats to turn parallel to the shoreline
 - fix: shoreline steering lockups when moving forward or backward
 - fix: stop rider rowing animation when a boat is destroyed
+- fix: keep held items hidden when picking up items while driving a boat
 
 ### Performance
 - Safely reuse CollisionResult across boat drift calculations
