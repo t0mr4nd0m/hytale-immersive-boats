@@ -250,6 +250,10 @@ Maven resolves the API from the Hytale release repository. The server provides t
 
 These ideas are under consideration for future releases. None has a target version yet.
 
+- **Performance optimizations - phase 2.** In v1.0.3 I already did some performance optimizations, but there are still some room for more. 
+- **Moving on land - Default speed.** Currently moving on land is faster than moving on wet mud. This needs to be fixed.
+- **3rd person view.** Add an option to be able to automatically switching to third person view when player board a boat and vice versa.
+- **Moving on land - VFX.** Add visual effects to boats when moving on land.
 - **Player collisions.** Let server admins decide whether moving boats can knock other players back, including swimmers. This would be separate from players pushing empty boats.
 - **Configurable player damage.** If player collisions are enabled, let admins choose whether impacts deal damage and how much. Both knockback and damage would respect the server’s PvP rules.
 
