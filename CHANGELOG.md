@@ -12,6 +12,7 @@
 - Reuse BoatEnvironment instances across boat updates
 - Eliminate temporary lambda allocations in boat lava checks
 - Reuse BoatEnvironment.Contact instances across ticks
+- Eliminate temporary lambdas in BoatAnimations
 
 ## 1.0.3
 

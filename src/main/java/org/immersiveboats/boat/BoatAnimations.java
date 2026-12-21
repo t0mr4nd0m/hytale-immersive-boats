@@ -12,9 +12,15 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
 import java.util.Objects;
-import java.util.function.BiConsumer;
 
 final class BoatAnimations {
+    @FunctionalInterface
+    interface RiderAnimationSender {
+        void send(ComponentAccessor<EntityStore> commands, Ref<EntityStore> rider, String animation);
+    }
+
+    private static final RiderAnimationSender RIDER_SENDER = BoatAnimations::sendRiderAnimation;
+
     private String boatAnimation;
     private String riderAnimation;
 
@@ -31,7 +37,7 @@ final class BoatAnimations {
 
     void clear(ComponentAccessor<EntityStore> commands, Ref<EntityStore> boat, Ref<EntityStore> serverDriver) {
         updateBoatAnimation(commands, boat, null);
-        updateRiderAnimation(serverDriver, null, null, (rider, animation) -> sendRiderAnimation(commands, rider, animation));
+        updateRiderAnimation(commands, serverDriver, null, null, RIDER_SENDER);
     }
 
     void update(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Ref<EntityStore> driver,
@@ -51,8 +57,7 @@ final class BoatAnimations {
                 riderAnimation = riderRowingAnimation(animation);
             }
         }
-        updateRiderAnimation(serverDriver, riderAnimation == null ? null : driver, riderAnimation,
-                (rider, animation) -> sendRiderAnimation(commands, rider, animation));
+        updateRiderAnimation(commands, serverDriver, riderAnimation == null ? null : driver, riderAnimation, RIDER_SENDER);
     }
 
     static String rowingAnimation(int throttle, int turn, boolean sprinting) {
@@ -75,16 +80,16 @@ final class BoatAnimations {
         };
     }
 
-    void updateRiderAnimation(Ref<EntityStore> serverDriver, Ref<EntityStore> rider, String animation,
-                              BiConsumer<Ref<EntityStore>, String> send) {
+    void updateRiderAnimation(ComponentAccessor<EntityStore> commands, Ref<EntityStore> serverDriver,
+                              Ref<EntityStore> rider, String animation, RiderAnimationSender sender) {
         if (Objects.equals(serverDriver, rider) && Objects.equals(riderAnimation, animation)) {
             return;
         }
         if (riderAnimation != null && !Objects.equals(serverDriver, rider) && serverDriver != null) {
-            send.accept(serverDriver, null);
+            sender.send(commands, serverDriver, null);
         }
         if (rider != null) {
-            send.accept(rider, animation);
+            sender.send(commands, rider, animation);
         }
         riderAnimation = animation;
     }

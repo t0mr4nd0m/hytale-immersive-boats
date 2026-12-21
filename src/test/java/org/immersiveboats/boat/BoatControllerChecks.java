@@ -533,19 +533,23 @@ public final class BoatControllerChecks {
         record Update(Ref<EntityStore> pilot, String animation) {}
         var updates = new ArrayList<Update>();
         var animations = new BoatAnimations();
-        java.util.function.BiConsumer<Ref<EntityStore>, String> send =
-                (pilot, animation) -> updates.add(new Update(pilot, animation));
-        animations.updateRiderAnimation(firstPilot, firstPilot, "RowForward", send);
+        BoatAnimations.RiderAnimationSender send =
+                (commands, pilot, animation) -> updates.add(new Update(pilot, animation));
+        animations.updateRiderAnimation(null, firstPilot, firstPilot, "RowForward", send);
+        animations.updateRiderAnimation(null, firstPilot, firstPilot, "RowForward", send);
+        if (!updates.equals(List.of(new Update(firstPilot, "RowForward")))) {
+            throw new AssertionError("An unchanged rowing animation must not be sent twice.");
+        }
         updates.clear();
-        animations.updateRiderAnimation(firstPilot, nextPilot, "RowForward", send);
+        animations.updateRiderAnimation(null, firstPilot, nextPilot, "RowForward", send);
         if (!updates.equals(List.of(new Update(firstPilot, null), new Update(nextPilot, "RowForward")))) {
             throw new AssertionError("The previous pilot must stop rowing when the driver changes.");
         }
         updates.clear();
         // The hull reaches fluid after rowing starts. Stop before releasing the driver.
-        animations.updateRiderAnimation(nextPilot, null, null, send);
-        animations.updateRiderAnimation(nextPilot, null, null, send);
-        animations.updateRiderAnimation(null, null, null, send);
+        animations.updateRiderAnimation(null, nextPilot, null, null, send);
+        animations.updateRiderAnimation(null, nextPilot, null, null, send);
+        animations.updateRiderAnimation(null, null, null, null, send);
         if (!updates.equals(List.of(new Update(nextPilot, null)))) {
             throw new AssertionError("Returning to Boat and then dismounting must stop rowing exactly once.");
         }
