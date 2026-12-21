@@ -5,6 +5,7 @@
 ### Fixes
 - fix: allow grounded boats to turn parallel to the shoreline
 - fix: shoreline steering lockups when moving forward or backward
+- fix: stop rider rowing animation when a boat is destroyed
 
 ### Performance
 - Safely reuse CollisionResult across boat drift calculations

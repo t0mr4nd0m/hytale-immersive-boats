@@ -37,6 +37,10 @@ final class BoatAnimations {
 
     void clear(ComponentAccessor<EntityStore> commands, Ref<EntityStore> boat, Ref<EntityStore> serverDriver) {
         updateBoatAnimation(commands, boat, null);
+        clearRider(commands, serverDriver);
+    }
+
+    void clearRider(ComponentAccessor<EntityStore> commands, Ref<EntityStore> serverDriver) {
         updateRiderAnimation(commands, serverDriver, null, null, RIDER_SENDER);
     }
 

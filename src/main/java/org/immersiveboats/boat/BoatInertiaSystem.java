@@ -914,6 +914,10 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             animations.clear(store, boat, serverDriver);
         }
 
+        void stopRiderOnRemoval(Store<EntityStore> store) {
+            animations.clearRider(store, serverDriver);
+        }
+
         @Nullable
         Ref<EntityStore> refreshDriver() {
             return refreshDriver;

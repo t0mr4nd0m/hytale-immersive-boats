@@ -63,7 +63,7 @@ public class Plugin extends JavaPlugin {
         var burning = registry.registerComponent(BoatBurnSystem.Burning.class, "ImmersiveBoats_BurningBoat",
                 BoatBurnSystem.Burning.CODEC);
         registry.registerSystem(new BoatBurnSystem(burning, inertia, physics));
-        registry.registerSystem(new BoatDismountSystem());
+        registry.registerSystem(new BoatDismountSystem(inertia));
         var pickup = new BoatPickupSystem(playerSettings, physics, burning);
         registry.registerSystem(pickup);
         registry.registerSystem(new BoatDebugSystem(debug, physics, pickup));

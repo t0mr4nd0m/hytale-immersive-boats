@@ -240,6 +240,11 @@ public final class BoatControllerChecks {
                     || BoatControllerHandoff.hasServerControl(nextPilot, nextPilot, boat, store.getComponent(nextPilot, mountType))) {
                 throw new AssertionError("Changing to a passenger seat must not grant control or restore the driver controller.");
             }
+            if (!BoatDismountSystem.canClearRider(boat, serverMount)
+                    || !BoatDismountSystem.canClearRider(boat, null)
+                    || BoatDismountSystem.canClearRider(boat, store.getComponent(firstPilot, mountType))) {
+                throw new AssertionError("Destroying a boat must stop rowing before or after dismount, but never on another mount.");
+            }
             store.removeEntity(boat, RemoveReason.REMOVE);
             if (!BoatDismountSystem.finishDismount(store, mountType, nextPilot, boat)
                     || store.getComponent(nextPilot, mountType) != null

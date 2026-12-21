@@ -23,11 +23,15 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 public final class BoatDismountSystem extends RefSystem<EntityStore> {
-    private final Query<EntityStore> query = Query.and(BoatComponent.getComponentType(), MountedByComponent.getComponentType());
+    private final ComponentType<EntityStore, BoatInertiaSystem.Inertia> inertia;
+
+    public BoatDismountSystem(ComponentType<EntityStore, BoatInertiaSystem.Inertia> inertia) {
+        this.inertia = inertia;
+    }
 
     @Override
     public Query<EntityStore> getQuery() {
-        return query;
+        return BoatComponent.getComponentType();
     }
 
     @Override
@@ -38,8 +42,16 @@ public final class BoatDismountSystem extends RefSystem<EntityStore> {
     @Override
     public void onEntityRemove(@Nonnull Ref<EntityStore> boat, @Nonnull RemoveReason reason,
                                @Nonnull Store<EntityStore> store, @Nonnull CommandBuffer<EntityStore> commands) {
-        // Native damage can destroy a boat before the burn timer reaches ignition.
         if (reason != RemoveReason.REMOVE) return;
+        // A destroyed boat gets no further animation tick, even if native dismount has already run.
+        var state = store.getComponent(boat, inertia);
+        var driver = state == null ? null : state.serverDriver();
+        if (driver != null && driver.isValid() && driver.getStore() == store) {
+            var mount = store.getComponent(driver, MountedComponent.getComponentType());
+            if (canClearRider(boat, mount)) {
+                state.stopRiderOnRemoval(store);
+            }
+        }
         var riders = store.getComponent(boat, MountedByComponent.getComponentType());
         if (riders == null) return;
         var networkId = store.getComponent(boat, NetworkId.getComponentType());
@@ -50,6 +62,10 @@ public final class BoatDismountSystem extends RefSystem<EntityStore> {
                 notifyRider(store, boat, rider, networkId);
             }
         }
+    }
+
+    static boolean canClearRider(Ref<EntityStore> boat, @Nullable MountedComponent mount) {
+        return mount == null || boat.equals(mount.getMountedToEntity());
     }
 
     static void notifyRider(Store<EntityStore> store, Ref<EntityStore> boat, Ref<EntityStore> rider,
