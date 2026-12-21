@@ -95,7 +95,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ## ⚙️ Configuration
 
-Open `/boat_settings` to choose how you interact with stranded boats, hide held items while driving, auto-switch to 3rd person view and adjust foam and ground trail opacity independently. Set ground trail opacity to 0 to hide tracks or 100 for the default effect. Hover over setting labels for help.
+Open `/boat_settings` to choose how you interact with stranded boats, hide held items while driving, auto-switch to 3rd person view and adjust foam and ground trail opacity independently. Ground trail opacity defaults to 50%. Set it to 0 to hide tracks or 100 for full intensity. Hover over setting labels for help.
 
 <img src="assets/config-player.png" alt="Player settings"/>
 

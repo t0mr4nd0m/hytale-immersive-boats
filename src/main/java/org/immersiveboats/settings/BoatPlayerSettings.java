@@ -14,7 +14,7 @@ import java.util.logging.Level;
 
 public final class BoatPlayerSettings {
     public static final int MAX_PERCENT = 100;
-    static final Values DEFAULTS = new Values(MAX_PERCENT, LandInteraction.PICK_UP, true, true, MAX_PERCENT);
+    static final Values DEFAULTS = new Values(MAX_PERCENT, LandInteraction.PICK_UP, true, true, 50);
     private static final HytaleLogger LOGGER = HytaleLogger.forEnclosingClass();
     private static final String OPACITY = "foam-opacity";
     private static final String TRAIL_OPACITY = "ground-trail-opacity";
@@ -88,19 +88,19 @@ public final class BoatPlayerSettings {
 
     private static Values decode(Properties properties) {
         var interaction = LandInteraction.parse(properties.getProperty(LAND_INTERACTION));
-        return new Values(percent(properties.getProperty(OPACITY)),
+        return new Values(percent(properties.getProperty(OPACITY), DEFAULTS.opacity()),
                 interaction == null ? DEFAULTS.interaction() : interaction,
                 !"false".equalsIgnoreCase(properties.getProperty(HIDE_DRIVER_HELD_ITEMS)),
                 !"false".equalsIgnoreCase(properties.getProperty(AUTO_BOAT_CAMERA)),
-                percent(properties.getProperty(TRAIL_OPACITY)));
+                percent(properties.getProperty(TRAIL_OPACITY), DEFAULTS.trailOpacity()));
     }
 
-    private static int percent(String value) {
+    private static int percent(String value, int fallback) {
         try {
             int parsed = Integer.parseInt(value);
-            return parsed >= 0 && parsed <= MAX_PERCENT ? parsed : MAX_PERCENT;
+            return parsed >= 0 && parsed <= MAX_PERCENT ? parsed : fallback;
         } catch (NumberFormatException e) {
-            return MAX_PERCENT;
+            return fallback;
         }
     }
 

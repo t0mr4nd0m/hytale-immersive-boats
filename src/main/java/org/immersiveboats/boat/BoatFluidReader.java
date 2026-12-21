@@ -96,16 +96,21 @@ final class BoatFluidReader implements BoatTrajectory.Storage, BoatGroundTrail.T
         return ref != null && chunks.getStore().getComponent(ref, BlockSection.getComponentType()) != null;
     }
 
+    @Nullable
+    BlockType trailBlock(int bx, int by, int bz) {
+        var ref = sectionAt(bx, by, bz);
+        if (ref == null) return null;
+        var blocks = chunks.getStore().getComponent(ref, BlockSection.getComponentType());
+        return blocks == null ? null : BlockType.getAssetMap().getAsset(blocks.get(bx, by, bz));
+    }
+
     // Sample only loaded terrain at the keel. A fluid covering the imprint takes precedence.
     @Override
     public double trailSurface(double x, double keel, double z) {
         int bx = (int) Math.floor(x);
         int by = (int) Math.floor(keel - BoatGroundTrail.TOLERANCE);
         int bz = (int) Math.floor(z);
-        var ref = sectionAt(bx, by, bz);
-        if (ref == null) return Double.NaN;
-        var blocks = chunks.getStore().getComponent(ref, BlockSection.getComponentType());
-        var block = blocks == null ? null : BlockType.getAssetMap().getAsset(blocks.get(bx, by, bz));
+        var block = trailBlock(bx, by, bz);
         if (block == null) return Double.NaN;
         double surface = BoatGroundTrail.surface(by, keel, block.getGroup(), block.getBlockSoundSetId(), block.getHitboxType());
         if (Double.isNaN(surface)) return Double.NaN;

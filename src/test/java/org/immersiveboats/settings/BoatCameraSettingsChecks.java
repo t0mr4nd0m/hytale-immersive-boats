@@ -16,7 +16,7 @@ public final class BoatCameraSettingsChecks {
             Files.writeString(file, "foam-opacity=50\nland-interaction=board\nhide-driver-held-items=false\n");
             var settings = new BoatPlayerSettings(root);
             settings.load();
-            if (!settings.get(player).equals(new BoatPlayerSettings.Values(50, LandInteraction.BOARD, false, true, 100))) {
+            if (!settings.get(player).equals(new BoatPlayerSettings.Values(50, LandInteraction.BOARD, false, true, 50))) {
                 throw new AssertionError("Older preferences must enable the boat camera without changing other settings.");
             }
             var disabled = new BoatPlayerSettings.Values(50, LandInteraction.BOARD, false, false, 0);
@@ -24,7 +24,8 @@ public final class BoatCameraSettingsChecks {
             var reloaded = new BoatPlayerSettings(root);
             reloaded.load();
             var other = reloaded.get(UUID.randomUUID());
-            if (!reloaded.get(player).equals(disabled) || !other.autoBoatCamera() || other.trailOpacity() != 100) {
+            if (!reloaded.get(player).equals(disabled) || !other.autoBoatCamera()
+                    || other.trailOpacity() != 50 || other.opacity() != 100) {
                 throw new AssertionError("Camera and trail preferences must persist independently per player.");
             }
             System.out.println("Passed boat camera timing and preference scenarios.");

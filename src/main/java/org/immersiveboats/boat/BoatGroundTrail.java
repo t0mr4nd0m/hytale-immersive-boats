@@ -11,6 +11,7 @@ final class BoatGroundTrail {
     static final double TOLERANCE = 0.04;
     static final double SPACING = 0.15;
     private static final double ABOVE_GROUND = 0.015;
+    private static final String TRAIL = "ImmersiveBoats_Boat_Ground_Trail";
 
     private BoatGroundTrail() {}
 
@@ -59,8 +60,27 @@ final class BoatGroundTrail {
             double angle = yaw - turn * fraction;
             var hull = BoatHull.forBoat(bounds, angle);
             var mark = imprint(terrain, hull, x, keel, z, dx, dz);
-            if (mark != null) wake.spawnTrail(mark, (float) angle, (float) hull.baseWidth(), commands);
+            if (mark == null) continue;
+            var block = terrain.trailBlock((int) Math.floor(mark.x), (int) Math.floor(keel - TOLERANCE),
+                    (int) Math.floor(mark.z));
+            if (block == null) continue;
+            var effect = effect(block.getGroup(), block.getId());
+            wake.spawn(mark, (float) angle, (float) hull.baseWidth(), effect, commands);
         }
+    }
+
+    static String effect(@Nullable String group, String blockId) {
+        return switch (group) {
+            case "Snow" -> TRAIL + "_Snow";
+            case "Sand" -> switch (blockId) {
+                case "Soil_Sand_Red" -> TRAIL + "_RedSand";
+                case "Soil_Sand_Ashen" -> TRAIL + "_Ash";
+                default -> TRAIL + "_Sand";
+            };
+            case "Grass" -> TRAIL + "_Grass";
+            case "Dirt" -> TRAIL + "_Dirt";
+            case null, default -> TRAIL;
+        };
     }
 
     @Nullable
@@ -70,8 +90,10 @@ final class BoatGroundTrail {
         double end = hull.z() - Math.copySign(hull.halfLength(), forward);
         x += hull.x() * hull.cos() + end * hull.sin();
         z += end * hull.cos() - hull.x() * hull.sin();
-        double sideX = hull.baseWidth() * 0.33 * hull.cos();
-        double sideZ = -hull.baseWidth() * 0.33 * hull.sin();
+        // Groove centers are 13 pixels apart on the 32-pixel trail texture.
+        double halfSpacing = hull.baseWidth() * (6.5 / 32);
+        double sideX = halfSpacing * hull.cos();
+        double sideZ = -halfSpacing * hull.sin();
         double top = terrain.trailSurface(x, keel, z);
         if (Double.isNaN(top) || terrain.trailSurface(x + sideX, keel, z + sideZ) != top
                 || terrain.trailSurface(x - sideX, keel, z - sideZ) != top) return null;

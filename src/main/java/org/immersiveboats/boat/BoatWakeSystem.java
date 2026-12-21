@@ -24,7 +24,6 @@ import javax.annotation.Nonnull;
 
 public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
     private static final String PARTICLE = "ImmersiveBoats_Boat_Wake";
-    private static final String TRAIL = "ImmersiveBoats_Boat_Ground_Trail";
     private static final double HULL_END_FOAM_OFFSET = 1.0;
     private static final double MIN_TRAVEL = 0.04;
     static final double MAX_TRAVEL = 3.0;
@@ -138,15 +137,12 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
                           double x, double hullY, double z, float scale) {
         double surface = BoatWaterSurface.find(fluids, x, hullY, z, false);
         if (!Double.isNaN(surface)) {
-            spawn(new Vector3d(x, surface + 0.03, z), 0, scale, false, commands);
+            spawn(new Vector3d(x, surface + 0.03, z), 0, scale, PARTICLE, commands);
         }
     }
 
-    void spawnTrail(Vector3d position, float yaw, float scale, CommandBuffer<EntityStore> commands) {
-        spawn(position, yaw, scale, true, commands);
-    }
-
-    private void spawn(Vector3d position, float yaw, float scale, boolean trail, CommandBuffer<EntityStore> commands) {
+    void spawn(Vector3d position, float yaw, float scale, String base, CommandBuffer<EntityStore> commands) {
+        boolean trail = !PARTICLE.equals(base);
         var viewers = SpatialResource.<EntityStore>getThreadLocalReferenceList();
         commands.getResource(EntityModule.get().getPlayerSpatialResourceType()).getSpatialStructure()
                 .collect(position, ParticleUtil.DEFAULT_PARTICLE_DISTANCE, viewers);
@@ -161,7 +157,6 @@ public final class BoatWakeSystem extends DelayedEntitySystem<EntityStore> {
             var preferences = playerSettings.get(player.getUuid());
             int opacity = trail ? preferences.trailOpacity() : preferences.opacity();
             if (opacity > 0) {
-                String base = trail ? TRAIL : PARTICLE;
                 String effect = opacity == BoatPlayerSettings.MAX_PERCENT ? base : base + "_" + opacity;
                 ParticleUtil.spawnParticleEffect(effect, position.x, position.y, position.z,
                         yaw, 0, 0, scale, null, null, List.of(viewer), commands);

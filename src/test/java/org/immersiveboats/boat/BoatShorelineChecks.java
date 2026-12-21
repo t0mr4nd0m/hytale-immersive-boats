@@ -41,7 +41,15 @@ public final class BoatShorelineChecks {
     }
 
     private static void checkGroundTrail() {
+        if (!BoatGroundTrail.effect("Sand", "Soil_Sand_Red").endsWith("_RedSand")
+                || !BoatGroundTrail.effect("Sand", "Soil_Sand_Ashen").endsWith("_Ash")
+                || !BoatGroundTrail.effect("Mud", "Soil_Mud").equals("ImmersiveBoats_Boat_Ground_Trail")) {
+            throw new AssertionError("Sand variants need distinct palettes and mud must retain its original texture.");
+        }
         for (String material : new String[]{"Grass", "Dirt", "Sand", "Snow", "Mud"}) {
+            if (!material.equals("Mud") && !BoatGroundTrail.effect(material, "Soil_" + material).endsWith("_" + material)) {
+                throw new AssertionError("Wrong trail palette for " + material);
+            }
             if (BoatGroundTrail.surface(4, 5.01, material, material, "Full") != 5) {
                 throw new AssertionError("Missing soft surface " + material);
             }
