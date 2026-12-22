@@ -85,15 +85,15 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ## ⚙️ Configuration
 
-Open `/boat_settings` to: 
-- Choose how you interact with stranded boats
-- Hide held items while driving
-- Auto-switch to 3rd person camera view
-- Adjust foam opacity (Set it to 0% to hide wake foam)
-- Adjust ground trail opacity (Set it to 0% to hide tracks)
-- Show ground rowing particle effects
-
 <img src="assets/config-player.png" alt="Player settings"/>
+
+Open `/boat_settings` to:
+- Choose how you interact with stranded boats.
+- Hide held items while driving.
+- Auto-switch to 3rd person camera view.
+- Adjust foam opacity (Set it to 0% to hide wake foam).
+- Adjust ground trail opacity (Set it to 0% to hide tracks).
+- Show ground rowing particle effects.
 
 **Interaction with stranded boats** applies to empty boats when the mod detects no way to move from the current surface.
 
@@ -117,27 +117,42 @@ Open `/boat_settings` to:
 - **Enable Immersive Boats physics** controls inertia, collisions, ramming, fall ejection, lava ignition, fluid speed limits and movement on land and ice.
 - Turn it off to use Hytale’s default boat physics.
 
+| Setting                          | Effect when enabled            | Server property    |
+| ---                            | ---                            | ---                |
+| Enable Immersive Boats physics | Enable boats enhanced physics. | `enhanced-physics` |
+
 #### FALLS
 
 <img src="assets/config-server-falls.png" alt="Fall settings"/>
 
 - **Dismount on fall** ejects the driver and passengers once the boat falls the selected distance (0–8 blocks). Turn it off to stay aboard during falls.
 
+| Setting                | Effect when enabled                          | Server property        |
+| ---                  | ---                                          | ---                    |
+| Dismount on fall     | Enable dismount occupants when boat falls.   | `dismount-on-fall`     |
+| Minimum fall height  | Falling height from when occupants dismount. | `dismount-fall-height` |
+
 #### COLLISIONS
 
-<img src="assets/config-server-collisions.png" alt="Collision, pushing and ramming settings"/>
+<img src="assets/config-server-collisions.png" alt="Collisions settings"/>
 
-| Setting | Effect when enabled | Server property |
+| Setting | Effect | Server property |
 | --- | --- | --- |
 | Allow pushing boats | Players and other entities can push empty boats. NPCs also need NPC collisions enabled. | `entity-pushing` |
 | Boat-to-boat collisions | A moving boat can push an empty boat on impact. | `boat-collisions` |
-| NPC collisions | Boats collide with creatures and can ram them. | `npc-collisions` |
+| Damage per impact | Set damage from 0 to 40 (default 8). At 0, boats still collide with NPCs without damaging or knocking them down. | `npc-damage` |
 
-- With **NPC collisions** enabled, you can toggle **Ramming damage** and set **Damage per impact**.
+To ram an NPC, enable **NPC collisions**, set damage above zero and sprint at 3 blocks per second or faster. Turning off NPC collisions preserves the configured damage.
+
+**Upgrading an existing server** — The mod reads `npc-damage-enabled=false` as `npc-damage=0`. If the old switch was on or absent, the configured damage is kept. Saving server settings removes the old switch.
 
 #### FLUIDS
 
 <img src="assets/config-server-fluids.png" alt="Fluids Settings"/>
+
+| Setting | Effect | Server property |
+| --- | --- | --- |
+| Boat ignition on lava | Players and other entities can push empty boats. NPCs also need NPC collisions enabled. | `entity-pushing` |
 
 - **Boat ignition on lava** (`boats-burn-on-lava`).
 - **Fluid speed control** (`fluid-speed-control`) is on by default. Turn it off to let Hytale handle movement.
@@ -147,7 +162,7 @@ Set each speed from **0% to 100%** of water speed.
 
 | Surface | Default speed | Server property |
 | --- | ---: | --- |
-| Red and green slime | 10% | `slime-speed-percent` |
+| Slime | 10% | `slime-speed-percent` |
 | Wet mud | 10% | `mud-speed-percent` |
 | Lava | 20% | `lava-speed-percent` |
 | Tar and void tar | 25% | `tar-speed-percent` |

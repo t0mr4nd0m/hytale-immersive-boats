@@ -240,20 +240,10 @@ $C.@PageOverlay {
         @DependentRow {
           @SettingRow {
             Anchor: (Height: 42);
-            @SettingLabel #NpcDamageEnabledLabel {
+            @SettingLabel #NpcDamageLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }
-            $C.@CheckBox #NpcDamageEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
-            @SettingStatus #NpcDamageEnabledStatus { Visible: false; }
-          }
-          @InactiveShade #NpcDamageEnabledShade {}
-        }
-
-        @DependentRow {
-          @SettingRow {
-            Anchor: (Height: 42);
-            @SettingLabel #NpcDamageLabel {}
-            @Percentage #NpcDamage { Min: 1; Max: 40; }
+            @Percentage #NpcDamage { Min: 0; Max: 40; }
             @SettingStatus #NpcDamageStatus { Visible: false; }
           }
           @InactiveShade #NpcDamageShade {}

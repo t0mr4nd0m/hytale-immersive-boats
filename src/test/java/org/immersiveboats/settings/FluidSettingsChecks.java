@@ -100,12 +100,40 @@ public final class FluidSettingsChecks {
         }
     }
 
+    private static void verifyNpcDamage(Path file) throws IOException {
+        checkNpcDamage(file, "", true, 8);
+        checkNpcDamage(file, "npc-damage=0\n", true, 0);
+        checkNpcDamage(file, "npc-damage-enabled=false\nnpc-damage=22\n", true, 0);
+        checkNpcDamage(file, "npc-damage-enabled=true\nnpc-damage=40\n", true, 40);
+        checkNpcDamage(file, "npc-collisions=false\nnpc-damage=13\n", false, 13);
+    }
+
+    private static void checkNpcDamage(Path file, String properties, boolean collisions, int damage) throws IOException {
+        Files.writeString(file, properties);
+        var settings = new BoatPhysicsSettings(file);
+        settings.load();
+        var initial = settings.state();
+        if (initial.npc().collisions() != collisions || initial.npc().damage() != damage) {
+            throw new AssertionError("Unexpected NPC settings for " + properties);
+        }
+        settings.saveChanges(initial, initial);
+        if (Files.readString(file).contains("npc-damage-enabled")) {
+            throw new AssertionError("Saving must remove the legacy damage switch");
+        }
+        settings.saveChanges(initial, withMud(initial, 25));
+        settings.load();
+        if (!settings.state().npc().equals(initial.npc())) {
+            throw new AssertionError("Saving unrelated changes must preserve NPC settings");
+        }
+    }
+
     public static void verify() throws IOException {
         var file = Files.createTempFile("boat-settings-", ".properties");
         try {
             verifyLandSpeed(file);
             verifyIgnitionSettings(file);
             verifyFluidMigration(file);
+            verifyNpcDamage(file);
             Files.writeString(file, "boats-on-slime=false\nslime-speed-percent=35\nlava-speed-percent=45\nboats-on-land=false\nmud-speed-percent=75\n");
             var settings = new BoatPhysicsSettings(file);
             settings.load();

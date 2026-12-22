@@ -45,7 +45,7 @@ final class BoatNpcCollisions {
         if (hit == null || hit.fraction() >= availableFraction) {
             return null;
         }
-        if (!tuning.damageEnabled() || !canDamageNpc(sprinting, cooldown, velocity)) {
+        if (!canDamageNpc(tuning.damage(), sprinting, cooldown, velocity)) {
             return hit;
         }
         setCooldown.accept(NPC_IMPACT_INTERVAL);
@@ -66,9 +66,9 @@ final class BoatNpcCollisions {
         return knockdown != null && knockdown.launchedBy(boat);
     }
 
-    static boolean canDamageNpc(boolean sprinting, double cooldown, Vector3d velocity) {
+    static boolean canDamageNpc(int damage, boolean sprinting, double cooldown, Vector3d velocity) {
         double horizontalSpeedSquared = velocity.x * velocity.x + velocity.z * velocity.z;
-        return sprinting && cooldown == 0 && horizontalSpeedSquared >= MIN_NPC_IMPACT_SPEED * MIN_NPC_IMPACT_SPEED;
+        return damage > 0 && sprinting && cooldown == 0 && horizontalSpeedSquared >= MIN_NPC_IMPACT_SPEED * MIN_NPC_IMPACT_SPEED;
     }
 
     static Hit firstHit(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat, Box[] boxes,
@@ -90,8 +90,7 @@ final class BoatNpcCollisions {
         MovingBoxBoxCollisionEvaluator sweep = null;
         Hit first = null;
         double closest = 1;
-        for (int i = 0, size = candidates.size(); i < size; i++) {
-            var npc = candidates.get(i);
+        for (Ref<EntityStore> npc : candidates) {
             if (!npc.isValid() || commands.getComponent(npc, npcType) == null
                     || commands.getComponent(npc, DeathComponent.getComponentType()) != null || skip.test(npc)) {
                 continue;

@@ -19,6 +19,9 @@ tar-speed-percent = 25
 poison-speed-percent = 100
 ```
 
+### UI & Configuration
+- Simplify NPC collision damage settings
+
 ### VFX
 
 - Ground trails: Boats leave two shallow tracks on grass, dirt, sand, snow and mud. They fade over two seconds without changing the terrain.

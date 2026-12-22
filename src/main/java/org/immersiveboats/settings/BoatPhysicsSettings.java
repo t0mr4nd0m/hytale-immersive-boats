@@ -19,7 +19,7 @@ public final class BoatPhysicsSettings {
     private static final String BOAT_COLLISIONS = "boat-collisions";
     private static final String ENTITY_PUSHING = "entity-pushing";
     private static final String NPC_COLLISIONS = "npc-collisions";
-    private static final String NPC_DAMAGE_ENABLED = "npc-damage-enabled";
+    private static final String LEGACY_NPC_DAMAGE_ENABLED = "npc-damage-enabled";
     private static final String NPC_DAMAGE = "npc-damage";
     private static final String DISMOUNT_ON_FALL = "dismount-on-fall";
     private static final String FALL_HEIGHT = "dismount-fall-height";
@@ -41,7 +41,7 @@ public final class BoatPhysicsSettings {
 
     private final Path file;
     private volatile State state = DEFAULTS;
-    private boolean legacyMudSetting;
+    private boolean migrationPending;
 
     public BoatPhysicsSettings(Path file) {
         this.file = file;
@@ -59,7 +59,7 @@ public final class BoatPhysicsSettings {
         try (var input = Files.newInputStream(file)) {
             properties.load(input);
         }
-        legacyMudSetting = properties.containsKey(LEGACY_MUD_ENABLED);
+        migrationPending = properties.containsKey(LEGACY_MUD_ENABLED) || properties.containsKey(LEGACY_NPC_DAMAGE_ENABLED);
         var defaults = IceTuning.DEFAULT;
         state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)),
                 !"false".equalsIgnoreCase(properties.getProperty(ENTITY_PUSHING)),
@@ -72,8 +72,8 @@ public final class BoatPhysicsSettings {
                 readNumber(properties, ICE_REBOUND, defaults.rebound(), 0, 100),
                 readNumber(properties, ICE_IMPACT_SPIN, defaults.impactSpin(), 0, 300)),
                 new NpcTuning(!"false".equalsIgnoreCase(properties.getProperty(NPC_COLLISIONS)),
-                        !"false".equalsIgnoreCase(properties.getProperty(NPC_DAMAGE_ENABLED)),
-                        readNumber(properties, NPC_DAMAGE, NpcTuning.DEFAULT.damage(), 1, NpcTuning.MAX_DAMAGE)),
+                        "false".equalsIgnoreCase(properties.getProperty(LEGACY_NPC_DAMAGE_ENABLED)) ? 0
+                                : readNumber(properties, NPC_DAMAGE, NpcTuning.DEFAULT.damage(), 0, NpcTuning.MAX_DAMAGE)),
                 new FallTuning(!"false".equalsIgnoreCase(properties.getProperty(DISMOUNT_ON_FALL)),
                         readNumber(properties, FALL_HEIGHT, FallTuning.DEFAULT.height(), 0, FallTuning.MAX_HEIGHT)),
                 new LandTuning(!"false".equalsIgnoreCase(properties.getProperty(LAND_ENABLED)),
@@ -91,7 +91,7 @@ public final class BoatPhysicsSettings {
 
     synchronized void saveChanges(State initial, State submitted) throws IOException {
         var updated = mergeChanges(state, initial, submitted);
-        if (!legacyMudSetting && state.equals(updated)) {
+        if (!migrationPending && state.equals(updated)) {
             return;
         }
         var properties = new Properties();
@@ -106,7 +106,6 @@ public final class BoatPhysicsSettings {
         properties.setProperty(BOAT_COLLISIONS, Boolean.toString(updated.boatCollisions()));
         properties.setProperty(ENTITY_PUSHING, Boolean.toString(updated.entityPushing()));
         properties.setProperty(NPC_COLLISIONS, Boolean.toString(updated.npc().collisions()));
-        properties.setProperty(NPC_DAMAGE_ENABLED, Boolean.toString(updated.npc().damageEnabled()));
         properties.setProperty(NPC_DAMAGE, Integer.toString(updated.npc().damage()));
         properties.setProperty(DISMOUNT_ON_FALL, Boolean.toString(updated.fall().enabled()));
         properties.setProperty(FALL_HEIGHT, Integer.toString(updated.fall().height()));
@@ -131,7 +130,7 @@ public final class BoatPhysicsSettings {
                 properties.store(output, "Immersive Boats server settings");
             }
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            legacyMudSetting = false;
+            migrationPending = false;
             state = updated;
         } finally {
             Files.deleteIfExists(temporary);
@@ -163,7 +162,6 @@ public final class BoatPhysicsSettings {
                         before.impactSpin() == after.impactSpin() ? current.impactSpin() : after.impactSpin()),
                 new NpcTuning(
                         oldNpc.collisions() == newNpc.collisions() ? currentNpc.collisions() : newNpc.collisions(),
-                        oldNpc.damageEnabled() == newNpc.damageEnabled() ? currentNpc.damageEnabled() : newNpc.damageEnabled(),
                         oldNpc.damage() == newNpc.damage() ? currentNpc.damage() : newNpc.damage()),
                 new FallTuning(
                         oldFall.enabled() == newFall.enabled() ? currentFall.enabled() : newFall.enabled(),
@@ -215,9 +213,9 @@ public final class BoatPhysicsSettings {
         public static final IceTuning DEFAULT = new IceTuning(true, 4, 67, 200, 25, 75);
     }
 
-    public record NpcTuning(boolean collisions, boolean damageEnabled, int damage) {
+    public record NpcTuning(boolean collisions, int damage) {
         static final int MAX_DAMAGE = 40;
-        public static final NpcTuning DEFAULT = new NpcTuning(true, true, 8);
+        public static final NpcTuning DEFAULT = new NpcTuning(true, 8);
     }
 
     public record FallTuning(boolean enabled, int height) {

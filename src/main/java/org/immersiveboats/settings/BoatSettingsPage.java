@@ -83,8 +83,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#EntityPushingLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.entityPushing"));
         commands.set("#BoatCollisionsLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.boatCollisions"));
         commands.set("#NpcCollisionsLabel.Text", Message.translation(TRANSLATIONS + "npcCollisions"));
-        commands.set("#NpcDamageEnabledLabel.Text", Message.translation(TRANSLATIONS + "npcDamageEnabled"));
-        commands.set("#NpcDamageEnabledLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.npcDamageEnabled"));
+        commands.set("#NpcDamageLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.npcDamage"));
         commands.set("#NpcDamageLabel.Text", Message.translation(TRANSLATIONS + "npcDamage"));
         commands.set("#FluidsHeading.Text", Message.translation(TRANSLATIONS + "fluidsHeading"));
         commands.set("#FluidSpeedControlLabel.Text", Message.translation(TRANSLATIONS + "fluidSpeedControl"));
@@ -142,17 +141,16 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     .append("@EnhancedPhysics", "#EnhancedPhysics.Value")
                     .append("@DismountOnFall", "#DismountOnFall.Value")
                     .append("@NpcCollisions", "#NpcCollisions.Value")
-                    .append("@NpcDamageEnabled", "#NpcDamageEnabled.Value")
                     .append("@FluidSpeedControl", "#FluidSpeedControl.Value")
                     .append("@IceEnabled", "#IceEnabled.Value")
                     .append("@LandEnabled", "#LandEnabled.Value");
             for (String id : new String[]{"EnhancedPhysics", "DismountOnFall", "NpcCollisions",
-                    "NpcDamageEnabled", "FluidSpeedControl", "IceEnabled", "LandEnabled"}) {
+                    "FluidSpeedControl", "IceEnabled", "LandEnabled"}) {
                 events.addEventBinding(CustomUIEventBindingType.ValueChanged, "#" + id, dependencies, false);
             }
-            for (String id : new String[]{"MudSpeed", "LavaSpeed", "SlimeSpeed", "TarSpeed", "PoisonSpeed"}) {
+            for (String id : new String[]{"NpcDamage", "MudSpeed", "LavaSpeed", "SlimeSpeed", "TarSpeed", "PoisonSpeed"}) {
                 events.addEventBinding(CustomUIEventBindingType.ValueChanged, "#" + id,
-                        EventData.of("Action", "fluidLabel").append("@" + id, "#" + id + ".Value"), false);
+                        EventData.of("Action", "zeroDisabledLabel").append("@" + id, "#" + id + ".Value"), false);
             }
             apply.append("@EnhancedPhysics", "#EnhancedPhysics.Value")
                     .append("@BurnOnLava", "#BurnOnLava.Value")
@@ -163,7 +161,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     .append("@IceRebound", "#IceRebound.Value")
                     .append("@IceImpactSpin", "#IceImpactSpin.Value")
                     .append("@NpcCollisions", "#NpcCollisions.Value")
-                    .append("@NpcDamageEnabled", "#NpcDamageEnabled.Value")
                     .append("@EntityPushing", "#EntityPushing.Value")
                     .append("@BoatCollisions", "#BoatCollisions.Value")
                     .append("@NpcDamage", "#NpcDamage.Value")
@@ -190,7 +187,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#ServerReadOnly.Visible", true);
         boolean fall = state.enabled() && state.fall().enabled();
         boolean collisions = state.enabled() && state.npc().collisions();
-        boolean damage = collisions && state.npc().damageEnabled();
         boolean ice = state.canDriveOnIce();
         boolean land = state.canDriveOnLand();
         status(commands, "EnhancedPhysics", state.enabled());
@@ -200,14 +196,13 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         status(commands, "EntityPushing", state.enabled() && state.entityPushing());
         status(commands, "BoatCollisions", state.enabled() && state.boatCollisions());
         status(commands, "NpcCollisions", collisions);
-        status(commands, "NpcDamageEnabled", damage);
-        status(commands, "NpcDamage", damage, state.npc().damage());
+        zeroDisabledStatus(commands, "NpcDamage", collisions, state.npc().damage());
         status(commands, "FluidSpeedControl", state.controlsFluidSpeed());
-        fluidStatus(commands, "MudSpeed", state.controlsFluidSpeed(), state.mudSpeedPercent());
-        fluidStatus(commands, "LavaSpeed", state.controlsFluidSpeed(), state.lavaSpeedPercent());
-        fluidStatus(commands, "SlimeSpeed", state.controlsFluidSpeed(), state.slimeSpeedPercent());
-        fluidStatus(commands, "TarSpeed", state.controlsFluidSpeed(), state.tarSpeedPercent());
-        fluidStatus(commands, "PoisonSpeed", state.controlsFluidSpeed(), state.poisonSpeedPercent());
+        zeroDisabledStatus(commands, "MudSpeed", state.controlsFluidSpeed(), state.mudSpeedPercent());
+        zeroDisabledStatus(commands, "LavaSpeed", state.controlsFluidSpeed(), state.lavaSpeedPercent());
+        zeroDisabledStatus(commands, "SlimeSpeed", state.controlsFluidSpeed(), state.slimeSpeedPercent());
+        zeroDisabledStatus(commands, "TarSpeed", state.controlsFluidSpeed(), state.tarSpeedPercent());
+        zeroDisabledStatus(commands, "PoisonSpeed", state.controlsFluidSpeed(), state.poisonSpeedPercent());
         status(commands, "IceEnabled", state.canDriveOnIce());
         status(commands, "IceAcceleration", ice, ICE_ACCELERATION.toPercent(state.ice().acceleration()));
         status(commands, "IceMaxSpeed", ice, state.ice().maxSpeed());
@@ -220,14 +215,14 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     }
 
     private static void updateFluidLabels(UICommandBuilder commands, Integer mud, Integer lava, Integer slime, Integer tar, Integer poison) {
-        fluidLabel(commands, "MudSpeed", mud);
-        fluidLabel(commands, "LavaSpeed", lava);
-        fluidLabel(commands, "SlimeSpeed", slime);
-        fluidLabel(commands, "TarSpeed", tar);
-        fluidLabel(commands, "PoisonSpeed", poison);
+        zeroDisabledLabel(commands, "MudSpeed", mud);
+        zeroDisabledLabel(commands, "LavaSpeed", lava);
+        zeroDisabledLabel(commands, "SlimeSpeed", slime);
+        zeroDisabledLabel(commands, "TarSpeed", tar);
+        zeroDisabledLabel(commands, "PoisonSpeed", poison);
     }
 
-    private static void fluidLabel(UICommandBuilder commands, String id, Integer value) {
+    private static void zeroDisabledLabel(UICommandBuilder commands, String id, Integer value) {
         if (value == null) {
             return;
         }
@@ -236,7 +231,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#" + id + "Label.Text", Message.translation(value == 0 ? key + "Disabled" : key));
     }
 
-    private static void fluidStatus(UICommandBuilder commands, String id, boolean active, int value) {
+    private static void zeroDisabledStatus(UICommandBuilder commands, String id, boolean active, int value) {
         if (active && value == 0) {
             status(commands, id, false);
         } else {
@@ -260,14 +255,13 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     }
 
     private static void updateDependencies(UICommandBuilder commands, boolean physics, boolean fall,
-                                           boolean collisions, boolean damage, boolean fluids,
+                                           boolean collisions, boolean fluids,
                                            boolean ice, boolean land) {
         setActive(commands, physics, "DismountOnFall", "BurnOnLava", "EntityPushing", "BoatCollisions", "NpcCollisions", "FluidSpeedControl",
                 "IceEnabled", "LandEnabled");
         setActive(commands, physics && fluids, "LavaSpeed", "SlimeSpeed", "TarSpeed", "PoisonSpeed", "MudSpeed");
         setActive(commands, physics && fall, "FallHeight");
-        setActive(commands, physics && collisions, "NpcDamageEnabled");
-        setActive(commands, physics && collisions && damage, "NpcDamage");
+        setActive(commands, physics && collisions, "NpcDamage");
         setActive(commands, physics && ice, "IceAcceleration", "IceMaxSpeed", "IceInertia", "IceRebound", "IceImpactSpin");
         setActive(commands, physics && land, "LandSpeed", "LandStamina");
     }
@@ -289,7 +283,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#Mode.Value", preferences.interaction().argument());
         if (editingPhysics) {
             updateDependencies(commands, physicsValues.enabled(), physicsValues.fall().enabled(),
-                    physicsValues.npc().collisions(), physicsValues.npc().damageEnabled(),
+                    physicsValues.npc().collisions(),
                     physicsValues.fluidSpeedControl(),
                     physicsValues.ice().enabled(), physicsValues.land().enabled());
             commands.set("#EnhancedPhysics.Value", physicsValues.enabled());
@@ -303,7 +297,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             commands.set("#EntityPushing.Value", physicsValues.entityPushing());
             commands.set("#BoatCollisions.Value", physicsValues.boatCollisions());
             commands.set("#NpcCollisions.Value", physicsValues.npc().collisions());
-            commands.set("#NpcDamageEnabled.Value", physicsValues.npc().damageEnabled());
+            zeroDisabledLabel(commands, "NpcDamage", physicsValues.npc().damage());
             commands.set("#NpcDamage.Value", physicsValues.npc().damage());
             commands.set("#DismountOnFall.Value", physicsValues.fall().enabled());
             commands.set("#FallHeight.Value", physicsValues.fall().height());
@@ -324,19 +318,20 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     @Override
     public void handleDataEvent(@Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store,
                                 @Nonnull Input input) {
-        if ("fluidLabel".equals(input.action) && editingPhysics) {
+        if ("zeroDisabledLabel".equals(input.action) && editingPhysics) {
             var commands = new UICommandBuilder();
+            zeroDisabledLabel(commands, "NpcDamage", input.npcDamage);
             updateFluidLabels(commands, input.mudSpeed, input.lavaSpeed, input.slimeSpeed, input.tarSpeed, input.poisonSpeed);
             sendUpdate(commands);
             return;
         }
         if ("dependencies".equals(input.action)) {
             if (editingPhysics && input.enhancedPhysics != null && input.dismountOnFall != null
-                    && input.npcCollisions != null && input.npcDamageEnabled != null
+                    && input.npcCollisions != null
                     && input.fluidSpeedControl != null && input.iceEnabled != null && input.landEnabled != null) {
                 var commands = new UICommandBuilder();
                 updateDependencies(commands, input.enhancedPhysics, input.dismountOnFall, input.npcCollisions,
-                        input.npcDamageEnabled, input.fluidSpeedControl, input.iceEnabled, input.landEnabled);
+                        input.fluidSpeedControl, input.iceEnabled, input.landEnabled);
                 sendUpdate(commands);
             }
             return;
@@ -401,8 +396,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     || isInvalidPercentage(input.iceRebound) || isInvalidPercentage(input.iceImpactSpin)) {
                 return "invalidIceTuning";
             }
-            if (input.entityPushing == null || input.boatCollisions == null || input.npcCollisions == null || input.npcDamageEnabled == null
-                    || isOutsideRange(input.npcDamage, 1, BoatPhysicsSettings.NpcTuning.MAX_DAMAGE)) {
+            if (input.entityPushing == null || input.boatCollisions == null || input.npcCollisions == null
+                    || isOutsideRange(input.npcDamage, 0, BoatPhysicsSettings.NpcTuning.MAX_DAMAGE)) {
                 return "invalidNpcTuning";
             }
             if (input.dismountOnFall == null || isOutsideRange(input.fallHeight, 0, BoatPhysicsSettings.FallTuning.MAX_HEIGHT)) {
@@ -421,7 +416,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                             ICE_INERTIA.fromPercent(input.iceInertia, initialIce.inertia()),
                             ICE_REBOUND.fromPercent(input.iceRebound, initialIce.rebound()),
                             ICE_IMPACT_SPIN.fromPercent(input.iceImpactSpin, initialIce.impactSpin())),
-                    new BoatPhysicsSettings.NpcTuning(input.npcCollisions, input.npcDamageEnabled, input.npcDamage),
+                    new BoatPhysicsSettings.NpcTuning(input.npcCollisions, input.npcDamage),
                     new BoatPhysicsSettings.FallTuning(input.dismountOnFall, input.fallHeight),
                     new BoatPhysicsSettings.LandTuning(input.landEnabled,
                             initialLand.speed().withPercent(input.landSpeed),
@@ -536,8 +531,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                         (data, value) -> data.boatCollisions = value, data -> data.boatCollisions).add()
                 .append(new KeyedCodec<>("@NpcCollisions", Codec.BOOLEAN),
                         (data, value) -> data.npcCollisions = value, data -> data.npcCollisions).add()
-                .append(new KeyedCodec<>("@NpcDamageEnabled", Codec.BOOLEAN),
-                        (data, value) -> data.npcDamageEnabled = value, data -> data.npcDamageEnabled).add()
                 .append(new KeyedCodec<>("@NpcDamage", Codec.INTEGER),
                         (data, value) -> data.npcDamage = value, data -> data.npcDamage).add()
                 .append(new KeyedCodec<>("@BurnOnLava", Codec.BOOLEAN),
@@ -583,7 +576,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         private Boolean entityPushing;
         private Boolean boatCollisions;
         private Boolean npcCollisions;
-        private Boolean npcDamageEnabled;
         private Integer npcDamage;
         private Boolean burnOnLava;
         private Boolean dismountOnFall;
