@@ -26,6 +26,14 @@ public final class BoatShorelineChecks {
                 || blockWater.height() != 1 || blockWater.fluid() != Fluid.LAVA) {
             throw new AssertionError("Lava contact must respect the storage layer and fluid level");
         }
+        for (String id : new String[]{"Poison", "Poison_Source"}) {
+            int maxLevel = id.equals("Poison") ? 8 : 1;
+            var poison = BoatFluidReader.water(id, "Water", 1, maxLevel);
+            if (poison == null || poison.fluid() != Fluid.POISON
+                    || BoatFluidReader.contact(id, "Water", 1, maxLevel, 0, 0) != Fluid.POISON) {
+                throw new AssertionError("Expected poison despite water FX for " + id);
+            }
+        }
         var tarWater = BoatFluidReader.water("Tar_Void_Source", "Water", 1, 1);
         if (BoatFluidReader.contact("Tar_Void_Source", "Water", 1, 1, 0, 1) != Fluid.TAR
                 || tarWater == null || tarWater.fluid() != Fluid.TAR) {
@@ -114,7 +122,7 @@ public final class BoatShorelineChecks {
         for (boolean physics : new boolean[]{false, true}) {
             var state = new BoatPhysicsSettings.State(physics, true, true, BoatPhysicsSettings.IceTuning.DEFAULT,
                     BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
-                    BoatPhysicsSettings.LandTuning.DEFAULT, true, 100, 50, 50, 100, true);
+                    BoatPhysicsSettings.LandTuning.DEFAULT, true, 100, 50, 50, 100, 100, true);
             boolean slime = BoatFluidReader.contact("Slime", "Slime", 1, 1, 0, 1) == Fluid.SLIME;
             checkDebugDecision(state);
             expectPickup("center on slime", state, BoatHull.Support.SOLID, slime, slime, false);
@@ -288,7 +296,7 @@ public final class BoatShorelineChecks {
             }
             BoatHull.WaterColumn edge = (x, z, _, _, _) -> x == side && z >= 1;
             for (var fluid : new BoatWaterSurface.Fluid[]{BoatWaterSurface.Fluid.WATER, BoatWaterSurface.Fluid.TAR,
-                    BoatWaterSurface.Fluid.SLIME, BoatWaterSurface.Fluid.LAVA}) {
+                    BoatWaterSurface.Fluid.SLIME, BoatWaterSurface.Fluid.LAVA, BoatWaterSurface.Fluid.POISON}) {
                 var reason = BoatPickupSystem.surfaceDecision(hull.centerTouchesWater(bank, edge), settings,
                         () -> BoatHull.Support.SOLID, () -> hull.touchesWater(bank, edge),
                         () -> hull.wetEnd(bank, edge, fluid == BoatWaterSurface.Fluid.WATER ? edge : (_, _, _, _, _) -> false));
@@ -345,11 +353,12 @@ public final class BoatShorelineChecks {
 
     private static void checkDisabledFluidPickup() {
         var base = surfaceSettings(true, true, true, true);
-        for (var disabled : new Fluid[]{Fluid.SLIME, Fluid.LAVA, Fluid.TAR}) {
+        for (var disabled : new Fluid[]{Fluid.SLIME, Fluid.LAVA, Fluid.TAR, Fluid.POISON}) {
             for (boolean control : new boolean[]{true, false}) {
                 var settings = new BoatPhysicsSettings.State(true, true, true, base.ice(), base.npc(), base.fall(),
                         base.land(), true, 10, disabled == Fluid.SLIME ? 0 : 10,
-                        disabled == Fluid.LAVA ? 0 : 20, disabled == Fluid.TAR ? 0 : 25, control);
+                        disabled == Fluid.LAVA ? 0 : 20, disabled == Fluid.TAR ? 0 : 25,
+                        disabled == Fluid.POISON ? 0 : 100, control);
                 for (var type : Fluid.values()) {
                     var surface = new BoatWaterSurface.Surface(1, type, false);
                     boolean blocked = BoatInertiaSystem.effectiveFluidSpeed(surface, 1, settings) == 0;
@@ -366,9 +375,9 @@ public final class BoatShorelineChecks {
     }
 
     private static void checkCurrentSpeedHandoff() {
-        for (var type : new Fluid[]{Fluid.SLIME, Fluid.LAVA, Fluid.TAR, Fluid.WATER}) {
+        for (var type : new Fluid[]{Fluid.SLIME, Fluid.LAVA, Fluid.TAR, Fluid.POISON, Fluid.WATER}) {
             var flow = new BoatWaterSurface.WaterBlock(6, 8, type);
-            int speed = BoatInertiaSystem.fluidSpeedPercent(type, 50, 25, 100);
+            int speed = BoatInertiaSystem.fluidSpeedPercent(type, 50, 25, 100, 100);
             for (double bottom : new double[]{1, 0.8, 0.75}) {
                 var surface = BoatWaterSurface.sample(0.5, bottom, 0.5, false, (_, y, _) -> y == 0 ? flow : null);
                 var nativeContact = new BoatEnvironment.Contact().classify(surface.height(), bottom, false, true, false,
@@ -376,7 +385,7 @@ public final class BoatShorelineChecks {
                 var serverContact = new BoatEnvironment.Contact().classify(surface.height(), bottom, true, true, false,
                         false, true, () -> BoatHull.Support.SOLID);
                 boolean limit = nativeContact.afloat() && BoatInertiaSystem.canLimitFluidSpeed(surface, bottom, speed);
-                int blockedSpeed = BoatInertiaSystem.fluidSpeedPercent(type, 0, 0, 0);
+                int blockedSpeed = BoatInertiaSystem.fluidSpeedPercent(type, 0, 0, 0, 0);
                 if (BoatInertiaSystem.canLimitFluidSpeed(surface, bottom, blockedSpeed)
                         != (bottom <= 0.8 && type != Fluid.WATER)) {
                     throw new AssertionError("Unexpected zero-speed handoff for " + type);
@@ -604,7 +613,7 @@ public final class BoatShorelineChecks {
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 new BoatPhysicsSettings.LandTuning(land, BoatPhysicsSettings.LandSpeed.relative(100), 100), true,
-                mud ? 80 : 0, 50, 50, 100, true);
+                mud ? 80 : 0, 50, 50, 100, 100, true);
     }
 
     private static void checkSurfaceSettings(boolean ice, boolean land, boolean mud) {
@@ -629,7 +638,7 @@ public final class BoatShorelineChecks {
         var defaults = new BoatPhysicsSettings.State(true, true, true, BoatPhysicsSettings.IceTuning.DEFAULT,
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 BoatPhysicsSettings.LandTuning.DEFAULT, true,
-                100, 50, 50, 100, true);
+                100, 50, 50, 100, 100, true);
         expectPickup(scenario, defaults, support, hull.centerTouchesWater(position, water),
                 hull.touchesWater(position, water), collectible);
     }

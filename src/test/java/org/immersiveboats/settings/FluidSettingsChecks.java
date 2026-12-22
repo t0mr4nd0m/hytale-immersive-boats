@@ -42,7 +42,7 @@ public final class FluidSettingsChecks {
             }
         }
         if (defaults.slimeSpeedPercent() != 10 || defaults.mudSpeedPercent() != 10
-                || defaults.lavaSpeedPercent() != 20 || defaults.tarSpeedPercent() != 25) {
+                || defaults.lavaSpeedPercent() != 20 || defaults.tarSpeedPercent() != 25 || defaults.poisonSpeedPercent() != 100) {
             throw new AssertionError("Unexpected default fluid speeds.");
         }
         Files.writeString(file, "ice-max-speed=20\nland-speed-percent=75\n");
@@ -51,7 +51,8 @@ public final class FluidSettingsChecks {
             throw new AssertionError("Legacy land speed must keep its original conversion.");
         }
         if (partial.state().mudSpeedPercent() != 10 || partial.state().slimeSpeedPercent() != 10
-                || partial.state().lavaSpeedPercent() != 20 || partial.state().tarSpeedPercent() != 25) {
+                || partial.state().lavaSpeedPercent() != 20 || partial.state().tarSpeedPercent() != 25
+                || partial.state().poisonSpeedPercent() != 100) {
             throw new AssertionError("Missing fluid speeds must use defaults independently of land speed.");
         }
     }
@@ -82,12 +83,13 @@ public final class FluidSettingsChecks {
     private static void verifyFluidMigration(Path file) throws IOException {
         for (boolean enabled : new boolean[]{true, false}) {
             Files.writeString(file, "boats-on-mud=" + enabled + "\nmud-speed-percent=75\n"
-                    + "slime-speed-percent=0\nlava-speed-percent=0\ntar-speed-percent=0\n");
+                    + "slime-speed-percent=0\nlava-speed-percent=0\ntar-speed-percent=0\npoison-speed-percent=0\n");
             var settings = new BoatPhysicsSettings(file);
             settings.load();
             var migrated = settings.state();
             if (migrated.mudSpeedPercent() != (enabled ? 75 : 0) || migrated.canDriveOnMud() != enabled
-                    || migrated.slimeSpeedPercent() != 0 || migrated.lavaSpeedPercent() != 0 || migrated.tarSpeedPercent() != 0) {
+                    || migrated.slimeSpeedPercent() != 0 || migrated.lavaSpeedPercent() != 0 || migrated.tarSpeedPercent() != 0
+                    || migrated.poisonSpeedPercent() != 0) {
                 throw new AssertionError("Legacy mud permission and zero fluid speeds must be respected.");
             }
             settings.saveChanges(migrated, migrated);
@@ -117,7 +119,7 @@ public final class FluidSettingsChecks {
             }
             var vanilla = new State(initial.enabled(), initial.entityPushing(), initial.boatCollisions(), initial.ice(), initial.npc(), initial.fall(), initial.land(),
                     initial.burnOnLava(), initial.mudSpeedPercent(), initial.slimeSpeedPercent(), initial.lavaSpeedPercent(),
-                    initial.tarSpeedPercent(), false);
+                    initial.tarSpeedPercent(), initial.poisonSpeedPercent(), false);
             settings.saveChanges(initial, vanilla);
             settings.load();
             if (!settings.state().equals(vanilla) || settings.state().controlsFluidSpeed()
@@ -129,16 +131,16 @@ public final class FluidSettingsChecks {
             if (!settings.state().equals(initial)) {
                 throw new AssertionError("Re-enabling speed control should restore all saved speeds.");
             }
-            var tarChanged = new State(initial.enabled(), initial.entityPushing(), initial.boatCollisions(), initial.ice(), initial.npc(), initial.fall(), initial.land(),
-                    initial.burnOnLava(), initial.mudSpeedPercent(), initial.slimeSpeedPercent(), initial.lavaSpeedPercent(), 37, initial.fluidSpeedControl());
-            settings.saveChanges(initial, tarChanged);
+            var fluidsChanged = new State(initial.enabled(), initial.entityPushing(), initial.boatCollisions(), initial.ice(), initial.npc(), initial.fall(), initial.land(),
+                    initial.burnOnLava(), initial.mudSpeedPercent(), initial.slimeSpeedPercent(), initial.lavaSpeedPercent(), 37, 62, initial.fluidSpeedControl());
+            settings.saveChanges(initial, fluidsChanged);
             // Two admins open the same settings, then edit different fields.
             settings.saveChanges(initial, withMud(initial, 0));
             settings.saveChanges(initial, withMud(initial, 1));
             var reloaded = new BoatPhysicsSettings(file);
             reloaded.load();
             if (Files.readString(file).contains("boats-on-slime")
-                    || !reloaded.state().equals(withMud(tarChanged, 1))) {
+                    || !reloaded.state().equals(withMud(fluidsChanged, 1))) {
                 throw new AssertionError("Each fluid setting must persist independently.");
             }
             Files.writeString(file, "land-speed-percent=75\nmud-speed-percent=120\n");
@@ -153,11 +155,13 @@ public final class FluidSettingsChecks {
 
     private static State withCollisionSettings(State state, boolean pushing, boolean collisions, int lavaSpeed) {
         return new State(state.enabled(), pushing, collisions, state.ice(), state.npc(), state.fall(), state.land(),
-                state.burnOnLava(), state.mudSpeedPercent(), state.slimeSpeedPercent(), lavaSpeed, state.tarSpeedPercent(), state.fluidSpeedControl());
+                state.burnOnLava(), state.mudSpeedPercent(), state.slimeSpeedPercent(), lavaSpeed, state.tarSpeedPercent(),
+                state.poisonSpeedPercent(), state.fluidSpeedControl());
     }
 
     private static State withMud(State state, int mud) {
         return new State(state.enabled(), state.entityPushing(), state.boatCollisions(), state.ice(), state.npc(), state.fall(), state.land(),
-                state.burnOnLava(), mud, state.slimeSpeedPercent(), state.lavaSpeedPercent(), state.tarSpeedPercent(), state.fluidSpeedControl());
+                state.burnOnLava(), mud, state.slimeSpeedPercent(), state.lavaSpeedPercent(), state.tarSpeedPercent(),
+                state.poisonSpeedPercent(), state.fluidSpeedControl());
     }
 }

@@ -178,10 +178,11 @@ final class BoatFluidReader implements BoatTrajectory.Storage, BoatGroundTrail.T
         };
     }
 
-    // Tar shares water FX, but its ID determines the boat's speed settings.
+    // Tar and poison share water FX, but their IDs determine the boat's speed settings.
     private static Fluid type(String id, Fluid effect) {
         return switch (id) {
             case "Tar", "Tar_Source", "Tar_Void", "Tar_Void_Source" -> Fluid.TAR;
+            case "Poison", "Poison_Source" -> Fluid.POISON;
             default -> effect;
         };
     }

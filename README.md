@@ -24,6 +24,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 - Land: Boats can be dragged across solid ground, though high friction makes movement slow and heavy.
 - Wet mud: Push through thick mud, where heavy resistance slows your boat and makes steering sluggish.
 - Tar/Void tar: Struggle through thick, sticky tar that slows your boat to a crawl and makes every stroke feel heavy.
+- Poison: Row at water speed by default.
 - Red/Green Slime: Paddle through dense, gooey slime that resists every stroke and makes steering a sluggish challenge.
 
 ### Enhanced Physics
@@ -136,12 +137,13 @@ Open `/boat_settings` to:
 
 #### FLUIDS
 
+<img src="assets/config-server-fluids.png" alt="Fluids Settings"/>
+
 - **Boat ignition on lava** (`boats-burn-on-lava`).
 - **Fluid speed control** (`fluid-speed-control`) is on by default. Turn it off to let Hytale handle movement.
 
-Set each speed from **0% to 100%** of water speed. **0%** prevents rowing on that surface, **50%** gives half speed, and **100%** matches water speed.
-
-At **0%**, empty boats on wet mud, slime, lava or tar follow your stranded boat preference (pick up, drop or board). Boats that are already on fire remain blocked.
+Set each speed from **0% to 100%** of water speed.
+**0%** prevents rowing on that surface and empty boats will follow your stranded boat interaction preference.
 
 | Surface | Default speed | Server property |
 | --- | ---: | --- |
@@ -149,6 +151,7 @@ At **0%**, empty boats on wet mud, slime, lava or tar follow your stranded boat 
 | Wet mud | 10% | `mud-speed-percent` |
 | Lava | 20% | `lava-speed-percent` |
 | Tar and void tar | 25% | `tar-speed-percent` |
+| Poison | 100% | `poison-speed-percent` |
 
 #### ICE MOVEMENT
 

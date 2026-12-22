@@ -238,11 +238,12 @@ public final class BoatInertiaChecks {
             throw new AssertionError("Tar settings must not affect water.");
         }
         for (var type : BoatWaterSurface.Fluid.values()) {
-            int speed = BoatInertiaSystem.fluidSpeedPercent(type, 1, 25, 37);
+            int speed = BoatInertiaSystem.fluidSpeedPercent(type, 1, 25, 37, 64);
             int expected = switch (type) {
                 case SLIME -> 1;
                 case LAVA -> 25;
                 case TAR -> 37;
+                case POISON -> 64;
                 case WATER, NONE -> 100;
             };
             if (speed != expected) {

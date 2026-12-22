@@ -624,7 +624,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     static int effectiveFluidSpeed(BoatWaterSurface.Surface surface, double bottom, BoatPhysicsSettings.State settings) {
         if (!settings.controlsFluidSpeed()) return 100;
         int speed = fluidSpeedPercent(surface.fluid(), settings.slimeSpeedPercent(), settings.lavaSpeedPercent(),
-                settings.tarSpeedPercent());
+                settings.tarSpeedPercent(), settings.poisonSpeedPercent());
         return canLimitFluidSpeed(surface, bottom, speed) ? speed : 100;
     }
 
@@ -634,11 +634,12 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         return speedPercent < 100 && !surface.falling() && BoatEnvironment.isBuoyant(surface.height(), bottom);
     }
 
-    static int fluidSpeedPercent(BoatWaterSurface.Fluid fluid, int slime, int lava, int tar) {
+    static int fluidSpeedPercent(BoatWaterSurface.Fluid fluid, int slime, int lava, int tar, int poison) {
         return switch (fluid) {
             case SLIME -> slime;
             case LAVA -> lava;
             case TAR -> tar;
+            case POISON -> poison;
             case WATER, NONE -> 100;
         };
     }

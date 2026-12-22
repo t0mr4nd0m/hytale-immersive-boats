@@ -322,6 +322,18 @@ $C.@PageOverlay {
         @DependentRow {
           @SettingRow {
             Anchor: (Height: 42);
+            @SettingLabel #PoisonSpeedLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #PoisonSpeed {}
+            @SettingStatus #PoisonSpeedStatus { Visible: false; }
+          }
+          @InactiveShade #PoisonSpeedShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
             @SettingLabel #MudSpeedLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }

@@ -33,10 +33,11 @@ public final class BoatPhysicsSettings {
     private static final String MUD_SPEED = "mud-speed-percent";
     private static final String SLIME_SPEED = "slime-speed-percent";
     private static final String TAR_SPEED = "tar-speed-percent";
+    private static final String POISON_SPEED = "poison-speed-percent";
     private static final String LAVA_SPEED = "lava-speed-percent";
 
     static final State DEFAULTS = new State(true, true, true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
-            LandTuning.DEFAULT, true, 10, 10, 20, 25, true);
+            LandTuning.DEFAULT, true, 10, 10, 20, 25, 100, true);
 
     private final Path file;
     private volatile State state = DEFAULTS;
@@ -84,6 +85,7 @@ public final class BoatPhysicsSettings {
                 readNumber(properties, SLIME_SPEED, DEFAULTS.slimeSpeedPercent(), 0, 100),
                 readNumber(properties, LAVA_SPEED, DEFAULTS.lavaSpeedPercent(), 0, 100),
                 readNumber(properties, TAR_SPEED, DEFAULTS.tarSpeedPercent(), 0, 100),
+                readNumber(properties, POISON_SPEED, DEFAULTS.poisonSpeedPercent(), 0, 100),
                 !"false".equalsIgnoreCase(properties.getProperty(FLUID_SPEED_CONTROL)));
     }
 
@@ -120,6 +122,7 @@ public final class BoatPhysicsSettings {
         properties.setProperty(MUD_SPEED, Integer.toString(updated.mudSpeedPercent()));
         properties.setProperty(SLIME_SPEED, Integer.toString(updated.slimeSpeedPercent()));
         properties.setProperty(TAR_SPEED, Integer.toString(updated.tarSpeedPercent()));
+        properties.setProperty(POISON_SPEED, Integer.toString(updated.poisonSpeedPercent()));
         properties.setProperty(LAVA_SPEED, Integer.toString(updated.lavaSpeedPercent()));
         Files.createDirectories(file.getParent());
         Path temporary = Files.createTempFile(file.getParent(), file.getFileName() + "-", ".tmp");
@@ -178,6 +181,8 @@ public final class BoatPhysicsSettings {
                         ? currentState.lavaSpeedPercent() : submitted.lavaSpeedPercent(),
                 initial.tarSpeedPercent() == submitted.tarSpeedPercent()
                         ? currentState.tarSpeedPercent() : submitted.tarSpeedPercent(),
+                initial.poisonSpeedPercent() == submitted.poisonSpeedPercent()
+                        ? currentState.poisonSpeedPercent() : submitted.poisonSpeedPercent(),
                 initial.fluidSpeedControl() == submitted.fluidSpeedControl()
                         ? currentState.fluidSpeedControl() : submitted.fluidSpeedControl());
     }
@@ -262,7 +267,7 @@ public final class BoatPhysicsSettings {
 
     public record State(boolean enabled, boolean entityPushing, boolean boatCollisions, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,
                         boolean burnOnLava, int mudSpeedPercent, int slimeSpeedPercent, int lavaSpeedPercent, int tarSpeedPercent,
-                        boolean fluidSpeedControl) {
+                        int poisonSpeedPercent, boolean fluidSpeedControl) {
         public boolean controlsFluidSpeed() {
             return enabled && fluidSpeedControl;
         }
