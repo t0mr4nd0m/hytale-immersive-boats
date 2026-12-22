@@ -158,6 +158,8 @@ Each speed ranges from **0% to 100%** of water speed. Set a speed to **0%** to d
 | Poison | 100% | `poison-speed-percent` |
 | Wet mud | 10% | `mud-speed-percent` |
 
+At 100%, poison handles like water when turning at a bank or gliding off ice. Lower settings still limit rowing speed. If a boat rests on navigable ice at the edge of a disabled fluid, you can board it and move on the ice.
+
 #### ICE MOVEMENT
 
 <img src="assets/config-server-ice-movement.png" alt="Ice movement settings"/>
@@ -182,7 +184,7 @@ On a local save, look under `Saves/<world>/mods/T0mR4nD0m_Immersive Boats/`.
 
 #### Upgrading to 1.0.4
 
-The mod reads existing settings automatically. The next server settings save writes the converted values and removes obsolete switches.
+The mod reads existing settings automatically. The next time you save server settings, it backs up the original file as `server.properties.bak`, writes the converted values and removes obsolete keys. It preserves comments and custom properties and never overwrites an existing backup.
 
 | Previous setting | Equivalent setting |
 | --- | --- |
@@ -194,7 +196,7 @@ The mod reads existing settings automatically. The next server settings save wri
 If a switch was on or absent, the mod keeps the configured speed or damage. Existing servers without a poison setting use 100%.
 
 - **Ice** — The mod converts `ice-max-speed-level` to the nearest whole percentage. Levels 0, 1, 67 and 100 become 0%, 100%, 167% and 200%. It also reads the older `ice-max-speed` format. An explicit `ice-speed-percent` takes precedence over all older ice speed settings.
-- **Land** — The old `land-speed-level=0` allowed slow movement. Saved levels retain their original handling until you change the speed. Use `land-speed-percent=0` to disable land movement completely.
+- **Land** — The mod converts `land-speed-level` to `land-speed-percent` once. It approximates the old sustained speed at 20 ticks per second, rounds to a whole percentage and caps it at 100%. Levels 0, 1, 50 and 100 become 9%, 33%, 83% and 100%. Acceleration and braking now follow the same rules for all boats. Use `land-speed-percent=0` to disable land movement completely.
 
 ---
 

@@ -238,9 +238,18 @@ public final class BoatShorelineChecks {
     }
 
     private static void checkParallelBankTurn() {
+        for (var type : new Fluid[]{Fluid.WATER, Fluid.POISON}) {
+            checkParallelBankTurn(type);
+            if (!BoatInertiaSystem.carriesIceSpeed(true, true, type, new Vector3d(15, 0, 0))) {
+                throw new AssertionError("Expected ice momentum on " + type);
+            }
+        }
+    }
+
+    private static void checkParallelBankTurn(Fluid type) {
         var hull = BoatHull.forBoat(BOUNDS, 0);
         BoatHull.WaterColumn water = (x, _, _, _, keel) -> x < 0 && keel <= 1;
-        var surface = new BoatWaterSurface.Surface(1, Fluid.WATER, false);
+        var surface = new BoatWaterSurface.Surface(1, type, false);
         for (double x : new double[]{0.25, -0.25}) {
             var position = new Vector3d(x, 1, 0.5);
             var center = x < 0 ? surface : BoatWaterSurface.Surface.NONE;
@@ -299,9 +308,9 @@ public final class BoatShorelineChecks {
                     BoatWaterSurface.Fluid.SLIME, BoatWaterSurface.Fluid.LAVA, BoatWaterSurface.Fluid.POISON}) {
                 var reason = BoatPickupSystem.surfaceDecision(hull.centerTouchesWater(bank, edge), settings,
                         () -> BoatHull.Support.SOLID, () -> hull.touchesWater(bank, edge),
-                        () -> hull.wetEnd(bank, edge, fluid == BoatWaterSurface.Fluid.WATER ? edge : (_, _, _, _, _) -> false));
+                        () -> hull.wetEnd(bank, edge, fluid.usesWaterHandling() ? edge : (_, _, _, _, _) -> false));
                 var expected = settings.enabled() ? Reason.HULL
-                        : fluid == BoatWaterSurface.Fluid.WATER ? Reason.BOW_SIDE_WATER : Reason.GROUNDED;
+                        : (fluid == Fluid.WATER || fluid == Fluid.POISON) ? Reason.BOW_SIDE_WATER : Reason.GROUNDED;
                 if (reason != expected) throw new AssertionError("Bow side " + side + ", " + fluid + ": " + reason);
             }
         }
@@ -353,6 +362,7 @@ public final class BoatShorelineChecks {
 
     private static void checkDisabledFluidPickup() {
         var base = surfaceSettings(true, true, true, true);
+        var noIce = surfaceSettings(true, false, true, true);
         for (var disabled : new Fluid[]{Fluid.SLIME, Fluid.LAVA, Fluid.TAR, Fluid.POISON}) {
             for (boolean control : new boolean[]{true, false}) {
                 var settings = new BoatPhysicsSettings.State(true, true, true, base.ice(), base.npc(), base.fall(),
@@ -364,6 +374,17 @@ public final class BoatShorelineChecks {
                     boolean blocked = BoatInertiaSystem.effectiveFluidSpeed(surface, 1, settings) == 0;
                     if (blocked != (control && type == disabled)) {
                         throw new AssertionError("Unexpected rowing restriction on " + type + " with " + disabled + " disabled");
+                    }
+                    if (blocked) {
+                        var ice = BoatHull.Support.ICE;
+                        if (BoatPickupSystem.disabledFluidDecision(surface, 1, settings, () -> ice) != Reason.ICE
+                                || BoatPickupSystem.disabledFluidDecision(surface, 1, noIce, () -> ice) != Reason.FLUID_DISABLED
+                                || BoatPickupSystem.disabledFluidDecision(surface, 1, settings,
+                                        () -> BoatHull.Support.NONE) != Reason.FLUID_DISABLED
+                                || BoatPickupSystem.disabledFluidDecision(surface, 0.9, settings,
+                                        () -> ice) != Reason.FLUID_DISABLED) {
+                            throw new AssertionError("Ice support must take precedence only at the waterline on " + type);
+                        }
                     }
                 }
             }
@@ -612,7 +633,7 @@ public final class BoatShorelineChecks {
                 new BoatPhysicsSettings.IceTuning(defaults.acceleration(), ice ? defaults.speedPercent() : 0,
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
-                new BoatPhysicsSettings.LandTuning(BoatPhysicsSettings.LandSpeed.relative(land ? 100 : 0), 100), true,
+                new BoatPhysicsSettings.LandTuning(land ? 100 : 0, 100), true,
                 mud ? 80 : 0, 50, 50, 100, 100, true);
     }
 

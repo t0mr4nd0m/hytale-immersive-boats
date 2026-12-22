@@ -11,21 +11,19 @@ public final class FluidSettingsChecks {
         var defaults = BoatPhysicsSettings.DEFAULTS;
         var partial = new BoatPhysicsSettings(file);
         partial.load();
-        if (defaults.land().speed().percent() != 5 || !partial.state().land().equals(defaults.land())) {
+        if (defaults.land().speedPercent() != 5 || !partial.state().land().equals(defaults.land())) {
             throw new AssertionError("Missing land speed must use the slow default.");
         }
-        for (int level : new int[]{0, 1, 50, 100}) {
-            Files.writeString(file, "land-speed-level=" + level + "\nice-max-speed-level=50\n");
+        for (int[] pair : new int[][]{{0, 9}, {1, 33}, {50, 83}, {100, 100}}) {
+            Files.writeString(file, "land-speed-level=" + pair[0] + "\n");
             partial.load();
             var before = partial.state();
-            var speed = before.land().speed();
-            if (!before.canDriveOnLand() || speed.level() != level || !speed.withPercent(speed.percent()).equals(speed)) {
-                throw new AssertionError("Explicit land speed must take precedence over legacy settings.");
-            }
-            partial.saveChanges(before, withMud(before, 20));
+            partial.saveChanges(before, before);
             partial.load();
-            if (!partial.state().land().equals(before.land())) {
-                throw new AssertionError("Changing mud speed must preserve the exact saved land speed.");
+            if (before.land().speedPercent() != pair[1] || !before.equals(partial.state())
+                    || !Files.readAllLines(file).contains("land-speed-percent=" + pair[1])
+                    || Files.readString(file).contains("land-speed-level")) {
+                throw new AssertionError("Land level must migrate permanently: " + pair[0]);
             }
         }
         for (int percent : new int[]{0, 1, 5, 75, 100}) {
@@ -36,7 +34,7 @@ public final class FluidSettingsChecks {
             partial.load();
             var saved = Files.readString(file);
             if (before.canDriveOnLand() != (percent > 0) || partial.state().canDriveOnLand() != (percent > 0)
-                    || !partial.state().land().speed().equals(BoatPhysicsSettings.LandSpeed.relative(percent))
+                    || partial.state().land().speedPercent() != percent
                     || !saved.contains("land-speed-percent=" + percent)
                     || saved.contains("land-speed-level") || saved.contains("land-water-speed-percent")) {
                 throw new AssertionError("Water-relative land speed must persist under its canonical key.");
@@ -48,7 +46,7 @@ public final class FluidSettingsChecks {
         }
         Files.writeString(file, "ice-max-speed=20\nland-speed-percent=75\n");
         partial.load();
-        if (partial.state().land().speed().level() != 36) {
+        if (partial.state().land().speedPercent() != 69) {
             throw new AssertionError("Legacy land speed must keep its original conversion.");
         }
         if (partial.state().mudSpeedPercent() != 10 || partial.state().slimeSpeedPercent() != 10
@@ -149,7 +147,7 @@ public final class FluidSettingsChecks {
                 var state = settings.state();
                 if (state.canDriveOnIce() != ice || state.canDriveOnLand() != land
                         || !state.ice().equals(new BoatPhysicsSettings.IceTuning(9, ice ? 141 : 0, 130, 18, 50))
-                        || state.land().speed().percent() != (land ? 17 : 0) || state.land().staminaPercent() != 140
+                        || state.land().speedPercent() != (land ? 17 : 0) || state.land().staminaPercent() != 140
                         || !state.fall().enabled() || state.fall().height() != 0) {
                     throw new AssertionError("Unexpected migration for ice=" + ice + ", land=" + land);
                 }
@@ -195,9 +193,34 @@ public final class FluidSettingsChecks {
         }
     }
 
+    private static void verifyPreservation(Path file) throws IOException {
+        var backup = file.resolveSibling(file.getFileName() + ".bak");
+        String custom = "# Configuración local\n! keep this\ncustom\\ key : multi\\\n  line\nother=42\n";
+        String original = custom + "boats-on-land=false\nland-speed-level=50\n";
+        Files.writeString(file, original);
+        var settings = new BoatPhysicsSettings(file);
+        settings.load();
+        settings.saveChanges(settings.state(), settings.state());
+        if (!Files.readString(backup).equals(original) || !Files.readString(file).startsWith(custom)
+                || !Files.readAllLines(file).contains("land-speed-percent=0")) {
+            throw new AssertionError("Migration lost custom properties, comments or the original backup");
+        }
+        custom = custom.replace("\n", "\r\n");
+        Files.writeString(file, custom + "ice-max-speed-level=50\r\n");
+        settings.load();
+        settings.saveChanges(settings.state(), settings.state());
+        settings.saveChanges(settings.state(), withMud(settings.state(), 30));
+        if (!Files.readString(backup).equals(original) || !Files.readString(file).startsWith(custom)
+                || !Files.readAllLines(file).contains("mud-speed-percent=30")) {
+            throw new AssertionError("Later saves must preserve custom entries and the first backup");
+        }
+    }
+
     public static void verify() throws IOException {
         var file = Files.createTempFile("boat-settings-", ".properties");
         try {
+            verifyPreservation(file);
+            Files.writeString(file, "");
             verifyLandSpeed(file);
             verifyMovementMigration(file);
             verifyIceSpeed(file);
@@ -247,6 +270,7 @@ public final class FluidSettingsChecks {
                 throw new AssertionError("Legacy mud speeds above 100% should be capped.");
             }
         } finally {
+            Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".bak"));
             Files.deleteIfExists(file);
         }
     }

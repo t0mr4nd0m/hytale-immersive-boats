@@ -171,7 +171,8 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
                 var surface = BoatWaterSurface.sample(fluids, hull.worldX(position, hull.x(), hull.z()), bottom,
                         hull.worldZ(position, hull.x(), hull.z()), false);
                 if (BoatInertiaSystem.effectiveFluidSpeed(surface, bottom, settings) == 0) {
-                    return Reason.FLUID_DISABLED;
+                    return disabledFluidDecision(surface, bottom, settings,
+                            () -> BoatHull.supportBelow(accessor, position, bounds, yaw));
                 }
             }
             if (settings.canBurnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(fluids, position, hull))) {
@@ -182,6 +183,14 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
                     () -> hull.touchesWater(fluids, position, true),
                     () -> hull.wetEnd(fluids, position));
         }
+    }
+
+    static Reason disabledFluidDecision(BoatWaterSurface.Surface surface, double bottom, BoatPhysicsSettings.State settings,
+                                        Supplier<BoatHull.Support> support) {
+        // Classify the same waterline contact as a pilot before treating the boat as stranded.
+        var contact = new BoatEnvironment.Contact().classify(surface.height(), bottom, false, true,
+                settings.canDriveOnIce(), false, false, support);
+        return contact.support() == BoatHull.Support.ICE ? Reason.ICE : Reason.FLUID_DISABLED;
     }
 
     static Reason surfaceDecision(boolean centerTouchesWater, BoatPhysicsSettings.State settings,

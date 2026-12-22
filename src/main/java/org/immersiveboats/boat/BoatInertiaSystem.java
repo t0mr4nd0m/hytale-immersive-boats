@@ -249,7 +249,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         int turn = (state.controls.contains(BoatControl.LEFT) ? 1 : 0)
                 - (state.controls.contains(BoatControl.RIGHT) ? 1 : 0);
         boolean landInput = hasLandInput(state.controls.contains(BoatControl.SPRINT), throttle, turn);
+        int fluidSpeed = effectiveFluidSpeed(fluid, position.y + hull.bottom(), settings);
         boolean checkBankTurn = piloted && settings.canDriveOnLand() && landInput
+                && fluidSpeed == 100
                 && canStartBankTurn(turn, nativeDriver && driver.equals(state.refreshDriver()),
                         state.previous, position, fluid, position.y + hull.bottom());
         var contact = environment.observe(fluid, sameServerDriver,
@@ -258,7 +260,6 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 piloted || iceEnabled || state.shore.waterApproachTime > 0);
         boolean afloat = contact.afloat();
         var support = contact.support();
-        int fluidSpeed = effectiveFluidSpeed(fluid, position.y + hull.bottom(), settings);
         boolean limitedFluid = piloted && afloat && fluidSpeed < 100;
         boolean fluidBlocked = limitedFluid && fluidSpeed == 0;
         // The native water controller can report a shortened or zero step when it hits the bank.
@@ -410,7 +411,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     GlideSurface.accelerateOnFluid(state.velocity, yaw, thrust, dt,
                             onMud ? settings.mudSpeedPercent() : fluidSpeed);
                 } else if (surface == GlideSurface.LAND) {
-                    GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, settings.land().speed());
+                    GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, settings.land().speedPercent());
                 } else if (accelerating) {
                     double thrust = state.sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
                     surface.accelerate(state.velocity, yaw, thrust, dt, settings.ice());
@@ -525,7 +526,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                                    Vector3d velocity) {
         // Changing the mount controller cannot transfer horizontal momentum to the client.
         // Keep driving through the water speed threshold, even with the throttle held.
-        return iceMomentum && (!afloat || fluid == BoatWaterSurface.Fluid.WATER)
+        return iceMomentum && (!afloat || fluid.usesWaterHandling())
                 && velocity.lengthSquared() > STOP_SPEED * STOP_SPEED;
     }
 
@@ -706,7 +707,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             velocity.zero();
         } else {
             if (surface == GlideSurface.LAND && accelerating) {
-                GlideSurface.applyLandSprintDrag(velocity, dt, settings.land().speed());
+                GlideSurface.applyLandSprintDrag(velocity, dt, settings.land().speedPercent());
             } else {
                 surface.applyDrag(velocity, dt, accelerating, tuning);
             }
@@ -787,26 +788,18 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
 
         static void accelerateOnLand(Vector3d velocity, float yaw, double throttle, double dt,
-                                     BoatPhysicsSettings.LandSpeed speed) {
-            double limit = Math.max(landSpeedLimit(speed), velocity.length());
-            // Land propulsion requires sprint. Scale both thrust and drag like water while rowing.
-            double acceleration = speed.legacy() ? 2.5 : WATER_ACCELERATION * SPRINT_THRUST_MULTIPLIER * speed.percent() / 100.0;
+                                     int speedPercent) {
+            double limit = Math.max(MAX_SPEED * speedPercent / 100.0, velocity.length());
+            double acceleration = WATER_ACCELERATION * SPRINT_THRUST_MULTIPLIER * speedPercent / 100.0;
             applyThrust(velocity, yaw, throttle, dt, acceleration, limit);
         }
 
-        private static double landSpeedLimit(BoatPhysicsSettings.LandSpeed speed) {
-            if (!speed.legacy()) return MAX_SPEED * speed.percent() / 100.0;
-            int level = speed.level();
-            if (level == 0) return 0.8;
-            return MAX_SPEED * (0.25 + 0.75 * (level - 1) / 99.0);
-        }
-
-        static void applyLandSprintDrag(Vector3d velocity, double dt, BoatPhysicsSettings.LandSpeed tuning) {
-            double limit = landSpeedLimit(tuning);
+        static void applyLandSprintDrag(Vector3d velocity, double dt, int speedPercent) {
+            double limit = MAX_SPEED * speedPercent / 100.0;
             double speed = velocity.length();
             if (speed > limit) {
                 velocity.normalize(Math.max(limit, speed * Math.exp(-LAND.drag * dt)));
-            } else if (!tuning.legacy()) {
+            } else {
                 velocity.mul(Math.exp(-WATER.drag * dt));
             }
         }
@@ -861,7 +854,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     || previous.distanceSquared(position) > BANK_TURN_CORRECTION * BANK_TURN_CORRECTION) return false;
         }
         return fluid.fluid() == BoatWaterSurface.Fluid.NONE
-                || (fluid.fluid() == BoatWaterSurface.Fluid.WATER && !fluid.falling()
+                || (fluid.fluid().usesWaterHandling() && !fluid.falling()
                     && bottom >= fluid.height() - BoatHull.ICE_CONTACT_TOLERANCE);
     }
 

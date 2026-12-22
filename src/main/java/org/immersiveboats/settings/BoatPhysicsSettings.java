@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Properties;
+import java.util.Set;
 
 public final class BoatPhysicsSettings {
     public static final String EDIT_PERMISSION = "immersiveboats.settings.admin";
@@ -37,6 +38,10 @@ public final class BoatPhysicsSettings {
     private static final String TAR_SPEED = "tar-speed-percent";
     private static final String POISON_SPEED = "poison-speed-percent";
     private static final String LAVA_SPEED = "lava-speed-percent";
+    private static final String LEGACY_LAND_PREVIEW = "land-water-speed-percent";
+    private static final Set<String> OBSOLETE = Set.of(LEGACY_MUD_ENABLED, LEGACY_NPC_DAMAGE_ENABLED,
+            LEGACY_ICE_ENABLED, LEGACY_LAND_ENABLED, LEGACY_ICE_LEVEL, LEGACY_ICE_SPEED,
+            LEGACY_LAND_LEVEL, LEGACY_LAND_PREVIEW, "boats-on-slime");
 
     static final State DEFAULTS = new State(true, true, true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
             LandTuning.DEFAULT, true, 10, 10, 20, 25, 100, true);
@@ -61,9 +66,8 @@ public final class BoatPhysicsSettings {
         try (var input = Files.newInputStream(file)) {
             properties.load(input);
         }
-        migrationPending = properties.containsKey(LEGACY_MUD_ENABLED) || properties.containsKey(LEGACY_NPC_DAMAGE_ENABLED)
-                || properties.containsKey(LEGACY_ICE_ENABLED) || properties.containsKey(LEGACY_LAND_ENABLED)
-                || properties.containsKey(LEGACY_ICE_LEVEL) || properties.containsKey(LEGACY_ICE_SPEED);
+        migrationPending = OBSOLETE.stream().anyMatch(properties::containsKey)
+                || readNumber(properties, LAND_SPEED, 0, 101, 200) > 100;
         var defaults = IceTuning.DEFAULT;
         state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)),
                 !"false".equalsIgnoreCase(properties.getProperty(ENTITY_PUSHING)),
@@ -110,12 +114,7 @@ public final class BoatPhysicsSettings {
         properties.setProperty(NPC_DAMAGE, Integer.toString(updated.npc().damage()));
         properties.setProperty(DISMOUNT_ON_FALL, Boolean.toString(updated.fall().enabled()));
         properties.setProperty(FALL_HEIGHT, Integer.toString(updated.fall().height()));
-        var speed = updated.land().speed();
-        if (speed.legacy()) {
-            properties.setProperty(LEGACY_LAND_LEVEL, Integer.toString(speed.level()));
-        } else {
-            properties.setProperty(LAND_SPEED, Integer.toString(speed.percent()));
-        }
+        properties.setProperty(LAND_SPEED, Integer.toString(updated.land().speedPercent()));
         properties.setProperty(LAND_STAMINA, Integer.toString(updated.land().staminaPercent()));
         properties.setProperty(FLUID_SPEED_CONTROL, Boolean.toString(updated.fluidSpeedControl()));
         properties.setProperty(MUD_SPEED, Integer.toString(updated.mudSpeedPercent()));
@@ -126,8 +125,10 @@ public final class BoatPhysicsSettings {
         Files.createDirectories(file.getParent());
         Path temporary = Files.createTempFile(file.getParent(), file.getFileName() + "-", ".tmp");
         try {
-            try (var output = Files.newOutputStream(temporary)) {
-                properties.store(output, "Immersive Boats server settings");
+            ServerProperties.write(file, temporary, properties, OBSOLETE);
+            if (migrationPending && Files.exists(file)) {
+                var backup = file.resolveSibling(file.getFileName() + ".bak");
+                if (Files.notExists(backup)) Files.copy(file, backup);
             }
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             migrationPending = false;
@@ -166,7 +167,7 @@ public final class BoatPhysicsSettings {
                         oldFall.enabled() == newFall.enabled() ? currentFall.enabled() : newFall.enabled(),
                         oldFall.height() == newFall.height() ? currentFall.height() : newFall.height()),
                 new LandTuning(
-                        oldLand.speed().equals(newLand.speed()) ? currentLand.speed() : newLand.speed(),
+                        oldLand.speedPercent() == newLand.speedPercent() ? currentLand.speedPercent() : newLand.speedPercent(),
                         oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()),
                 initial.burnOnLava() == submitted.burnOnLava() ? currentState.burnOnLava() : submitted.burnOnLava(),
                 initial.mudSpeedPercent() == submitted.mudSpeedPercent()
@@ -236,49 +237,39 @@ public final class BoatPhysicsSettings {
         public static final FallTuning DEFAULT = new FallTuning(true, MAX_HEIGHT);
     }
 
-    private static LandSpeed readLandSpeed(Properties properties) {
-        if ("false".equalsIgnoreCase(properties.getProperty(LEGACY_LAND_ENABLED))) return LandSpeed.relative(0);
+    private static int readLandSpeed(Properties properties) {
+        if ("false".equalsIgnoreCase(properties.getProperty(LEGACY_LAND_ENABLED))) return 0;
         // The old thrust-based format always wrote ice-max-speed alongside land-speed-percent.
         boolean oldFormat = properties.containsKey(LEGACY_ICE_SPEED)
                 && !properties.containsKey(LEGACY_ICE_LEVEL) && !properties.containsKey(ICE_SPEED);
         int value = readNumber(properties, LAND_SPEED, -1, 0, 200);
-        if (value >= 0 && value <= 100 && (!oldFormat || value < 10)) return LandSpeed.relative(value);
-        int preview = readNumber(properties, "land-water-speed-percent", -1, 1, 100);
-        if (preview > 0) return LandSpeed.relative(preview);
+        if (value >= 0 && value <= 100 && (!oldFormat || value < 10)) return value;
+        int preview = readNumber(properties, LEGACY_LAND_PREVIEW, -1, 1, 100);
+        if (preview > 0) return preview;
         int level = readNumber(properties, LEGACY_LAND_LEVEL, -1, 0, 100);
-        if (level >= 0) return LandSpeed.fromLevel(level);
-        if (value < 10) return LandTuning.DEFAULT.speed();
-        return LandSpeed.fromLevel(value < 100 ? Math.max(1, Math.round((value - 10) * 50f / 90))
+        if (level >= 0) return migrateLandLevel(level);
+        if (value < 10) return LandTuning.DEFAULT.speedPercent();
+        return migrateLandLevel(value < 100 ? Math.max(1, Math.round((value - 10) * 50f / 90))
                 : Math.round(value / 2f));
     }
 
-    public record LandSpeed(int percent, int level) {
-        public static LandSpeed relative(int percent) {
-            return new LandSpeed(percent, -1);
-        }
-
-        public static LandSpeed fromLevel(int level) {
-            int display = level == 0 ? 7 : (int) Math.round(25 + 75.0 * (level - 1) / 99);
-            return new LandSpeed(display, level);
-        }
-
-        public boolean legacy() {
-            return level >= 0;
-        }
-
-        LandSpeed withPercent(int value) {
-            return value == percent ? this : relative(value);
-        }
+    private static int migrateLandLevel(int level) {
+        // Old levels reached a fixed cap. Match distance travelled per tick at steady sprint.
+        // At 50 ms, thrust adds 5 * 1.5 * dt before travel and drag multiplies by exp(-0.85 * dt) after.
+        double dt = 0.05;
+        double sprintSpeed = 5.0 * 1.5 * dt / (1 - Math.exp(-0.85 * dt));
+        double oldSpeed = level == 0 ? 0.8 : 3.0 + (level - 1) / 11.0;
+        return Math.min(100, (int) Math.round(100 * oldSpeed / sprintSpeed));
     }
 
-    public record LandTuning(LandSpeed speed, int staminaPercent) {
+    public record LandTuning(int speedPercent, int staminaPercent) {
         static final int MIN_PERCENT = 10;
         static final int MAX_PERCENT = 200;
         static final int DEFAULT_PERCENT = 100;
-        public static final LandTuning DEFAULT = new LandTuning(LandSpeed.relative(5), DEFAULT_PERCENT);
+        public static final LandTuning DEFAULT = new LandTuning(5, DEFAULT_PERCENT);
 
         public boolean enabled() {
-            return speed.percent() > 0;
+            return speedPercent > 0;
         }
     }
 

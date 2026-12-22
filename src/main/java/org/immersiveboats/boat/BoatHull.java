@@ -112,7 +112,7 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
         return wetEnd(position, (x, z, minY, maxY, keel) ->
                 waterInColumn(fluids, x, z, minY, maxY, keel, true),
                 (x, z, minY, maxY, keel) -> fluidInColumn(fluids, x, z, minY, maxY, keel, false)
-                        == BoatWaterSurface.Fluid.WATER);
+                        .usesWaterHandling());
     }
 
     WetEnd wetEnd(Vector3d position, WaterColumn water) {

@@ -9,7 +9,13 @@ final class BoatWaterSurface {
 
     private BoatWaterSurface() {}
 
-    enum Fluid { NONE, WATER, SLIME, LAVA, TAR, POISON }
+    enum Fluid {
+        NONE, WATER, SLIME, LAVA, TAR, POISON;
+
+        boolean usesWaterHandling() {
+            return this == WATER || this == POISON;
+        }
+    }
 
     static double find(BoatFluidReader fluids, double x, double hullY, double z, boolean buoyantOnly) {
         return sample(fluids, x, hullY, z, buoyantOnly).height();

@@ -21,10 +21,11 @@
 
 ### Fixes
 
-- fix: allow grounded boats to turn parallel to the shoreline
-- fix: shoreline steering lockups when moving forward or backward
-- fix: stop rider rowing animation when a boat is destroyed
-- fix: keep held items hidden when picking up items while driving a boat
+- fix: allow grounded boats to turn parallel to the shoreline.
+- fix: shoreline steering lockups when moving forward or backward.
+- fix: stop rider rowing animation when a boat is destroyed.
+- fix: keep held items hidden when picking up items while driving a boat.
+- fix: resolve movement regressions and improve configuration migration.
 
 ### Performance
 
