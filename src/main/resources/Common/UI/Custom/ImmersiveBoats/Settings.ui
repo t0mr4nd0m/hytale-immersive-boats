@@ -338,11 +338,13 @@ $C.@PageOverlay {
         @DependentRow {
           @SettingRow {
             Anchor: (Height: 42);
-            @SettingLabel #IceEnabledLabel {}
-            $C.@CheckBox #IceEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
-            @SettingStatus #IceEnabledStatus { Visible: false; }
+            @SettingLabel #IceSpeedLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #IceSpeed { Max: 200; }
+            @SettingStatus #IceSpeedStatus { Visible: false; }
           }
-          @InactiveShade #IceEnabledShade {}
+          @InactiveShade #IceSpeedShade {}
         }
 
         @DependentRow {
@@ -355,16 +357,6 @@ $C.@PageOverlay {
             @SettingStatus #IceAccelerationStatus { Visible: false; }
           }
           @InactiveShade #IceAccelerationShade {}
-        }
-
-        @DependentRow {
-          @SettingRow {
-            Anchor: (Height: 42);
-            @SettingLabel #IceMaxSpeedLabel {}
-            @Percentage #IceMaxSpeed { Min: 1; }
-            @SettingStatus #IceMaxSpeedStatus { Visible: false; }
-          }
-          @InactiveShade #IceMaxSpeedShade {}
         }
 
         @DependentRow {
@@ -406,22 +398,10 @@ $C.@PageOverlay {
         @DependentRow {
           @SettingRow {
             Anchor: (Height: 42);
-            @SettingLabel #LandEnabledLabel {
-              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
-            }
-            $C.@CheckBox #LandEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
-            @SettingStatus #LandEnabledStatus { Visible: false; }
-          }
-          @InactiveShade #LandEnabledShade {}
-        }
-
-        @DependentRow {
-          @SettingRow {
-            Anchor: (Height: 42);
             @SettingLabel #LandSpeedLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }
-            @Percentage #LandSpeed { Min: 1; }
+            @Percentage #LandSpeed {}
             @SettingStatus #LandSpeedStatus { Visible: false; }
           }
           @InactiveShade #LandSpeedShade {}

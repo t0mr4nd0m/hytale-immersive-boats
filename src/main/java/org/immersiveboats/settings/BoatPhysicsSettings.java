@@ -10,9 +10,11 @@ public final class BoatPhysicsSettings {
     public static final String EDIT_PERMISSION = "immersiveboats.settings.admin";
     private static final String ENABLED = "enhanced-physics";
     private static final String BURN_ON_LAVA = "boats-burn-on-lava";
-    private static final String ICE_ENABLED = "boats-on-ice";
+    private static final String LEGACY_ICE_ENABLED = "boats-on-ice";
     private static final String ICE_ACCELERATION = "ice-acceleration";
-    private static final String ICE_MAX_SPEED = "ice-max-speed-level";
+    private static final String ICE_SPEED = "ice-speed-percent";
+    private static final String LEGACY_ICE_LEVEL = "ice-max-speed-level";
+    private static final String LEGACY_ICE_SPEED = "ice-max-speed";
     private static final String ICE_INERTIA = "ice-inertia";
     private static final String ICE_REBOUND = "ice-rebound";
     private static final String ICE_IMPACT_SPIN = "ice-impact-spin";
@@ -23,7 +25,7 @@ public final class BoatPhysicsSettings {
     private static final String NPC_DAMAGE = "npc-damage";
     private static final String DISMOUNT_ON_FALL = "dismount-on-fall";
     private static final String FALL_HEIGHT = "dismount-fall-height";
-    private static final String LAND_ENABLED = "boats-on-land";
+    private static final String LEGACY_LAND_ENABLED = "boats-on-land";
     private static final String LAND_SPEED = "land-speed-percent";
     private static final String LEGACY_LAND_LEVEL = "land-speed-level";
     private static final String LAND_STAMINA = "land-stamina-percent";
@@ -59,25 +61,25 @@ public final class BoatPhysicsSettings {
         try (var input = Files.newInputStream(file)) {
             properties.load(input);
         }
-        migrationPending = properties.containsKey(LEGACY_MUD_ENABLED) || properties.containsKey(LEGACY_NPC_DAMAGE_ENABLED);
+        migrationPending = properties.containsKey(LEGACY_MUD_ENABLED) || properties.containsKey(LEGACY_NPC_DAMAGE_ENABLED)
+                || properties.containsKey(LEGACY_ICE_ENABLED) || properties.containsKey(LEGACY_LAND_ENABLED)
+                || properties.containsKey(LEGACY_ICE_LEVEL) || properties.containsKey(LEGACY_ICE_SPEED);
         var defaults = IceTuning.DEFAULT;
         state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)),
                 !"false".equalsIgnoreCase(properties.getProperty(ENTITY_PUSHING)),
                 !"false".equalsIgnoreCase(properties.getProperty(BOAT_COLLISIONS)),
                 new IceTuning(
-                !"false".equalsIgnoreCase(properties.getProperty(ICE_ENABLED)),
-                readNumber(properties, ICE_ACCELERATION, defaults.acceleration(), 1, 15),
-                readIceSpeed(properties, defaults.maxSpeed()),
-                readNumber(properties, ICE_INERTIA, defaults.inertia(), 25, 400),
-                readNumber(properties, ICE_REBOUND, defaults.rebound(), 0, 100),
-                readNumber(properties, ICE_IMPACT_SPIN, defaults.impactSpin(), 0, 300)),
+                        readNumber(properties, ICE_ACCELERATION, defaults.acceleration(), 1, 15),
+                        readIceSpeed(properties, defaults.speedPercent()),
+                        readNumber(properties, ICE_INERTIA, defaults.inertia(), 25, 400),
+                        readNumber(properties, ICE_REBOUND, defaults.rebound(), 0, 100),
+                        readNumber(properties, ICE_IMPACT_SPIN, defaults.impactSpin(), 0, 300)),
                 new NpcTuning(!"false".equalsIgnoreCase(properties.getProperty(NPC_COLLISIONS)),
                         "false".equalsIgnoreCase(properties.getProperty(LEGACY_NPC_DAMAGE_ENABLED)) ? 0
                                 : readNumber(properties, NPC_DAMAGE, NpcTuning.DEFAULT.damage(), 0, NpcTuning.MAX_DAMAGE)),
                 new FallTuning(!"false".equalsIgnoreCase(properties.getProperty(DISMOUNT_ON_FALL)),
                         readNumber(properties, FALL_HEIGHT, FallTuning.DEFAULT.height(), 0, FallTuning.MAX_HEIGHT)),
-                new LandTuning(!"false".equalsIgnoreCase(properties.getProperty(LAND_ENABLED)),
-                        readLandSpeed(properties),
+                new LandTuning(readLandSpeed(properties),
                         readNumber(properties, LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
                 !"false".equalsIgnoreCase(properties.getProperty(BURN_ON_LAVA)),
                 "false".equalsIgnoreCase(properties.getProperty(LEGACY_MUD_ENABLED)) ? 0 :
@@ -97,9 +99,8 @@ public final class BoatPhysicsSettings {
         var properties = new Properties();
         properties.setProperty(ENABLED, Boolean.toString(updated.enabled()));
         properties.setProperty(BURN_ON_LAVA, Boolean.toString(updated.burnOnLava()));
-        properties.setProperty(ICE_ENABLED, Boolean.toString(updated.ice().enabled()));
         properties.setProperty(ICE_ACCELERATION, Integer.toString(updated.ice().acceleration()));
-        properties.setProperty(ICE_MAX_SPEED, Integer.toString(updated.ice().maxSpeed()));
+        properties.setProperty(ICE_SPEED, Integer.toString(updated.ice().speedPercent()));
         properties.setProperty(ICE_INERTIA, Integer.toString(updated.ice().inertia()));
         properties.setProperty(ICE_REBOUND, Integer.toString(updated.ice().rebound()));
         properties.setProperty(ICE_IMPACT_SPIN, Integer.toString(updated.ice().impactSpin()));
@@ -109,7 +110,6 @@ public final class BoatPhysicsSettings {
         properties.setProperty(NPC_DAMAGE, Integer.toString(updated.npc().damage()));
         properties.setProperty(DISMOUNT_ON_FALL, Boolean.toString(updated.fall().enabled()));
         properties.setProperty(FALL_HEIGHT, Integer.toString(updated.fall().height()));
-        properties.setProperty(LAND_ENABLED, Boolean.toString(updated.land().enabled()));
         var speed = updated.land().speed();
         if (speed.legacy()) {
             properties.setProperty(LEGACY_LAND_LEVEL, Integer.toString(speed.level()));
@@ -154,9 +154,8 @@ public final class BoatPhysicsSettings {
                 initial.entityPushing() == submitted.entityPushing() ? currentState.entityPushing() : submitted.entityPushing(),
                 initial.boatCollisions() == submitted.boatCollisions() ? currentState.boatCollisions() : submitted.boatCollisions(),
                 new IceTuning(
-                        before.enabled() == after.enabled() ? current.enabled() : after.enabled(),
                         before.acceleration() == after.acceleration() ? current.acceleration() : after.acceleration(),
-                        before.maxSpeed() == after.maxSpeed() ? current.maxSpeed() : after.maxSpeed(),
+                        before.speedPercent() == after.speedPercent() ? current.speedPercent() : after.speedPercent(),
                         before.inertia() == after.inertia() ? current.inertia() : after.inertia(),
                         before.rebound() == after.rebound() ? current.rebound() : after.rebound(),
                         before.impactSpin() == after.impactSpin() ? current.impactSpin() : after.impactSpin()),
@@ -167,7 +166,6 @@ public final class BoatPhysicsSettings {
                         oldFall.enabled() == newFall.enabled() ? currentFall.enabled() : newFall.enabled(),
                         oldFall.height() == newFall.height() ? currentFall.height() : newFall.height()),
                 new LandTuning(
-                        oldLand.enabled() == newLand.enabled() ? currentLand.enabled() : newLand.enabled(),
                         oldLand.speed().equals(newLand.speed()) ? currentLand.speed() : newLand.speed(),
                         oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()),
                 initial.burnOnLava() == submitted.burnOnLava() ? currentState.burnOnLava() : submitted.burnOnLava(),
@@ -186,12 +184,22 @@ public final class BoatPhysicsSettings {
     }
 
     private static int readIceSpeed(Properties properties, int fallback) {
-        if (properties.containsKey(ICE_MAX_SPEED)) {
-            return readNumber(properties, ICE_MAX_SPEED, fallback, 1, 100);
+        if (properties.containsKey(ICE_SPEED)) {
+            return readNumber(properties, ICE_SPEED, fallback, 0, IceTuning.MAX_SPEED_PERCENT);
         }
-        // Older files stored absolute speeds, with a water limit of 12.
-        int legacy = readNumber(properties, "ice-max-speed", 20, 3, 30);
-        return Math.clamp(1 + Math.round((legacy - 12) * 99.0 / 12), 1, 100);
+        if ("false".equalsIgnoreCase(properties.getProperty(LEGACY_ICE_ENABLED))) return 0;
+        int level;
+        if (properties.containsKey(LEGACY_ICE_LEVEL)) {
+            level = readNumber(properties, LEGACY_ICE_LEVEL, -1, 0, 100);
+            if (level < 0) return fallback;
+        } else {
+            // Preserve the original conversion from absolute speed to a level.
+            int legacy = readNumber(properties, LEGACY_ICE_SPEED, -1, 3, 30);
+            if (legacy < 0) return fallback;
+            level = Math.clamp(1 + Math.round((legacy - 12) * 99.0 / 12), 1, 100);
+        }
+        // Level 0 disabled movement. Levels 1–100 spanned 100–200% of water speed.
+        return level == 0 ? 0 : 100 + (int) Math.round((level - 1) * 100.0 / 99);
     }
 
     private static int readNumber(Properties properties, String key, int fallback, int min, int max) {
@@ -209,8 +217,13 @@ public final class BoatPhysicsSettings {
         return fallback;
     }
 
-    public record IceTuning(boolean enabled, int acceleration, int maxSpeed, int inertia, int rebound, int impactSpin) {
-        public static final IceTuning DEFAULT = new IceTuning(true, 4, 67, 200, 25, 75);
+    public record IceTuning(int acceleration, int speedPercent, int inertia, int rebound, int impactSpin) {
+        static final int MAX_SPEED_PERCENT = 200;
+        public static final IceTuning DEFAULT = new IceTuning(4, 167, 200, 25, 75);
+
+        public boolean enabled() {
+            return speedPercent > 0;
+        }
     }
 
     public record NpcTuning(boolean collisions, int damage) {
@@ -224,10 +237,12 @@ public final class BoatPhysicsSettings {
     }
 
     private static LandSpeed readLandSpeed(Properties properties) {
+        if ("false".equalsIgnoreCase(properties.getProperty(LEGACY_LAND_ENABLED))) return LandSpeed.relative(0);
         // The old thrust-based format always wrote ice-max-speed alongside land-speed-percent.
-        boolean oldFormat = properties.containsKey("ice-max-speed") && !properties.containsKey(ICE_MAX_SPEED);
-        int value = readNumber(properties, LAND_SPEED, -1, 1, 200);
-        if (value > 0 && value <= 100 && (!oldFormat || value < 10)) return LandSpeed.relative(value);
+        boolean oldFormat = properties.containsKey(LEGACY_ICE_SPEED)
+                && !properties.containsKey(LEGACY_ICE_LEVEL) && !properties.containsKey(ICE_SPEED);
+        int value = readNumber(properties, LAND_SPEED, -1, 0, 200);
+        if (value >= 0 && value <= 100 && (!oldFormat || value < 10)) return LandSpeed.relative(value);
         int preview = readNumber(properties, "land-water-speed-percent", -1, 1, 100);
         if (preview > 0) return LandSpeed.relative(preview);
         int level = readNumber(properties, LEGACY_LAND_LEVEL, -1, 0, 100);
@@ -256,11 +271,15 @@ public final class BoatPhysicsSettings {
         }
     }
 
-    public record LandTuning(boolean enabled, LandSpeed speed, int staminaPercent) {
+    public record LandTuning(LandSpeed speed, int staminaPercent) {
         static final int MIN_PERCENT = 10;
         static final int MAX_PERCENT = 200;
         static final int DEFAULT_PERCENT = 100;
-        public static final LandTuning DEFAULT = new LandTuning(true, LandSpeed.relative(5), DEFAULT_PERCENT);
+        public static final LandTuning DEFAULT = new LandTuning(LandSpeed.relative(5), DEFAULT_PERCENT);
+
+        public boolean enabled() {
+            return speed.percent() > 0;
+        }
     }
 
     public record State(boolean enabled, boolean entityPushing, boolean boatCollisions, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,

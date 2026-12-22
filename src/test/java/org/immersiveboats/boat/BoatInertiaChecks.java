@@ -375,6 +375,11 @@ public final class BoatInertiaChecks {
         var water = BoatInertiaSystem.GlideSurface.WATER;
         var defaults = IceTuning.DEFAULT;
         var land = BoatInertiaSystem.GlideSurface.LAND;
+        for (int throttle : new int[]{-1, 1}) {
+            var stopped = new Vector3d();
+            BoatInertiaSystem.GlideSurface.accelerateOnLand(stopped, 0, throttle, 0.1, LandSpeed.relative(0));
+            expect("zero percent disables land propulsion in both directions", new Vector3d(), stopped);
+        }
         var landSpeed = new Vector3d(0, 0, -12);
         var landDefaults = LandTuning.DEFAULT;
         BoatInertiaSystem.GlideSurface.accelerateOnLand(landSpeed, 0, 1, 0.05, landDefaults.speed());
@@ -503,15 +508,15 @@ public final class BoatInertiaChecks {
         if (iceSpeed.length() <= waterSpeed.length()) {
             throw new AssertionError("A coasting boat should retain more momentum on ice.");
         }
-        var custom = new IceTuning(true, 12, 1, 400, 55, 100);
+        var custom = new IceTuning(12, 100, 400, 55, 100);
         iceSpeed.zero();
         ice.accelerate(iceSpeed, 0, 1, 0.1, custom);
         expect("the ice acceleration uses the slider value", new Vector3d(0, 0, -1.2), iceSpeed);
-        for (int level : new int[]{1, 34, 67, 100}) {
+        for (int percent : new int[]{1, 50, 100, 149, 167, 200}) {
             iceSpeed.set(0, 0, -30);
-            ice.accelerate(iceSpeed, 0, 1, 0.1, new IceTuning(true, 12, level, 400, 55, 100));
-            double expected = BoatInertiaSystem.MAX_SPEED * (1 + (double) (level - 1) / 33 / 3.0);
-            expect("ice speed level " + level, new Vector3d(0, 0, -expected), iceSpeed);
+            ice.accelerate(iceSpeed, 0, 1, 0.1, new IceTuning(12, percent, 400, 55, 100));
+            double expected = BoatInertiaSystem.MAX_SPEED * percent / 100.0;
+            expect("ice speed percent " + percent, new Vector3d(0, 0, -expected), iceSpeed);
         }
         iceSpeed.set(0, 0, -4);
 
@@ -536,12 +541,12 @@ public final class BoatInertiaChecks {
         rebound.set(2, 0, -0.1);
         BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0, -1, defaults);
         expect("a slow scrape slides without repeatedly rebounding", new Vector3d(1.8, 0, 0), rebound);
-        var noRebound = new IceTuning(true, 4, 20, 200, 0, 75);
+        var noRebound = new IceTuning(4, 20, 200, 0, 75);
         rebound.set(3, 0, -10);
         spin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.25, -1, noRebound);
         expect("zero rebound still allows spin", new Vector3d(2.7, 0, 0), rebound);
         expectYaw("the rebound slider does not change spin", rightSpin, (float) spin);
-        var noSpin = new IceTuning(true, 4, 20, 200, 25, 0);
+        var noSpin = new IceTuning(4, 20, 200, 25, 0);
         rebound.set(3, 0, -10);
         spin = BoatInertiaSystem.reboundOnIce(rebound, 0, 1, 0.25, -1, noSpin);
         expect("zero spin still allows rebound", new Vector3d(2.7, 0, 2.5), rebound);

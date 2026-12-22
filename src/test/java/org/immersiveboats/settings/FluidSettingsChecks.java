@@ -19,7 +19,7 @@ public final class FluidSettingsChecks {
             partial.load();
             var before = partial.state();
             var speed = before.land().speed();
-            if (speed.level() != level || !speed.withPercent(speed.percent()).equals(speed)) {
+            if (!before.canDriveOnLand() || speed.level() != level || !speed.withPercent(speed.percent()).equals(speed)) {
                 throw new AssertionError("Explicit land speed must take precedence over legacy settings.");
             }
             partial.saveChanges(before, withMud(before, 20));
@@ -28,14 +28,15 @@ public final class FluidSettingsChecks {
                 throw new AssertionError("Changing mud speed must preserve the exact saved land speed.");
             }
         }
-        for (int percent : new int[]{1, 5, 75, 100}) {
+        for (int percent : new int[]{0, 1, 5, 75, 100}) {
             Files.writeString(file, "land-speed-percent=" + percent + "\nland-speed-level=50\n");
             partial.load();
             var before = partial.state();
             partial.saveChanges(before, withMud(before, 20));
             partial.load();
             var saved = Files.readString(file);
-            if (!partial.state().land().speed().equals(BoatPhysicsSettings.LandSpeed.relative(percent))
+            if (before.canDriveOnLand() != (percent > 0) || partial.state().canDriveOnLand() != (percent > 0)
+                    || !partial.state().land().speed().equals(BoatPhysicsSettings.LandSpeed.relative(percent))
                     || !saved.contains("land-speed-percent=" + percent)
                     || saved.contains("land-speed-level") || saved.contains("land-water-speed-percent")) {
                 throw new AssertionError("Water-relative land speed must persist under its canonical key.");
@@ -100,6 +101,73 @@ public final class FluidSettingsChecks {
         }
     }
 
+    private static void verifyIceSpeed(Path file) throws IOException {
+        checkIceSpeed(file, "", 167);
+        checkIceSpeed(file, "ice-max-speed-level=0", 0);
+        checkIceSpeed(file, "ice-max-speed-level=1", 100);
+        checkIceSpeed(file, "ice-max-speed-level=50", 149);
+        checkIceSpeed(file, "ice-max-speed-level=67", 167);
+        checkIceSpeed(file, "ice-max-speed-level=100", 200);
+        checkIceSpeed(file, "ice-max-speed=20", 167);
+        checkIceSpeed(file, "ice-max-speed=20\nboats-on-ice=false", 0);
+        checkIceSpeed(file, "ice-max-speed-level=67\nice-speed-percent=35", 35);
+        checkIceSpeed(file, "ice-speed-percent=-1", 167);
+        checkIceSpeed(file, "ice-speed-percent=201", 167);
+        for (int percent : new int[]{0, 1, 50, 100, 167, 200}) {
+            checkIceSpeed(file, "ice-speed-percent=" + percent, percent);
+        }
+    }
+
+    private static void checkIceSpeed(Path file, String properties, int expected) throws IOException {
+        Files.writeString(file, properties);
+        var settings = new BoatPhysicsSettings(file);
+        settings.load();
+        var state = settings.state();
+        if (state.ice().speedPercent() != expected || state.canDriveOnIce() != (expected > 0)) {
+            throw new AssertionError("Unexpected ice speed for " + properties);
+        }
+        settings.saveChanges(state, state);
+        if (Files.readString(file).contains("ice-max-speed")) {
+            throw new AssertionError("Legacy ice speed must migrate even on an unchanged save");
+        }
+        settings.saveChanges(state, withMud(state, 20));
+        settings.load();
+        if (!settings.state().ice().equals(state.ice()) || !Files.readAllLines(file).contains("ice-speed-percent=" + expected)) {
+            throw new AssertionError("Ice speed must survive saving and reloading " + properties);
+        }
+    }
+
+    private static void verifyMovementMigration(Path file) throws IOException {
+        var settings = new BoatPhysicsSettings(file);
+        for (boolean ice : new boolean[]{true, false}) {
+            for (boolean land : new boolean[]{true, false}) {
+                Files.writeString(file, "boats-on-ice=" + ice + "\nboats-on-land=" + land
+                        + "\nice-max-speed-level=42\nland-speed-percent=17\nland-stamina-percent=140\n"
+                        + "ice-acceleration=9\nice-inertia=130\nice-rebound=18\nice-impact-spin=50\n"
+                        + "dismount-on-fall=true\ndismount-fall-height=0\n");
+                settings.load();
+                var state = settings.state();
+                if (state.canDriveOnIce() != ice || state.canDriveOnLand() != land
+                        || !state.ice().equals(new BoatPhysicsSettings.IceTuning(9, ice ? 141 : 0, 130, 18, 50))
+                        || state.land().speed().percent() != (land ? 17 : 0) || state.land().staminaPercent() != 140
+                        || !state.fall().enabled() || state.fall().height() != 0) {
+                    throw new AssertionError("Unexpected migration for ice=" + ice + ", land=" + land);
+                }
+                settings.saveChanges(state, state);
+                String saved = Files.readString(file);
+                settings.load();
+                if (saved.contains("boats-on-ice") || saved.contains("boats-on-land") || !settings.state().equals(state)) {
+                    throw new AssertionError("Movement settings must survive removal of both switches");
+                }
+            }
+        }
+        Files.writeString(file, "boats-on-land=false\nland-speed-level=50\nice-max-speed=20\n");
+        settings.load();
+        if (settings.state().canDriveOnLand() || settings.state().ice().speedPercent() != 167) {
+            throw new AssertionError("Legacy land switch must override speed levels without changing ice speed");
+        }
+    }
+
     private static void verifyNpcDamage(Path file) throws IOException {
         checkNpcDamage(file, "", true, 8);
         checkNpcDamage(file, "npc-damage=0\n", true, 0);
@@ -131,6 +199,8 @@ public final class FluidSettingsChecks {
         var file = Files.createTempFile("boat-settings-", ".properties");
         try {
             verifyLandSpeed(file);
+            verifyMovementMigration(file);
+            verifyIceSpeed(file);
             verifyIgnitionSettings(file);
             verifyFluidMigration(file);
             verifyNpcDamage(file);

@@ -300,6 +300,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         boolean onMud = !afloat && support == BoatHull.Support.MUD;
         boolean onLand = !onMud && (!afloat || state.shore.shoreMomentum)
                 && !onIce && support != BoatHull.Support.NONE;
+        // Keep the rider and boat animations in sync even when propulsion is disabled.
+        boolean rowingInPlace = piloted && !afloat && allowsStationaryRowing(support, settings);
         // Keep vanilla braking until the first stationary sample, without a settling timer.
         boolean landStart = settings.canDriveOnLand() && nativeDriver && landInput && onLand
                 && (turningOnBank || stoppedOnLand(state.previous, position));
@@ -334,7 +336,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         boolean nativeMud = onMud && !settings.controlsFluidSpeed();
         boolean wantsServerControl = piloted && !dismountDriver && (!nativeMud || steppingAshore)
                 && (steppingAshore || iceExit || limitedFluid || (nativeNpcHit && !nativeFluid)
-                || keepsServerControl(sameServerDriver, nativeFluid, support, landControl));
+                || keepsServerControl(sameServerDriver, nativeFluid, support, landControl || rowingInPlace));
         boolean serverDriven = wantsServerControl && sameServerDriver;
         boolean mudBlocked = onMud && !settings.canDriveOnMud();
         boolean landDriveBlocked = !steppingAshore && onLand && !coastingOnLand
@@ -393,12 +395,14 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         if (piloted) {
             var motion = BoatMovement.piloted(serverDriven, nativeNpcHit,
                     driveBlocked, canDrive, support);
+            boolean groundDrive = motion == BoatMovement.DRIVE && !limitedFluid
+                    && (onIce || onMud || (onLand && landInput));
+            if (stroke && serverDriven && !steppingAshore && (rowingInPlace || groundDrive)) {
+                wake.emitOarEffects(commands, fluids, hull, position, throttle, turn);
+            }
             if (serverDriven && steppingAshore) {
                 state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, fluids, position, collisionBoxes, dt, npcTuning).remaining();
             } else if (motion == BoatMovement.DRIVE) {
-                if (stroke && !limitedFluid && (onIce || onMud || (onLand && landInput))) {
-                    wake.emitOarEffects(commands, fluids, hull, position, throttle, turn);
-                }
                 boolean accelerating = throttle != 0;
                 var surface = GlideSurface.forContact(onIce, onMud, onLand);
                 if (limitedFluid || onMud) {
@@ -523,6 +527,14 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         // Keep driving through the water speed threshold, even with the throttle held.
         return iceMomentum && (!afloat || fluid == BoatWaterSurface.Fluid.WATER)
                 && velocity.lengthSquared() > STOP_SPEED * STOP_SPEED;
+    }
+
+    static boolean allowsStationaryRowing(BoatHull.Support support, BoatPhysicsSettings.State settings) {
+        return switch (support) {
+            case SOLID -> !settings.land().enabled();
+            case ICE -> !settings.ice().enabled();
+            case MUD, NONE -> false;
+        };
     }
 
     static boolean keepsServerControl(boolean alreadyServerDriven, boolean touchesFluid, BoatHull.Support support,
@@ -768,7 +780,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         void accelerate(Vector3d velocity, float yaw, double throttle, double dt, BoatPhysicsSettings.IceTuning tuning) {
             // Let water resistance slow down any speed already carried across the shore.
             double limit = this == ICE
-                    ? MAX_SPEED * (1.0 + (tuning.maxSpeed() - 1) / 99.0)
+                    ? MAX_SPEED * tuning.speedPercent() / 100.0
                     : Math.max(MAX_SPEED, velocity.length());
             double acceleration = this == ICE ? tuning.acceleration() : WATER_ACCELERATION;
             applyThrust(velocity, yaw, throttle, dt, acceleration, limit);

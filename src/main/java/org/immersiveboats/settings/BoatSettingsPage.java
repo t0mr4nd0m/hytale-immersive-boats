@@ -89,19 +89,16 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#FluidSpeedControlLabel.Text", Message.translation(TRANSLATIONS + "fluidSpeedControl"));
         commands.set("#FluidSpeedControlLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.fluidSpeedControl"));
         commands.set("#IceHeading.Text", Message.translation(TRANSLATIONS + "iceHeading"));
-        commands.set("#IceEnabledLabel.Text", Message.translation(TRANSLATIONS + "iceEnabled"));
         commands.set("#IceAccelerationLabel.Text", Message.translation(TRANSLATIONS + "iceAcceleration"));
         commands.set("#IceAccelerationLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.iceAcceleration"));
-        commands.set("#IceMaxSpeedLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.iceMaxSpeed"));
-        commands.set("#IceMaxSpeedLabel.Text", Message.translation(TRANSLATIONS + "iceMaxSpeed"));
+        commands.set("#IceSpeedLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.iceSpeed"));
+        commands.set("#IceSpeedLabel.Text", Message.translation(TRANSLATIONS + "iceSpeed"));
         commands.set("#IceInertiaLabel.Text", Message.translation(TRANSLATIONS + "iceInertia"));
         commands.set("#IceInertiaLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.iceInertia"));
         commands.set("#IceReboundLabel.Text", Message.translation(TRANSLATIONS + "iceRebound"));
         commands.set("#IceImpactSpinLabel.Text", Message.translation(TRANSLATIONS + "iceImpactSpin"));
         commands.set("#IceImpactSpinLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.iceImpactSpin"));
         commands.set("#LandHeading.Text", Message.translation(TRANSLATIONS + "landHeading"));
-        commands.set("#LandEnabledLabel.Text", Message.translation(TRANSLATIONS + "landEnabled"));
-        commands.set("#LandEnabledLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.landEnabled"));
         commands.set("#MudSpeedLabel.Text", Message.translation(TRANSLATIONS + "mudSpeed"));
         commands.set("#LavaSpeedLabel.Text", Message.translation(TRANSLATIONS + "lavaSpeed"));
         commands.set("#SlimeSpeedLabel.Text", Message.translation(TRANSLATIONS + "slimeSpeed"));
@@ -142,10 +139,10 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     .append("@DismountOnFall", "#DismountOnFall.Value")
                     .append("@NpcCollisions", "#NpcCollisions.Value")
                     .append("@FluidSpeedControl", "#FluidSpeedControl.Value")
-                    .append("@IceEnabled", "#IceEnabled.Value")
-                    .append("@LandEnabled", "#LandEnabled.Value");
+                    .append("@IceSpeed", "#IceSpeed.Value")
+                    .append("@LandSpeed", "#LandSpeed.Value");
             for (String id : new String[]{"EnhancedPhysics", "DismountOnFall", "NpcCollisions",
-                    "FluidSpeedControl", "IceEnabled", "LandEnabled"}) {
+                    "FluidSpeedControl", "IceSpeed", "LandSpeed"}) {
                 events.addEventBinding(CustomUIEventBindingType.ValueChanged, "#" + id, dependencies, false);
             }
             for (String id : new String[]{"NpcDamage", "MudSpeed", "LavaSpeed", "SlimeSpeed", "TarSpeed", "PoisonSpeed"}) {
@@ -154,9 +151,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             }
             apply.append("@EnhancedPhysics", "#EnhancedPhysics.Value")
                     .append("@BurnOnLava", "#BurnOnLava.Value")
-                    .append("@IceEnabled", "#IceEnabled.Value")
                     .append("@IceAcceleration", "#IceAcceleration.Value")
-                    .append("@IceMaxSpeed", "#IceMaxSpeed.Value")
+                    .append("@IceSpeed", "#IceSpeed.Value")
                     .append("@IceInertia", "#IceInertia.Value")
                     .append("@IceRebound", "#IceRebound.Value")
                     .append("@IceImpactSpin", "#IceImpactSpin.Value")
@@ -167,7 +163,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     .append("@DismountOnFall", "#DismountOnFall.Value")
                     .append("@FallHeight", "#FallHeight.Value")
                     .append("@FluidSpeedControl", "#FluidSpeedControl.Value")
-                    .append("@LandEnabled", "#LandEnabled.Value")
                     .append("@MudSpeed", "#MudSpeed.Value")
                     .append("@LavaSpeed", "#LavaSpeed.Value")
                     .append("@SlimeSpeed", "#SlimeSpeed.Value")
@@ -203,14 +198,12 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         zeroDisabledStatus(commands, "SlimeSpeed", state.controlsFluidSpeed(), state.slimeSpeedPercent());
         zeroDisabledStatus(commands, "TarSpeed", state.controlsFluidSpeed(), state.tarSpeedPercent());
         zeroDisabledStatus(commands, "PoisonSpeed", state.controlsFluidSpeed(), state.poisonSpeedPercent());
-        status(commands, "IceEnabled", state.canDriveOnIce());
         status(commands, "IceAcceleration", ice, ICE_ACCELERATION.toPercent(state.ice().acceleration()));
-        status(commands, "IceMaxSpeed", ice, state.ice().maxSpeed());
+        zeroDisabledStatus(commands, "IceSpeed", state.enabled(), state.ice().speedPercent());
         status(commands, "IceInertia", ice, ICE_INERTIA.toPercent(state.ice().inertia()));
         status(commands, "IceRebound", ice, ICE_REBOUND.toPercent(state.ice().rebound()));
         status(commands, "IceImpactSpin", ice, ICE_IMPACT_SPIN.toPercent(state.ice().impactSpin()));
-        status(commands, "LandEnabled", state.canDriveOnLand());
-        status(commands, "LandSpeed", land, state.land().speed().percent());
+        zeroDisabledStatus(commands, "LandSpeed", state.enabled(), state.land().speed().percent());
         status(commands, "LandStamina", land, LAND_STAMINA.toPercent(state.land().staminaPercent()));
     }
 
@@ -256,14 +249,16 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
 
     private static void updateDependencies(UICommandBuilder commands, boolean physics, boolean fall,
                                            boolean collisions, boolean fluids,
-                                           boolean ice, boolean land) {
+                                           int iceSpeed, int landSpeed) {
+        zeroDisabledLabel(commands, "IceSpeed", iceSpeed);
+        zeroDisabledLabel(commands, "LandSpeed", landSpeed);
         setActive(commands, physics, "DismountOnFall", "BurnOnLava", "EntityPushing", "BoatCollisions", "NpcCollisions", "FluidSpeedControl",
-                "IceEnabled", "LandEnabled");
+                "IceSpeed", "LandSpeed");
         setActive(commands, physics && fluids, "LavaSpeed", "SlimeSpeed", "TarSpeed", "PoisonSpeed", "MudSpeed");
         setActive(commands, physics && fall, "FallHeight");
         setActive(commands, physics && collisions, "NpcDamage");
-        setActive(commands, physics && ice, "IceAcceleration", "IceMaxSpeed", "IceInertia", "IceRebound", "IceImpactSpin");
-        setActive(commands, physics && land, "LandSpeed", "LandStamina");
+        setActive(commands, physics && iceSpeed > 0, "IceAcceleration", "IceInertia", "IceRebound", "IceImpactSpin");
+        setActive(commands, physics && landSpeed > 0, "LandStamina");
     }
 
     private static void setActive(UICommandBuilder commands, boolean active, String... ids) {
@@ -285,12 +280,11 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             updateDependencies(commands, physicsValues.enabled(), physicsValues.fall().enabled(),
                     physicsValues.npc().collisions(),
                     physicsValues.fluidSpeedControl(),
-                    physicsValues.ice().enabled(), physicsValues.land().enabled());
+                    physicsValues.ice().speedPercent(), physicsValues.land().speed().percent());
             commands.set("#EnhancedPhysics.Value", physicsValues.enabled());
             commands.set("#BurnOnLava.Value", physicsValues.burnOnLava());
-            commands.set("#IceEnabled.Value", physicsValues.ice().enabled());
             commands.set("#IceAcceleration.Value", ICE_ACCELERATION.toPercent(physicsValues.ice().acceleration()));
-            commands.set("#IceMaxSpeed.Value", physicsValues.ice().maxSpeed());
+            commands.set("#IceSpeed.Value", physicsValues.ice().speedPercent());
             commands.set("#IceInertia.Value", ICE_INERTIA.toPercent(physicsValues.ice().inertia()));
             commands.set("#IceRebound.Value", ICE_REBOUND.toPercent(physicsValues.ice().rebound()));
             commands.set("#IceImpactSpin.Value", ICE_IMPACT_SPIN.toPercent(physicsValues.ice().impactSpin()));
@@ -309,7 +303,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             commands.set("#SlimeSpeed.Value", physicsValues.slimeSpeedPercent());
             commands.set("#TarSpeed.Value", physicsValues.tarSpeedPercent());
             commands.set("#PoisonSpeed.Value", physicsValues.poisonSpeedPercent());
-            commands.set("#LandEnabled.Value", physicsValues.land().enabled());
             commands.set("#LandSpeed.Value", physicsValues.land().speed().percent());
             commands.set("#LandStamina.Value", LAND_STAMINA.toPercent(physicsValues.land().staminaPercent()));
         }
@@ -328,10 +321,10 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         if ("dependencies".equals(input.action)) {
             if (editingPhysics && input.enhancedPhysics != null && input.dismountOnFall != null
                     && input.npcCollisions != null
-                    && input.fluidSpeedControl != null && input.iceEnabled != null && input.landEnabled != null) {
+                    && input.fluidSpeedControl != null && input.iceSpeed != null && input.landSpeed != null) {
                 var commands = new UICommandBuilder();
                 updateDependencies(commands, input.enhancedPhysics, input.dismountOnFall, input.npcCollisions,
-                        input.fluidSpeedControl, input.iceEnabled, input.landEnabled);
+                        input.fluidSpeedControl, input.iceSpeed, input.landSpeed);
                 sendUpdate(commands);
             }
             return;
@@ -391,34 +384,35 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     || isInvalidPercentage(input.mudSpeed)) {
                 return "invalidAction";
             }
-            if (input.enhancedPhysics == null || input.iceEnabled == null || isInvalidPercentage(input.iceAcceleration)
-                    || isOutsideRange(input.iceMaxSpeed, 1, 100) || isInvalidPercentage(input.iceInertia)
+            if (input.enhancedPhysics == null || isInvalidPercentage(input.iceAcceleration)
+                    || isOutsideRange(input.iceSpeed, BoatPhysicsSettings.IceTuning.MAX_SPEED_PERCENT)
+                    || isInvalidPercentage(input.iceInertia)
                     || isInvalidPercentage(input.iceRebound) || isInvalidPercentage(input.iceImpactSpin)) {
                 return "invalidIceTuning";
             }
             if (input.entityPushing == null || input.boatCollisions == null || input.npcCollisions == null
-                    || isOutsideRange(input.npcDamage, 0, BoatPhysicsSettings.NpcTuning.MAX_DAMAGE)) {
+                    || isOutsideRange(input.npcDamage, BoatPhysicsSettings.NpcTuning.MAX_DAMAGE)) {
                 return "invalidNpcTuning";
             }
-            if (input.dismountOnFall == null || isOutsideRange(input.fallHeight, 0, BoatPhysicsSettings.FallTuning.MAX_HEIGHT)) {
+            if (input.dismountOnFall == null || isOutsideRange(input.fallHeight, BoatPhysicsSettings.FallTuning.MAX_HEIGHT)) {
                 return "invalidFallTuning";
             }
-            if (input.landEnabled == null || isOutsideRange(input.landSpeed, 1, 100)
+            if (isInvalidPercentage(input.landSpeed)
                     || isInvalidPercentage(input.landStamina)) {
                 return "invalidLandTuning";
             }
             var initialIce = initialPhysics.ice();
             var initialLand = initialPhysics.land();
             submittedPhysics = new BoatPhysicsSettings.State(input.enhancedPhysics, input.entityPushing, input.boatCollisions,
-                    new BoatPhysicsSettings.IceTuning(input.iceEnabled,
+                    new BoatPhysicsSettings.IceTuning(
                             ICE_ACCELERATION.fromPercent(input.iceAcceleration, initialIce.acceleration()),
-                            input.iceMaxSpeed,
+                            input.iceSpeed,
                             ICE_INERTIA.fromPercent(input.iceInertia, initialIce.inertia()),
                             ICE_REBOUND.fromPercent(input.iceRebound, initialIce.rebound()),
                             ICE_IMPACT_SPIN.fromPercent(input.iceImpactSpin, initialIce.impactSpin())),
                     new BoatPhysicsSettings.NpcTuning(input.npcCollisions, input.npcDamage),
                     new BoatPhysicsSettings.FallTuning(input.dismountOnFall, input.fallHeight),
-                    new BoatPhysicsSettings.LandTuning(input.landEnabled,
+                    new BoatPhysicsSettings.LandTuning(
                             initialLand.speed().withPercent(input.landSpeed),
                             LAND_STAMINA.fromPercent(input.landStamina, initialLand.staminaPercent())),
                     input.burnOnLava,
@@ -456,11 +450,11 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     }
 
     private static boolean isInvalidPercentage(Integer value) {
-        return isOutsideRange(value, 0, BoatPlayerSettings.MAX_PERCENT);
+        return isOutsideRange(value, BoatPlayerSettings.MAX_PERCENT);
     }
 
-    private static boolean isOutsideRange(Integer value, int min, int max) {
-        return value == null || value < min || value > max;
+    private static boolean isOutsideRange(Integer value, int max) {
+        return value == null || value < 0 || value > max;
     }
 
     private boolean canEditPhysics() {
@@ -513,12 +507,10 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                         (data, value) -> data.autoBoatCamera = value, data -> data.autoBoatCamera).add()
                 .append(new KeyedCodec<>("@EnhancedPhysics", Codec.BOOLEAN),
                         (data, value) -> data.enhancedPhysics = value, data -> data.enhancedPhysics).add()
-                .append(new KeyedCodec<>("@IceEnabled", Codec.BOOLEAN),
-                        (data, value) -> data.iceEnabled = value, data -> data.iceEnabled).add()
                 .append(new KeyedCodec<>("@IceAcceleration", Codec.INTEGER),
                         (data, value) -> data.iceAcceleration = value, data -> data.iceAcceleration).add()
-                .append(new KeyedCodec<>("@IceMaxSpeed", Codec.INTEGER),
-                        (data, value) -> data.iceMaxSpeed = value, data -> data.iceMaxSpeed).add()
+                .append(new KeyedCodec<>("@IceSpeed", Codec.INTEGER),
+                        (data, value) -> data.iceSpeed = value, data -> data.iceSpeed).add()
                 .append(new KeyedCodec<>("@IceInertia", Codec.INTEGER),
                         (data, value) -> data.iceInertia = value, data -> data.iceInertia).add()
                 .append(new KeyedCodec<>("@IceRebound", Codec.INTEGER),
@@ -541,8 +533,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                         (data, value) -> data.fallHeight = value, data -> data.fallHeight).add()
                 .append(new KeyedCodec<>("@FluidSpeedControl", Codec.BOOLEAN),
                         (data, value) -> data.fluidSpeedControl = value, data -> data.fluidSpeedControl).add()
-                .append(new KeyedCodec<>("@LandEnabled", Codec.BOOLEAN),
-                        (data, value) -> data.landEnabled = value, data -> data.landEnabled).add()
                 .append(new KeyedCodec<>("@MudSpeed", Codec.INTEGER),
                         (data, value) -> data.mudSpeed = value, data -> data.mudSpeed).add()
                 .append(new KeyedCodec<>("@LavaSpeed", Codec.INTEGER),
@@ -567,9 +557,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         private Boolean hideDriverHeldItems;
         private Boolean autoBoatCamera;
         private Boolean enhancedPhysics;
-        private Boolean iceEnabled;
         private Integer iceAcceleration;
-        private Integer iceMaxSpeed;
+        private Integer iceSpeed;
         private Integer iceInertia;
         private Integer iceRebound;
         private Integer iceImpactSpin;
@@ -581,7 +570,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         private Boolean dismountOnFall;
         private Integer fallHeight;
         private Boolean fluidSpeedControl;
-        private Boolean landEnabled;
         private Integer mudSpeed;
         private Integer lavaSpeed;
         private Integer slimeSpeed;

@@ -609,16 +609,27 @@ public final class BoatShorelineChecks {
     private static BoatPhysicsSettings.State surfaceSettings(boolean physics, boolean ice, boolean land, boolean mud) {
         var defaults = BoatPhysicsSettings.IceTuning.DEFAULT;
         return new BoatPhysicsSettings.State(physics, true, true,
-                new BoatPhysicsSettings.IceTuning(ice, defaults.acceleration(), defaults.maxSpeed(),
+                new BoatPhysicsSettings.IceTuning(defaults.acceleration(), ice ? defaults.speedPercent() : 0,
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
-                new BoatPhysicsSettings.LandTuning(land, BoatPhysicsSettings.LandSpeed.relative(100), 100), true,
+                new BoatPhysicsSettings.LandTuning(BoatPhysicsSettings.LandSpeed.relative(land ? 100 : 0), 100), true,
                 mud ? 80 : 0, 50, 50, 100, 100, true);
     }
 
     private static void checkSurfaceSettings(boolean ice, boolean land, boolean mud) {
         var settings = surfaceSettings(ice, land, mud);
         String scenario = "Ice enabled=" + ice + ", land enabled=" + land + ", mud enabled=" + mud;
+        for (var support : BoatHull.Support.values()) {
+            boolean stationary = BoatInertiaSystem.allowsStationaryRowing(support, settings);
+            boolean expected = (support == BoatHull.Support.ICE && !ice) || (support == BoatHull.Support.SOLID && !land);
+            if (stationary != expected) {
+                throw new AssertionError(scenario + ": unexpected stationary rowing on " + support);
+            }
+            if (stationary && (!BoatInertiaSystem.keepsServerControl(false, false, support, stationary)
+                    || BoatMovement.piloted(true, false, true, true, support) != BoatMovement.NONE)) {
+                throw new AssertionError(scenario + ": stationary rowing must not drive the boat or take over water");
+            }
+        }
         expectPickup(scenario + ", on ice", settings, BoatHull.Support.ICE, false, false, !ice);
         expectPickup(scenario + ", on mud", settings, BoatHull.Support.MUD, false, false, !mud);
         expectPickup(scenario + ", on land", settings, BoatHull.Support.SOLID, false, false, !land);

@@ -4,44 +4,34 @@
 
 ### Features
 
-- Add automatic third-person camera when boarding boats.
-- Configure land movement speed as a percentage of water speed.
-- Add configurable rowing speed on poison. It defaults to water speed.
+- Added an optional third-person camera when boarding. It is on by default and releases camera control when you dismount.
+- Added a separate speed setting for boats on poison fluid.
 - Fluid speeds now range from 0% (rowing disabled) to 100% of water speed.
 
-```
-land-speed-percent = 5
-fluid-speed-control = true
-mud-speed-percent = 10
-slime-speed-percent = 10
-lava-speed-percent = 20
-tar-speed-percent = 25
-poison-speed-percent = 100
-```
-
 ### UI & Configuration
-- Simplify NPC collision damage settings
 
-### VFX
+- Simplified fluid speed control settings; 0% will disable the specific fluid movement.
+- Simplified ice and land movement settings; 0% will disable the specific movement.
+- Simplified NPC collision damage settings.
 
-- Ground trails: Boats leave two shallow tracks on grass, dirt, sand, snow and mud. They fade over two seconds without changing the terrain.
-- Terrain rowing particle effects.
+### VFX & Animations
+
+- Added terrain-specific tracks on grass, dirt, sand, snow and mud.
+- Added oar particles for soft ground and ice.
 
 ### Fixes
+
 - fix: allow grounded boats to turn parallel to the shoreline
 - fix: shoreline steering lockups when moving forward or backward
 - fix: stop rider rowing animation when a boat is destroyed
 - fix: keep held items hidden when picking up items while driving a boat
 
 ### Performance
-- Safely reuse CollisionResult across boat drift calculations
-- Cache local boat control settings to avoid repeated JSON parsing
-- Reuse BoatEnvironment instances across boat updates
-- Eliminate temporary lambda allocations in boat lava checks
-- Reuse BoatEnvironment.Contact instances across ticks
-- Eliminate temporary lambdas in BoatAnimations
-- Filter impact candidates before allocating BoatHull instances
-- Eliminate temporary iterators in boat collision queries
+
+- Cached local boat controls to avoid repeatedly parsing JSON.
+- Reused collision results during drift, environment and contact objects during boat updates, and position vectors during impact checks.
+- Filtered impact candidates before allocating hulls and removed temporary iterators from collision queries.
+- Removed temporary lambda allocations from lava checks and boat animations.
 
 ## 1.0.3
 
