@@ -1,0 +1,13 @@
+{
+  "Spawners": [
+    {
+      "SpawnerId": "Block_Land_Snow_Flakes",
+      "PositionOffset": { "X": 0, "Y": 0.2, "Z": 0 }
+    },
+    {
+      "SpawnerId": "Block_Land_Snow_Splash",
+      "PositionOffset": { "X": 0, "Y": 0.2, "Z": 0 }
+    }
+  ],
+  "LifeSpan": 0.16666666666666666
+}

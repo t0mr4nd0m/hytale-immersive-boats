@@ -88,9 +88,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#NpcDamageLabel.Text", Message.translation(TRANSLATIONS + "npcDamage"));
         commands.set("#FluidsHeading.Text", Message.translation(TRANSLATIONS + "fluidsHeading"));
         commands.set("#FluidSpeedControlLabel.Text", Message.translation(TRANSLATIONS + "fluidSpeedControl"));
-        commands.set("#MudEnabledLabel.Text", Message.translation(TRANSLATIONS + "mudEnabled"));
         commands.set("#FluidSpeedControlLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.fluidSpeedControl"));
-        commands.set("#MudEnabledLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.mudEnabled"));
         commands.set("#IceHeading.Text", Message.translation(TRANSLATIONS + "iceHeading"));
         commands.set("#IceEnabledLabel.Text", Message.translation(TRANSLATIONS + "iceEnabled"));
         commands.set("#IceAccelerationLabel.Text", Message.translation(TRANSLATIONS + "iceAcceleration"));
@@ -144,12 +142,15 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     .append("@NpcCollisions", "#NpcCollisions.Value")
                     .append("@NpcDamageEnabled", "#NpcDamageEnabled.Value")
                     .append("@FluidSpeedControl", "#FluidSpeedControl.Value")
-                    .append("@MudEnabled", "#MudEnabled.Value")
                     .append("@IceEnabled", "#IceEnabled.Value")
                     .append("@LandEnabled", "#LandEnabled.Value");
             for (String id : new String[]{"EnhancedPhysics", "DismountOnFall", "NpcCollisions",
-                    "NpcDamageEnabled", "FluidSpeedControl", "MudEnabled", "IceEnabled", "LandEnabled"}) {
+                    "NpcDamageEnabled", "FluidSpeedControl", "IceEnabled", "LandEnabled"}) {
                 events.addEventBinding(CustomUIEventBindingType.ValueChanged, "#" + id, dependencies, false);
+            }
+            for (String id : new String[]{"MudSpeed", "LavaSpeed", "SlimeSpeed", "TarSpeed"}) {
+                events.addEventBinding(CustomUIEventBindingType.ValueChanged, "#" + id,
+                        EventData.of("Action", "fluidLabel").append("@" + id, "#" + id + ".Value"), false);
             }
             apply.append("@EnhancedPhysics", "#EnhancedPhysics.Value")
                     .append("@BurnOnLava", "#BurnOnLava.Value")
@@ -167,7 +168,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                     .append("@DismountOnFall", "#DismountOnFall.Value")
                     .append("@FallHeight", "#FallHeight.Value")
                     .append("@FluidSpeedControl", "#FluidSpeedControl.Value")
-                    .append("@MudEnabled", "#MudEnabled.Value")
                     .append("@LandEnabled", "#LandEnabled.Value")
                     .append("@MudSpeed", "#MudSpeed.Value")
                     .append("@LavaSpeed", "#LavaSpeed.Value")
@@ -200,11 +200,10 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         status(commands, "NpcDamageEnabled", damage);
         status(commands, "NpcDamage", damage, state.npc().damage());
         status(commands, "FluidSpeedControl", state.controlsFluidSpeed());
-        status(commands, "MudEnabled", state.canDriveOnMud());
-        status(commands, "MudSpeed", state.canDriveOnMud(), state.mud().speedPercent());
-        status(commands, "LavaSpeed", state.controlsFluidSpeed(), state.lavaSpeedPercent());
-        status(commands, "SlimeSpeed", state.controlsFluidSpeed(), state.slimeSpeedPercent());
-        status(commands, "TarSpeed", state.controlsFluidSpeed(), state.tarSpeedPercent());
+        fluidStatus(commands, "MudSpeed", state.controlsFluidSpeed(), state.mudSpeedPercent());
+        fluidStatus(commands, "LavaSpeed", state.controlsFluidSpeed(), state.lavaSpeedPercent());
+        fluidStatus(commands, "SlimeSpeed", state.controlsFluidSpeed(), state.slimeSpeedPercent());
+        fluidStatus(commands, "TarSpeed", state.controlsFluidSpeed(), state.tarSpeedPercent());
         status(commands, "IceEnabled", state.canDriveOnIce());
         status(commands, "IceAcceleration", ice, ICE_ACCELERATION.toPercent(state.ice().acceleration()));
         status(commands, "IceMaxSpeed", ice, state.ice().maxSpeed());
@@ -214,6 +213,30 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         status(commands, "LandEnabled", state.canDriveOnLand());
         status(commands, "LandSpeed", land, state.land().speed().percent());
         status(commands, "LandStamina", land, LAND_STAMINA.toPercent(state.land().staminaPercent()));
+    }
+
+    private static void updateFluidLabels(UICommandBuilder commands, Integer mud, Integer lava, Integer slime, Integer tar) {
+        fluidLabel(commands, "MudSpeed", mud);
+        fluidLabel(commands, "LavaSpeed", lava);
+        fluidLabel(commands, "SlimeSpeed", slime);
+        fluidLabel(commands, "TarSpeed", tar);
+    }
+
+    private static void fluidLabel(UICommandBuilder commands, String id, Integer value) {
+        if (value == null) {
+            return;
+        }
+        // Label.Text accepts a single translation, not a composite message.
+        String key = TRANSLATIONS + Character.toLowerCase(id.charAt(0)) + id.substring(1);
+        commands.set("#" + id + "Label.Text", Message.translation(value == 0 ? key + "Disabled" : key));
+    }
+
+    private static void fluidStatus(UICommandBuilder commands, String id, boolean active, int value) {
+        if (active && value == 0) {
+            status(commands, id, false);
+        } else {
+            status(commands, id, active, value);
+        }
     }
 
     private static void status(UICommandBuilder commands, String id, boolean enabled) {
@@ -233,11 +256,10 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
 
     private static void updateDependencies(UICommandBuilder commands, boolean physics, boolean fall,
                                            boolean collisions, boolean damage, boolean fluids,
-                                           boolean mud, boolean ice, boolean land) {
+                                           boolean ice, boolean land) {
         setActive(commands, physics, "DismountOnFall", "BurnOnLava", "EntityPushing", "BoatCollisions", "NpcCollisions", "FluidSpeedControl",
                 "IceEnabled", "LandEnabled");
-        setActive(commands, physics && fluids, "LavaSpeed", "SlimeSpeed", "TarSpeed", "MudEnabled");
-        setActive(commands, physics && fluids && mud, "MudSpeed");
+        setActive(commands, physics && fluids, "LavaSpeed", "SlimeSpeed", "TarSpeed", "MudSpeed");
         setActive(commands, physics && fall, "FallHeight");
         setActive(commands, physics && collisions, "NpcDamageEnabled");
         setActive(commands, physics && collisions && damage, "NpcDamage");
@@ -263,7 +285,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         if (editingPhysics) {
             updateDependencies(commands, physicsValues.enabled(), physicsValues.fall().enabled(),
                     physicsValues.npc().collisions(), physicsValues.npc().damageEnabled(),
-                    physicsValues.fluidSpeedControl(), physicsValues.mud().enabled(),
+                    physicsValues.fluidSpeedControl(),
                     physicsValues.ice().enabled(), physicsValues.land().enabled());
             commands.set("#EnhancedPhysics.Value", physicsValues.enabled());
             commands.set("#BurnOnLava.Value", physicsValues.burnOnLava());
@@ -281,8 +303,9 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             commands.set("#DismountOnFall.Value", physicsValues.fall().enabled());
             commands.set("#FallHeight.Value", physicsValues.fall().height());
             commands.set("#FluidSpeedControl.Value", physicsValues.fluidSpeedControl());
-            commands.set("#MudEnabled.Value", physicsValues.mud().enabled());
-            commands.set("#MudSpeed.Value", physicsValues.mud().speedPercent());
+            updateFluidLabels(commands, physicsValues.mudSpeedPercent(), physicsValues.lavaSpeedPercent(),
+                    physicsValues.slimeSpeedPercent(), physicsValues.tarSpeedPercent());
+            commands.set("#MudSpeed.Value", physicsValues.mudSpeedPercent());
             commands.set("#LavaSpeed.Value", physicsValues.lavaSpeedPercent());
             commands.set("#SlimeSpeed.Value", physicsValues.slimeSpeedPercent());
             commands.set("#TarSpeed.Value", physicsValues.tarSpeedPercent());
@@ -295,13 +318,19 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
     @Override
     public void handleDataEvent(@Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store,
                                 @Nonnull Input input) {
+        if ("fluidLabel".equals(input.action) && editingPhysics) {
+            var commands = new UICommandBuilder();
+            updateFluidLabels(commands, input.mudSpeed, input.lavaSpeed, input.slimeSpeed, input.tarSpeed);
+            sendUpdate(commands);
+            return;
+        }
         if ("dependencies".equals(input.action)) {
             if (editingPhysics && input.enhancedPhysics != null && input.dismountOnFall != null
                     && input.npcCollisions != null && input.npcDamageEnabled != null
-                    && input.fluidSpeedControl != null && input.mudEnabled != null && input.iceEnabled != null && input.landEnabled != null) {
+                    && input.fluidSpeedControl != null && input.iceEnabled != null && input.landEnabled != null) {
                 var commands = new UICommandBuilder();
                 updateDependencies(commands, input.enhancedPhysics, input.dismountOnFall, input.npcCollisions,
-                        input.npcDamageEnabled, input.fluidSpeedControl, input.mudEnabled, input.iceEnabled, input.landEnabled);
+                        input.npcDamageEnabled, input.fluidSpeedControl, input.iceEnabled, input.landEnabled);
                 sendUpdate(commands);
             }
             return;
@@ -353,11 +382,11 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         }
         var submittedPhysics = initialPhysics;
         if (editingPhysics) {
-            if (input.burnOnLava == null || input.fluidSpeedControl == null || input.mudEnabled == null
-                    || isOutsideRange(input.lavaSpeed, 1, 100)
-                    || isOutsideRange(input.slimeSpeed, 1, 100)
-                    || isOutsideRange(input.tarSpeed, 1, 100)
-                    || isOutsideRange(input.mudSpeed, 1, 100)) {
+            if (input.burnOnLava == null || input.fluidSpeedControl == null
+                    || isInvalidPercentage(input.lavaSpeed)
+                    || isInvalidPercentage(input.slimeSpeed)
+                    || isInvalidPercentage(input.tarSpeed)
+                    || isInvalidPercentage(input.mudSpeed)) {
                 return "invalidAction";
             }
             if (input.enhancedPhysics == null || input.iceEnabled == null || isInvalidPercentage(input.iceAcceleration)
@@ -391,7 +420,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                             initialLand.speed().withPercent(input.landSpeed),
                             LAND_STAMINA.fromPercent(input.landStamina, initialLand.staminaPercent())),
                     input.burnOnLava,
-                    new BoatPhysicsSettings.FluidTuning(input.mudEnabled, input.mudSpeed),
+                    input.mudSpeed,
                     input.slimeSpeed, input.lavaSpeed, input.tarSpeed, input.fluidSpeedControl);
         }
         boolean changePhysics = !submittedPhysics.equals(initialPhysics);
@@ -409,7 +438,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                 playerSaveFailed = true;
             }
         }
-        if (changePhysics) {
+        if (editingPhysics && canEditPhysics()) {
             try {
                 physics.saveChanges(initialPhysics, submittedPhysics);
                 // Keep the baseline aligned with the form. Other admins may have changed separate fields.
@@ -512,8 +541,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                         (data, value) -> data.fallHeight = value, data -> data.fallHeight).add()
                 .append(new KeyedCodec<>("@FluidSpeedControl", Codec.BOOLEAN),
                         (data, value) -> data.fluidSpeedControl = value, data -> data.fluidSpeedControl).add()
-                .append(new KeyedCodec<>("@MudEnabled", Codec.BOOLEAN),
-                        (data, value) -> data.mudEnabled = value, data -> data.mudEnabled).add()
                 .append(new KeyedCodec<>("@LandEnabled", Codec.BOOLEAN),
                         (data, value) -> data.landEnabled = value, data -> data.landEnabled).add()
                 .append(new KeyedCodec<>("@MudSpeed", Codec.INTEGER),
@@ -553,7 +580,6 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         private Boolean dismountOnFall;
         private Integer fallHeight;
         private Boolean fluidSpeedControl;
-        private Boolean mudEnabled;
         private Boolean landEnabled;
         private Integer mudSpeed;
         private Integer lavaSpeed;

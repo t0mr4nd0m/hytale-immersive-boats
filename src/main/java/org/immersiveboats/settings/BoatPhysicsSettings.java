@@ -29,17 +29,18 @@ public final class BoatPhysicsSettings {
     private static final String LAND_STAMINA = "land-stamina-percent";
 
     private static final String FLUID_SPEED_CONTROL = "fluid-speed-control";
-    private static final String MUD_ENABLED = "boats-on-mud";
+    private static final String LEGACY_MUD_ENABLED = "boats-on-mud";
     private static final String MUD_SPEED = "mud-speed-percent";
     private static final String SLIME_SPEED = "slime-speed-percent";
     private static final String TAR_SPEED = "tar-speed-percent";
     private static final String LAVA_SPEED = "lava-speed-percent";
 
     static final State DEFAULTS = new State(true, true, true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
-            LandTuning.DEFAULT, true, new FluidTuning(true, 10), 10, 20, 25, true);
+            LandTuning.DEFAULT, true, 10, 10, 20, 25, true);
 
     private final Path file;
     private volatile State state = DEFAULTS;
+    private boolean legacyMudSetting;
 
     public BoatPhysicsSettings(Path file) {
         this.file = file;
@@ -57,6 +58,7 @@ public final class BoatPhysicsSettings {
         try (var input = Files.newInputStream(file)) {
             properties.load(input);
         }
+        legacyMudSetting = properties.containsKey(LEGACY_MUD_ENABLED);
         var defaults = IceTuning.DEFAULT;
         state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)),
                 !"false".equalsIgnoreCase(properties.getProperty(ENTITY_PUSHING)),
@@ -77,18 +79,17 @@ public final class BoatPhysicsSettings {
                         readLandSpeed(properties),
                         readNumber(properties, LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
                 !"false".equalsIgnoreCase(properties.getProperty(BURN_ON_LAVA)),
-                new FluidTuning(!"false".equalsIgnoreCase(properties.getProperty(MUD_ENABLED)),
-                        Math.min(100, readNumber(properties, MUD_SPEED, DEFAULTS.mud().speedPercent(),
-                                1, LandTuning.MAX_PERCENT))),
-                readNumber(properties, SLIME_SPEED, DEFAULTS.slimeSpeedPercent(), 1, 100),
-                readNumber(properties, LAVA_SPEED, DEFAULTS.lavaSpeedPercent(), 1, 100),
-                readNumber(properties, TAR_SPEED, DEFAULTS.tarSpeedPercent(), 1, 100),
+                "false".equalsIgnoreCase(properties.getProperty(LEGACY_MUD_ENABLED)) ? 0 :
+                        Math.min(100, readNumber(properties, MUD_SPEED, DEFAULTS.mudSpeedPercent(), 0, LandTuning.MAX_PERCENT)),
+                readNumber(properties, SLIME_SPEED, DEFAULTS.slimeSpeedPercent(), 0, 100),
+                readNumber(properties, LAVA_SPEED, DEFAULTS.lavaSpeedPercent(), 0, 100),
+                readNumber(properties, TAR_SPEED, DEFAULTS.tarSpeedPercent(), 0, 100),
                 !"false".equalsIgnoreCase(properties.getProperty(FLUID_SPEED_CONTROL)));
     }
 
     synchronized void saveChanges(State initial, State submitted) throws IOException {
         var updated = mergeChanges(state, initial, submitted);
-        if (state.equals(updated)) {
+        if (!legacyMudSetting && state.equals(updated)) {
             return;
         }
         var properties = new Properties();
@@ -116,8 +117,7 @@ public final class BoatPhysicsSettings {
         }
         properties.setProperty(LAND_STAMINA, Integer.toString(updated.land().staminaPercent()));
         properties.setProperty(FLUID_SPEED_CONTROL, Boolean.toString(updated.fluidSpeedControl()));
-        properties.setProperty(MUD_ENABLED, Boolean.toString(updated.mud().enabled()));
-        properties.setProperty(MUD_SPEED, Integer.toString(updated.mud().speedPercent()));
+        properties.setProperty(MUD_SPEED, Integer.toString(updated.mudSpeedPercent()));
         properties.setProperty(SLIME_SPEED, Integer.toString(updated.slimeSpeedPercent()));
         properties.setProperty(TAR_SPEED, Integer.toString(updated.tarSpeedPercent()));
         properties.setProperty(LAVA_SPEED, Integer.toString(updated.lavaSpeedPercent()));
@@ -128,6 +128,7 @@ public final class BoatPhysicsSettings {
                 properties.store(output, "Immersive Boats server settings");
             }
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            legacyMudSetting = false;
             state = updated;
         } finally {
             Files.deleteIfExists(temporary);
@@ -169,7 +170,8 @@ public final class BoatPhysicsSettings {
                         oldLand.speed().equals(newLand.speed()) ? currentLand.speed() : newLand.speed(),
                         oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()),
                 initial.burnOnLava() == submitted.burnOnLava() ? currentState.burnOnLava() : submitted.burnOnLava(),
-                currentState.mud().merge(initial.mud(), submitted.mud()),
+                initial.mudSpeedPercent() == submitted.mudSpeedPercent()
+                        ? currentState.mudSpeedPercent() : submitted.mudSpeedPercent(),
                 initial.slimeSpeedPercent() == submitted.slimeSpeedPercent()
                         ? currentState.slimeSpeedPercent() : submitted.slimeSpeedPercent(),
                 initial.lavaSpeedPercent() == submitted.lavaSpeedPercent()
@@ -258,15 +260,8 @@ public final class BoatPhysicsSettings {
         public static final LandTuning DEFAULT = new LandTuning(true, LandSpeed.relative(5), DEFAULT_PERCENT);
     }
 
-    public record FluidTuning(boolean enabled, int speedPercent) {
-        private FluidTuning merge(FluidTuning initial, FluidTuning submitted) {
-            return new FluidTuning(initial.enabled == submitted.enabled ? enabled : submitted.enabled,
-                    initial.speedPercent == submitted.speedPercent ? speedPercent : submitted.speedPercent);
-        }
-    }
-
     public record State(boolean enabled, boolean entityPushing, boolean boatCollisions, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,
-                        boolean burnOnLava, FluidTuning mud, int slimeSpeedPercent, int lavaSpeedPercent, int tarSpeedPercent,
+                        boolean burnOnLava, int mudSpeedPercent, int slimeSpeedPercent, int lavaSpeedPercent, int tarSpeedPercent,
                         boolean fluidSpeedControl) {
         public boolean controlsFluidSpeed() {
             return enabled && fluidSpeedControl;
@@ -277,7 +272,7 @@ public final class BoatPhysicsSettings {
         }
 
         public boolean canDriveOnMud() {
-            return controlsFluidSpeed() && mud.enabled();
+            return controlsFluidSpeed() && mudSpeedPercent > 0;
         }
 
         public boolean canDriveOnIce() {

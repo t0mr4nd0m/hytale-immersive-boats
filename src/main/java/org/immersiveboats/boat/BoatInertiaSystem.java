@@ -258,13 +258,12 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 piloted || iceEnabled || state.shore.waterApproachTime > 0);
         boolean afloat = contact.afloat();
         var support = contact.support();
-        int fluidSpeed = fluidSpeedPercent(fluid.fluid(), settings.slimeSpeedPercent(), settings.lavaSpeedPercent(),
-                settings.tarSpeedPercent());
-        boolean limitedFluid = settings.controlsFluidSpeed() && piloted && afloat
-                && canLimitFluidSpeed(fluid, position.y + hull.bottom(), fluidSpeed);
+        int fluidSpeed = effectiveFluidSpeed(fluid, position.y + hull.bottom(), settings);
+        boolean limitedFluid = piloted && afloat && fluidSpeed < 100;
+        boolean fluidBlocked = limitedFluid && fluidSpeed == 0;
         // The native water controller can report a shortened or zero step when it hits the bank.
         var entryVelocity = surfaceEntryVelocity(state.velocity, state.shore.waterApproach, state.shore.waterApproachTime, yaw, throttle);
-        if (state.shore.surfaceStep == null && !nativeNpcHit
+        if (state.shore.surfaceStep == null && !nativeNpcHit && !fluidBlocked
                 && canPlanSurfaceStep(afloat, state.shore.waterApproachTime, piloted, sameServerDriver && limitedFluid, entryVelocity, throttle)) {
             state.setSurfaceStep(BoatTrajectory.planSurfaceStep(commands, position, collisionBoxes, entryVelocity,
                     throttle, iceEnabled, piloted));
@@ -342,7 +341,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 && !(serverDriven && support == BoatHull.Support.SOLID && settings.canDriveOnLand()
                 && !nativeNpcHit && landInput
                 && spendLandStamina(commands, driver, dt, settings.land().staminaPercent()));
-        boolean driveBlocked = landDriveBlocked || mudBlocked;
+        boolean driveBlocked = landDriveBlocked || mudBlocked || fluidBlocked;
         if ((serverDriven && driveBlocked) || (nativeDriver && wantsServerControl && onLand)) {
             state.velocity.zero();
         } else if (wantsServerControl && !sameServerDriver && !onLand && !state.shore.shoreMomentum) {
@@ -405,7 +404,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 if (limitedFluid || onMud) {
                     double thrust = state.sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
                     GlideSurface.accelerateOnFluid(state.velocity, yaw, thrust, dt,
-                            onMud ? settings.mud().speedPercent() : fluidSpeed);
+                            onMud ? settings.mudSpeedPercent() : fluidSpeed);
                 } else if (surface == GlideSurface.LAND) {
                     GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, settings.land().speed());
                 } else if (accelerating) {
@@ -620,6 +619,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     static float steerBoat(float yaw, int turn, double dt) {
         return turn == 0 ? yaw : (float) Math.IEEEremainder(
                 yaw + turn * BOAT_TURN_SPEED * Math.min(dt, 0.1), Math.TAU);
+    }
+
+    static int effectiveFluidSpeed(BoatWaterSurface.Surface surface, double bottom, BoatPhysicsSettings.State settings) {
+        if (!settings.controlsFluidSpeed()) return 100;
+        int speed = fluidSpeedPercent(surface.fluid(), settings.slimeSpeedPercent(), settings.lavaSpeedPercent(),
+                settings.tarSpeedPercent());
+        return canLimitFluidSpeed(surface, bottom, speed) ? speed : 100;
     }
 
     static boolean canLimitFluidSpeed(BoatWaterSurface.Surface surface, double bottom, int speedPercent) {

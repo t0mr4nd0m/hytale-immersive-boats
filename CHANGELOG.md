@@ -9,12 +9,14 @@
 
 ```
 land-speed-percent = 5
+fluid-speed-control = true
 mud-speed-percent = 10
 slime-speed-percent = 10
 lava-speed-percent = 20
 tar-speed-percent = 25
-water-speed-percent = 100
 ```
+
+Fluid speeds now range from 0% (rowing disabled) to 100% of water speed. The mod converts `boats-on-mud=false` to `mud-speed-percent=0` and removes the old switch on the next settings save.
 
 ### VFX
 

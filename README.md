@@ -2,8 +2,6 @@
 
 Immersive Boats adds momentum, collisions and surface-specific handling to Hytale’s boats. Row through wet mud, slide across ice, or pick up a stranded boat with a single interaction.
 
-**New in [1.0.2](CHANGELOG.md#102)** — Tune fluid speeds, control who can push empty boats, and use `/boat_debug` to see why a boat can be boarded or collected.
-
 By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ![Platform](https://img.shields.io/badge/platform-Hytale-purple)
@@ -23,24 +21,16 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ### Multi-Surface Movement
 - Ice: Slide across frozen surfaces at high speeds, trading grip for much more demanding handling.
-
 - Land: Boats can be dragged across solid ground, though high friction makes movement slow and heavy.
-
 - Wet mud: Push through thick mud, where heavy resistance slows your boat and makes steering sluggish.
-
 - Tar/Void tar: Struggle through thick, sticky tar that slows your boat to a crawl and makes every stroke feel heavy.
-
 - Red/Green Slime: Paddle through dense, gooey slime that resists every stroke and makes steering a sluggish challenge.
 
 ### Enhanced Physics
 - Collisions: Players, creatures and moving boats can push empty boats.
-
 - Inertia & Momentum: Boats keep gliding and gradually slow down after the driver dismounts.
-
 - Fall Ejection: When a boat falls from a great height, everyone aboard is thrown out.
-
 - Ramming Impact: Hitting a creature with a boat at high speed can damage it and knock it down.
-
 - Lava: Boats are not fireproof; placing or steering them into lava will set them ablaze with realistic burning effects until destroyed.
 
 ### VFX & Animations
@@ -97,10 +87,10 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 Open `/boat_settings` to: 
 - Choose how you interact with stranded boats
 - Hide held items while driving
-- Auto-switch to 3rd person view
-- Adjust foam opacity (set 0% to disable it)
+- Auto-switch to 3rd person camera view
+- Adjust foam opacity (Set it to 0% to hide wake foam)
 - Adjust ground trail opacity (Set it to 0% to hide tracks)
-- Show ground rowing particle effects.
+- Show ground rowing particle effects
 
 <img src="assets/config-player.png" alt="Player settings"/>
 
@@ -123,7 +113,7 @@ Open `/boat_settings` to:
 <img src="assets/config-server.png" alt="Server settings"/>
 
 - Only players with the `immersiveboats.settings.admin` permission or server admins can edit server settings.
-- **Enable Immersive Boats physics** controls inertia, collisions, ramming, fall ejection, lava ignition, fluid speed limits and movement on wet mud, ice and land.
+- **Enable Immersive Boats physics** controls inertia, collisions, ramming, fall ejection, lava ignition, fluid speed limits and movement on land and ice.
 - Turn it off to use Hytale’s default boat physics.
 
 #### FALLS
@@ -142,13 +132,16 @@ Open `/boat_settings` to:
 | Boat-to-boat collisions | A moving boat can push an empty boat on impact. | `boat-collisions` |
 | NPC collisions | Boats collide with creatures and can ram them. | `npc-collisions` |
 
-- With **NPC collisions** enabled, you can toggle **Ramming damage** and set **Damage per impact**. Ramming requires sprinting at 3 blocks per second or faster.
+- With **NPC collisions** enabled, you can toggle **Ramming damage** and set **Damage per impact**.
 
 #### FLUIDS
 
-<img src="assets/config-server-fluids.png" alt="Fluids settings"/>
+- **Boat ignition on lava** (`boats-burn-on-lava`).
+- **Fluid speed control** (`fluid-speed-control`) is on by default. Turn it off to let Hytale handle movement.
 
-**Fluid speed control** (`fluid-speed-control`) sets speeds relative to water. Each value accepts 1–100%. Turn it off to return control to Hytale while keeping the saved values.
+Set each speed from **0% to 100%** of water speed. **0%** prevents rowing on that surface, **50%** gives half speed, and **100%** matches water speed.
+
+At **0%**, empty boats on wet mud, slime, lava or tar follow your stranded boat preference (pick up, drop or board). Boats that are already on fire remain blocked.
 
 | Surface | Default speed | Server property |
 | --- | ---: | --- |
@@ -157,23 +150,19 @@ Open `/boat_settings` to:
 | Lava | 20% | `lava-speed-percent` |
 | Tar and void tar | 25% | `tar-speed-percent` |
 
-- **Wet mud navigation** (`boats-on-mud`) allows rowing on wet mud while fluid speed control is active.
-- **Boat ignition in lava** works independently of speed limits while mod physics are on.
-
 #### ICE MOVEMENT
 
 <img src="assets/config-server-ice-movement.png" alt="Ice Movement Settings"/>
 
-- Tune acceleration, top speed, inertia, rebound strength and spin from glancing impacts.
-- Top speed ranges from water speed at level 1 to twice water speed at level 100.
+- Tune acceleration (`ice-acceleration`), top speed (`ice-max-speed-level`), inertia (`ice-inertia`), rebound strength (`ice-rebound`) and spin (`ice-impact-spin`) from glancing impacts.
 
 #### LAND MOVEMENT
 
 <img src="assets/config-server-land-movement.png" alt="Land Movement Settings"/>
 
-- Hold sprint and steer to move on solid ground. Land speed defaults to **5% of water sprint speed**, half the default wet mud speed. Set `land-speed-percent` from 1 to 100 or use `/boat_settings`. Stamina cost is independent.
-- Existing worlds keep their original land physics until you change the speed. For older levels, the slider shows the rounded percentage of the old water speed limit. Select 5 to use the new default.
-- Keep holding sprint and forward while landing. Once the boat stops, it starts moving on land automatically.
+- Enable land movement to be able to move your boat on land. You need to hold sprint to do so. 
+- Set land speed reduction (`land-speed-percent`). By default, 5% of water speed.
+- Stamina cost can be customized independently (`land-stamina-percent`). By default, 8 points of life.
 
 ---
 

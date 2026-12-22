@@ -1,0 +1,35 @@
+{
+  "RenderMode": "Erosion",
+  "ParticleRotationInfluence": "Velocity",
+  "LinearFiltering": false,
+  "LightInfluence": 1,
+  "SpawnBurst": true,
+  "MaxConcurrentParticles": 8,
+  "TotalParticles": { "Min": 5, "Max": 8 },
+  "SpawnRate": { "Min": 20, "Max": 20 },
+  "ParticleLifeSpan": { "Min": 0.4, "Max": 0.6 },
+  "InitialVelocity": {
+    "Speed": { "Min": 1.5, "Max": 2.5 },
+    "Yaw": { "Min": 0, "Max": 360 },
+    "Pitch": { "Min": -75, "Max": -20 }
+  },
+  "Attractors": [
+    {
+      "DampingMultiplier": { "X": 0.65, "Y": 0.7, "Z": 0.65 },
+      "LinearAcceleration": { "X": 0, "Y": -4, "Z": 0 }
+    }
+  ],
+  "Particle": {
+    "Texture": "Particles/Textures/Nature/Grass_Blade_GS_01.png",
+    "FrameSize": { "Width": 32, "Height": 32 },
+    "InitialAnimationFrame": {
+      "FrameIndex": { "Min": 0, "Max": 3 },
+      "Scale": { "X": { "Min": 0.4, "Max": 0.7 }, "Y": { "Min": 0.4, "Max": 0.7 } },
+      "Opacity": 1
+    },
+    "Animation": {
+      "0": { "Opacity": 1 },
+      "100": { "Opacity": 0 }
+    }
+  }
+}

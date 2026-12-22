@@ -86,7 +86,7 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
 
     enum Reason {
         BURNING, MOUNTED, PREFERENCE, OCCUPIED, UNKNOWN, LAVA, CENTER, STERN, STERN_EDGE, BOW, BOW_SIDE_WATER, HULL, FLOATING,
-        ICE, MUD, LAND, GROUNDED(true), ICE_DISABLED(true), MUD_DISABLED(true), LAND_DISABLED(true), DRY(true);
+        ICE, MUD, LAND, GROUNDED(true), ICE_DISABLED(true), MUD_DISABLED(true), FLUID_DISABLED(true), LAND_DISABLED(true), DRY(true);
 
         final boolean collectible;
         Reason() { this(false); }
@@ -165,6 +165,15 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         var burnState = accessor.getComponent(target, burning);
         if (burnState != null && burnState.hasIgnited()) return Reason.BURNING;
         try (var fluids = BoatFluidReader.acquire(world.getChunkStore())) {
+            // Use the same centre sample as steering, before lava heating or wet hull checks.
+            if (settings.controlsFluidSpeed()) {
+                double bottom = position.y + hull.bottom();
+                var surface = BoatWaterSurface.sample(fluids, hull.worldX(position, hull.x(), hull.z()), bottom,
+                        hull.worldZ(position, hull.x(), hull.z()), false);
+                if (BoatInertiaSystem.effectiveFluidSpeed(surface, bottom, settings) == 0) {
+                    return Reason.FLUID_DISABLED;
+                }
+            }
             if (settings.canBurnOnLava() && (burnState != null || BoatBurnSystem.touchesLava(fluids, position, hull))) {
                 return Reason.LAVA;
             }

@@ -7,3 +7,6 @@
 /run-server.ps1
 /.run/Run Hytale Server.run.xml
 /.run/Start Hytale for Debugging.run.xml
+/benchmarks/
+/run-jfr.ps1
+/run-benchmarks.ps1

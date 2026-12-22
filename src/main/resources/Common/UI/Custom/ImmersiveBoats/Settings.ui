@@ -289,7 +289,7 @@ $C.@PageOverlay {
             @SettingLabel #LavaSpeedLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }
-            @Percentage #LavaSpeed { Min: 1; }
+            @Percentage #LavaSpeed {}
             @SettingStatus #LavaSpeedStatus { Visible: false; }
           }
           @InactiveShade #LavaSpeedShade {}
@@ -301,7 +301,7 @@ $C.@PageOverlay {
             @SettingLabel #SlimeSpeedLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }
-            @Percentage #SlimeSpeed { Min: 1; }
+            @Percentage #SlimeSpeed {}
             @SettingStatus #SlimeSpeedStatus { Visible: false; }
           }
           @InactiveShade #SlimeSpeedShade {}
@@ -313,7 +313,7 @@ $C.@PageOverlay {
             @SettingLabel #TarSpeedLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }
-            @Percentage #TarSpeed { Min: 1; }
+            @Percentage #TarSpeed {}
             @SettingStatus #TarSpeedStatus { Visible: false; }
           }
           @InactiveShade #TarSpeedShade {}
@@ -322,22 +322,10 @@ $C.@PageOverlay {
         @DependentRow {
           @SettingRow {
             Anchor: (Height: 42);
-            @SettingLabel #MudEnabledLabel {
-              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
-            }
-            $C.@CheckBox #MudEnabled { Anchor: (Width: 22, Height: 22, Right: 12); }
-            @SettingStatus #MudEnabledStatus { Visible: false; }
-          }
-          @InactiveShade #MudEnabledShade {}
-        }
-
-        @DependentRow {
-          @SettingRow {
-            Anchor: (Height: 42);
             @SettingLabel #MudSpeedLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }
-            @Percentage #MudSpeed { Min: 1; }
+            @Percentage #MudSpeed {}
             @SettingStatus #MudSpeedStatus { Visible: false; }
           }
           @InactiveShade #MudSpeedShade {}
