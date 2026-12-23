@@ -274,7 +274,15 @@ mvn clean verify
 
 The build produces `target/immersive-boats-<version>.jar` using the version in [pom.xml](pom.xml). The default build targets Hytale API 0.8.3.
 
-To build against Hytale 0.9.0-pre.2, run `mvn -Ppre-release clean verify`. The profile writes to `target/pre-release/` so you can keep both builds.
+For Hytale 0.9.0-pre.2, install a full JDK 27 alongside JDK 25. Maven can keep running on JDK 25. The `pre-release` profile selects JDK 27 for asset generation, compilation and tests using Maven Toolchains. The game’s bundled JRE lacks the Java compiler.
+
+```sh
+mvn -Ppre-release clean verify
+```
+
+The profile writes to `target/pre-release/`. Build the stable version first if you want both JARs, since a stable `clean` removes the entire `target/` directory.
+
+If Maven cannot find JDK 27, run `mvn org.apache.maven.plugins:maven-toolchains-plugin:3.2.0:display-discovered-jdk-toolchains` to check the detected installations. Install the JDK under `~/.jdks/` or set `JAVA27_HOME` to its root directory and restart your terminal or IDE.
 
 Maven resolves the API from the Hytale release repository. The server provides the API when it loads the plugin.
 

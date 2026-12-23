@@ -2,6 +2,10 @@
 
 ## 1.0.5
 
+### Build
+
+- The pre-release profile now selects JDK 27 for Hytale 0.9.0-pre.2. Stable builds still target Java 25.
+
 ### Configuration
 
 - Added server log diagnostics for invalid values, unknown properties and legacy migrations. Administrators can see the warning count in the settings page.

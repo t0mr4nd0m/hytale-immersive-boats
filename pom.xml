@@ -11,6 +11,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
+        <boat.java>${java.home}/bin/java</boat.java>
         <hytale.version>0.8.3</hytale.version>
         <hytale.build.supported>^0.8.0</hytale.build.supported>
         <maven.test.skip>false</maven.test.skip>
@@ -28,6 +29,9 @@
         <profile>
             <id>pre-release</id>
             <properties>
+                <maven.compiler.release>27</maven.compiler.release>
+                <!-- Let exec:exec resolve java through the selected JDK toolchain. -->
+                <boat.java>java</boat.java>
                 <hytale.version>0.9.0-pre.2</hytale.version>
                 <hytale.build.supported>${hytale.version}</hytale.build.supported>
             </properties>
@@ -39,6 +43,24 @@
             </repositories>
             <build>
                 <directory>target/pre-release</directory>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-toolchains-plugin</artifactId>
+                        <version>3.2.0</version>
+                        <executions>
+                            <execution>
+                                <goals>
+                                    <goal>select-jdk-toolchain</goal>
+                                </goals>
+                                <configuration>
+                                    <version>[27,28)</version>
+                                    <useJdk>Never</useJdk>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
             </build>
         </profile>
     </profiles>
@@ -89,6 +111,9 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.6.3</version>
+                <configuration>
+                    <executable>${boat.java}</executable>
+                </configuration>
                 <executions>
                     <execution>
                         <id>generate-foam-opacity-assets</id>
@@ -97,7 +122,6 @@
                             <goal>exec</goal>
                         </goals>
                         <configuration>
-                            <executable>${java.home}/bin/java</executable>
                             <arguments>
                                 <argument>${project.basedir}/build/GenerateFoamOpacity.java</argument>
                                 <argument>${project.basedir}/src/main/resources</argument>
@@ -109,10 +133,14 @@
                         <id>test-boat-inertia</id>
                         <phase>test</phase>
                         <goals>
-                            <goal>java</goal>
+                            <goal>exec</goal>
                         </goals>
                         <configuration>
-                            <mainClass>org.immersiveboats.boat.BoatInertiaChecks</mainClass>
+                            <arguments>
+                                <argument>-classpath</argument>
+                                <classpath/>
+                                <argument>org.immersiveboats.boat.BoatInertiaChecks</argument>
+                            </arguments>
                             <classpathScope>test</classpathScope>
                             <skip>${skipTests}</skip>
                         </configuration>
@@ -124,7 +152,6 @@
                             <goal>exec</goal>
                         </goals>
                         <configuration>
-                            <executable>${java.home}/bin/java</executable>
                             <classpathScope>test</classpathScope>
                             <skip>${skipTests}</skip>
                             <arguments>
@@ -139,10 +166,14 @@
                         <id>test-boat-shoreline</id>
                         <phase>test</phase>
                         <goals>
-                            <goal>java</goal>
+                            <goal>exec</goal>
                         </goals>
                         <configuration>
-                            <mainClass>org.immersiveboats.boat.BoatShorelineChecks</mainClass>
+                            <arguments>
+                                <argument>-classpath</argument>
+                                <classpath/>
+                                <argument>org.immersiveboats.boat.BoatShorelineChecks</argument>
+                            </arguments>
                             <classpathScope>test</classpathScope>
                             <skip>${skipTests}</skip>
                         </configuration>
