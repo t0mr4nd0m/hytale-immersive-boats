@@ -10,3 +10,4 @@
 /benchmarks/
 /run-jfr.ps1
 /run-benchmarks.ps1
+/examples/server.properties

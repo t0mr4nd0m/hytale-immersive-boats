@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.5
+
+### Configuration
+
+- Added server log diagnostics for invalid values, unknown properties and legacy migrations. Administrators can see the warning count in the settings page.
+- Saving settings now backs up the original, repairs invalid values and removes unknown properties even when no controls have changed.
+
+### Fixes
+
+- Recover valid server settings around malformed Unicode escapes. Administrators can repair the file in game after an automatic backup. File access errors still block writes.
+- Added backups when migrating legacy mud speeds above 100%.
+- Fixed ice movement being enabled when an older configuration explicitly disabled it alongside a newer speed setting.
+
 ## 1.0.4
 
 ### Features

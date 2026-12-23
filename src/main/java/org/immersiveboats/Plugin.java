@@ -40,7 +40,9 @@ public class Plugin extends JavaPlugin {
         }
         physics = new BoatPhysicsSettings(getDataDirectory().resolve("server.properties"));
         try {
-            physics.load();
+            for (var diagnostic : physics.load()) {
+                getLogger().at(diagnostic.level()).log("server.properties: %s", diagnostic.message());
+            }
         } catch (IOException | IllegalArgumentException e) {
             getLogger().at(Level.WARNING).withCause(e).log("Could not load server boat physics settings");
         }

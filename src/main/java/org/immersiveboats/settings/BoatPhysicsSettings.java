@@ -4,7 +4,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
+import java.util.TreeSet;
+import java.util.logging.Level;
 import java.util.Set;
 
 public final class BoatPhysicsSettings {
@@ -48,7 +52,20 @@ public final class BoatPhysicsSettings {
 
     private final Path file;
     private volatile State state = DEFAULTS;
-    private boolean migrationPending;
+    private boolean rewritePending;
+    private int warningCount;
+    private String damagedOriginal;
+    private boolean loadFailed;
+
+    public record Diagnostic(Level level, String message) {}
+
+    synchronized int warningCount() {
+        return warningCount;
+    }
+
+    synchronized boolean recoveryPending() {
+        return damagedOriginal != null;
+    }
 
     public BoatPhysicsSettings(Path file) {
         this.file = file;
@@ -58,47 +75,75 @@ public final class BoatPhysicsSettings {
         return state;
     }
 
-    public void load() throws IOException {
-        if (Files.notExists(file)) {
-            return;
+    public synchronized List<Diagnostic> load() throws IOException {
+        warningCount = 0;
+        rewritePending = false;
+        damagedOriginal = null;
+        loadFailed = true;
+        var source = ServerProperties.read(file);
+        var properties = source.values();
+        var input = new SettingsReader(properties);
+        if (!source.damagedLines().isEmpty()) {
+            damagedOriginal = source.original();
+            for (int line : source.damagedLines()) {
+                input.warn("Malformed Unicode escape in entry starting at line " + line
+                        + ". Entry skipped. Saving will back up the original and repair the file.");
+            }
         }
-        var properties = new Properties();
-        try (var input = Files.newInputStream(file)) {
-            properties.load(input);
-        }
-        migrationPending = OBSOLETE.stream().anyMatch(properties::containsKey)
-                || readNumber(properties, LAND_SPEED, 0, 101, 200) > 100;
+        int mud = input.number(MUD_SPEED, DEFAULTS.mudSpeedPercent(), 0, 200);
+        int damage = input.number(NPC_DAMAGE, NpcTuning.DEFAULT.damage(), 0, NpcTuning.MAX_DAMAGE);
+        int land = input.number(LAND_SPEED, -1, 0, 200);
         var defaults = IceTuning.DEFAULT;
-        state = new State(!"false".equalsIgnoreCase(properties.getProperty(ENABLED)),
-                !"false".equalsIgnoreCase(properties.getProperty(ENTITY_PUSHING)),
-                !"false".equalsIgnoreCase(properties.getProperty(BOAT_COLLISIONS)),
+        state = new State(input.flag(ENABLED),
+                input.flag(ENTITY_PUSHING),
+                input.flag(BOAT_COLLISIONS),
                 new IceTuning(
-                        readNumber(properties, ICE_ACCELERATION, defaults.acceleration(), 1, 15),
-                        readIceSpeed(properties, defaults.speedPercent()),
-                        readNumber(properties, ICE_INERTIA, defaults.inertia(), 25, 400),
-                        readNumber(properties, ICE_REBOUND, defaults.rebound(), 0, 100),
-                        readNumber(properties, ICE_IMPACT_SPIN, defaults.impactSpin(), 0, 300)),
-                new NpcTuning(!"false".equalsIgnoreCase(properties.getProperty(NPC_COLLISIONS)),
-                        "false".equalsIgnoreCase(properties.getProperty(LEGACY_NPC_DAMAGE_ENABLED)) ? 0
-                                : readNumber(properties, NPC_DAMAGE, NpcTuning.DEFAULT.damage(), 0, NpcTuning.MAX_DAMAGE)),
-                new FallTuning(!"false".equalsIgnoreCase(properties.getProperty(DISMOUNT_ON_FALL)),
-                        readNumber(properties, FALL_HEIGHT, FallTuning.DEFAULT.height(), 0, FallTuning.MAX_HEIGHT)),
-                new LandTuning(readLandSpeed(properties),
-                        readNumber(properties, LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
-                !"false".equalsIgnoreCase(properties.getProperty(BURN_ON_LAVA)),
-                "false".equalsIgnoreCase(properties.getProperty(LEGACY_MUD_ENABLED)) ? 0 :
-                        Math.min(100, readNumber(properties, MUD_SPEED, DEFAULTS.mudSpeedPercent(), 0, LandTuning.MAX_PERCENT)),
-                readNumber(properties, SLIME_SPEED, DEFAULTS.slimeSpeedPercent(), 0, 100),
-                readNumber(properties, LAVA_SPEED, DEFAULTS.lavaSpeedPercent(), 0, 100),
-                readNumber(properties, TAR_SPEED, DEFAULTS.tarSpeedPercent(), 0, 100),
-                readNumber(properties, POISON_SPEED, DEFAULTS.poisonSpeedPercent(), 0, 100),
-                !"false".equalsIgnoreCase(properties.getProperty(FLUID_SPEED_CONTROL)));
+                        input.number(ICE_ACCELERATION, defaults.acceleration(), 1, 15),
+                        readIceSpeed(input, defaults.speedPercent()),
+                        input.number(ICE_INERTIA, defaults.inertia(), 25, 400),
+                        input.number(ICE_REBOUND, defaults.rebound(), 0, 100),
+                        input.number(ICE_IMPACT_SPIN, defaults.impactSpin(), 0, 300)),
+                new NpcTuning(input.flag(NPC_COLLISIONS),
+                        input.flag(LEGACY_NPC_DAMAGE_ENABLED) ? damage : 0),
+                new FallTuning(input.flag(DISMOUNT_ON_FALL),
+                        input.number(FALL_HEIGHT, FallTuning.DEFAULT.height(), 0, FallTuning.MAX_HEIGHT)),
+                new LandTuning(readLandSpeed(input, land),
+                        input.number(LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
+                input.flag(BURN_ON_LAVA),
+                input.flag(LEGACY_MUD_ENABLED) ? Math.min(100, mud) : 0,
+                input.number(SLIME_SPEED, DEFAULTS.slimeSpeedPercent(), 0, 100),
+                input.number(LAVA_SPEED, DEFAULTS.lavaSpeedPercent(), 0, 100),
+                input.number(TAR_SPEED, DEFAULTS.tarSpeedPercent(), 0, 100),
+                input.number(POISON_SPEED, DEFAULTS.poisonSpeedPercent(), 0, 100),
+                input.flag(FLUID_SPEED_CONTROL));
+        input.reportMigration(LAND_SPEED, land, state.land().speedPercent());
+        input.reportMigration(MUD_SPEED, mud, state.mudSpeedPercent());
+        for (String key : new TreeSet<>(OBSOLETE)) {
+            if (properties.containsKey(key)) {
+                input.info("Obsolete property '" + key + "' will be removed on save.");
+            }
+        }
+        input.unread.removeAll(OBSOLETE);
+        for (String key : input.unread) {
+            input.warn("Unknown property '" + key + "' will be removed on save.");
+        }
+        warningCount = input.invalid + source.damagedLines().size() + input.unread.size();
+        rewritePending = input.migration || warningCount > 0;
+        loadFailed = false;
+        return List.copyOf(input.messages);
+    }
+
+    synchronized boolean loadFailed() {
+        return loadFailed;
     }
 
     synchronized void saveChanges(State initial, State submitted) throws IOException {
         var updated = mergeChanges(state, initial, submitted);
-        if (!migrationPending && state.equals(updated)) {
+        if (!rewritePending && state.equals(updated)) {
             return;
+        }
+        if (loadFailed) {
+            throw new IOException("Reload server settings before replacing " + file);
         }
         var properties = new Properties();
         properties.setProperty(ENABLED, Boolean.toString(updated.enabled()));
@@ -125,13 +170,19 @@ public final class BoatPhysicsSettings {
         Files.createDirectories(file.getParent());
         Path temporary = Files.createTempFile(file.getParent(), file.getFileName() + "-", ".tmp");
         try {
-            ServerProperties.write(file, temporary, properties, OBSOLETE);
-            if (migrationPending && Files.exists(file)) {
-                var backup = file.resolveSibling(file.getFileName() + ".bak");
-                if (Files.notExists(backup)) Files.copy(file, backup);
+            var source = ServerProperties.read(file);
+            if ((recoveryPending() || !source.damagedLines().isEmpty())
+                    && !java.util.Objects.equals(damagedOriginal, source.original())) {
+                throw new IOException("Server settings changed during recovery. Reload " + file);
             }
+            boolean removesUnknown = source.values().stringPropertyNames().stream()
+                    .anyMatch(key -> !properties.containsKey(key) && !OBSOLETE.contains(key));
+            source.write(temporary, properties);
+            if (rewritePending || removesUnknown) source.backup(file, removesUnknown);
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            migrationPending = false;
+            damagedOriginal = null;
+            rewritePending = false;
+            warningCount = 0;
             state = updated;
         } finally {
             Files.deleteIfExists(temporary);
@@ -184,38 +235,70 @@ public final class BoatPhysicsSettings {
                         ? currentState.fluidSpeedControl() : submitted.fluidSpeedControl());
     }
 
-    private static int readIceSpeed(Properties properties, int fallback) {
-        if (properties.containsKey(ICE_SPEED)) {
-            return readNumber(properties, ICE_SPEED, fallback, 0, IceTuning.MAX_SPEED_PERCENT);
-        }
-        if ("false".equalsIgnoreCase(properties.getProperty(LEGACY_ICE_ENABLED))) return 0;
-        int level;
-        if (properties.containsKey(LEGACY_ICE_LEVEL)) {
-            level = readNumber(properties, LEGACY_ICE_LEVEL, -1, 0, 100);
-            if (level < 0) return fallback;
-        } else {
-            // Preserve the original conversion from absolute speed to a level.
-            int legacy = readNumber(properties, LEGACY_ICE_SPEED, -1, 3, 30);
-            if (legacy < 0) return fallback;
+    private static int readIceSpeed(SettingsReader input, int fallback) {
+        int speed = input.number(ICE_SPEED, fallback, 0, IceTuning.MAX_SPEED_PERCENT);
+        int level = input.number(LEGACY_ICE_LEVEL, -1, 0, 100);
+        int legacy = input.number(LEGACY_ICE_SPEED, -1, 3, 30);
+        if (!input.flag(LEGACY_ICE_ENABLED)) return 0;
+        if (input.properties.containsKey(ICE_SPEED)) return speed;
+        if (!input.properties.containsKey(LEGACY_ICE_LEVEL) && legacy >= 0) {
             level = Math.clamp(1 + Math.round((legacy - 12) * 99.0 / 12), 1, 100);
         }
+        if (level < 0) return fallback;
         // Level 0 disabled movement. Levels 1–100 spanned 100–200% of water speed.
         return level == 0 ? 0 : 100 + (int) Math.round((level - 1) * 100.0 / 99);
     }
 
-    private static int readNumber(Properties properties, String key, int fallback, int min, int max) {
-        String value = properties.getProperty(key);
-        if (value != null) {
+    private static final class SettingsReader {
+        final Properties properties;
+        final Set<String> unread;
+        final List<Diagnostic> messages = new ArrayList<>();
+        int invalid;
+        boolean migration;
+
+        SettingsReader(Properties properties) {
+            this.properties = properties;
+            unread = new TreeSet<>(properties.stringPropertyNames());
+        }
+
+        void warn(String message) {
+            messages.add(new Diagnostic(Level.WARNING, message.replaceAll("\\p{Cntrl}", "?")));
+        }
+
+        void info(String message) {
+            migration = true;
+            messages.add(new Diagnostic(Level.INFO, message));
+        }
+
+        void reportMigration(String key, int previous, int updated) {
+            if (previous > 100) info("Migrating '" + key + "' from " + previous + " to " + updated + ".");
+        }
+
+        boolean flag(String key) {
+            unread.remove(key);
+            String value = properties.getProperty(key);
+            if (value == null || "true".equalsIgnoreCase(value.strip())) return true;
+            if ("false".equalsIgnoreCase(value.strip())) return false;
+            invalid++;
+            warn("Invalid value '" + value + "' for '" + key + "'. Expected true or false. Using true.");
+            return true;
+        }
+
+        int number(String key, int fallback, int min, int max) {
+            unread.remove(key);
+            String value = properties.getProperty(key);
+            if (value == null) return fallback;
             try {
                 int number = Integer.parseInt(value.strip());
-                if (number >= min && number <= max) {
-                    return number;
-                }
+                if (number >= min && number <= max) return number;
             } catch (NumberFormatException ignored) {
-                // Use the default if the saved value could not be read.
+                // Out-of-range and non-numeric entries use the same recovery path.
             }
+            invalid++;
+            warn("Invalid value '" + value + "' for '" + key + "'. Expected an integer in "
+                    + min + ".." + max + (fallback < 0 ? ". Ignoring entry." : ". Using " + fallback + "."));
+            return fallback;
         }
-        return fallback;
     }
 
     public record IceTuning(int acceleration, int speedPercent, int inertia, int rebound, int impactSpin) {
@@ -237,16 +320,16 @@ public final class BoatPhysicsSettings {
         public static final FallTuning DEFAULT = new FallTuning(true, MAX_HEIGHT);
     }
 
-    private static int readLandSpeed(Properties properties) {
-        if ("false".equalsIgnoreCase(properties.getProperty(LEGACY_LAND_ENABLED))) return 0;
+    private static int readLandSpeed(SettingsReader input, int value) {
+        int preview = input.number(LEGACY_LAND_PREVIEW, -1, 1, 100);
+        int level = input.number(LEGACY_LAND_LEVEL, -1, 0, 100);
+        if (!input.flag(LEGACY_LAND_ENABLED)) return 0;
         // The old thrust-based format always wrote ice-max-speed alongside land-speed-percent.
+        var properties = input.properties;
         boolean oldFormat = properties.containsKey(LEGACY_ICE_SPEED)
                 && !properties.containsKey(LEGACY_ICE_LEVEL) && !properties.containsKey(ICE_SPEED);
-        int value = readNumber(properties, LAND_SPEED, -1, 0, 200);
         if (value >= 0 && value <= 100 && (!oldFormat || value < 10)) return value;
-        int preview = readNumber(properties, LEGACY_LAND_PREVIEW, -1, 1, 100);
         if (preview > 0) return preview;
-        int level = readNumber(properties, LEGACY_LAND_LEVEL, -1, 0, 100);
         if (level >= 0) return migrateLandLevel(level);
         if (value < 10) return LandTuning.DEFAULT.speedPercent();
         return migrateLandLevel(value < 100 ? Math.max(1, Math.round((value - 10) * 50f / 90))

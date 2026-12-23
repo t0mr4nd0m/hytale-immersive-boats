@@ -124,6 +124,13 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         setValues(commands, preferences, initialPhysics);
         if (!editingPhysics) {
             showServerStatus(commands, initialPhysics);
+        } else if (physics.loadFailed() || physics.warningCount() > 0) {
+            String warning = physics.recoveryPending() ? "serverRecovery" : "serverWarnings";
+            var notice = physics.loadFailed()
+                    ? Message.translation(TRANSLATIONS + "serverUnreadable")
+                    : Message.translation(TRANSLATIONS + warning).param("count", physics.warningCount());
+            commands.set("#ServerReadOnly.Text", notice);
+            commands.set("#ServerReadOnly.Visible", true);
         }
 
         var apply = EventData.of("Action", "apply")
@@ -440,6 +447,9 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
                 // Keep the baseline aligned with the form. Other admins may have changed separate fields.
                 initialPhysics = submittedPhysics;
             } catch (IOException e) {
+                if (physics.loadFailed()) {
+                    return playerSaveFailed ? "bothFailedUnreadServer" : "unreadServer";
+                }
                 return playerSaveFailed ? "bothSavesFailed" : "serverSaveFailed";
             }
         }

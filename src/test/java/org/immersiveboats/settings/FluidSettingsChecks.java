@@ -5,6 +5,7 @@ import org.immersiveboats.settings.BoatPhysicsSettings.State;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.logging.Level;
 
 public final class FluidSettingsChecks {
     private static void verifyLandSpeed(Path file) throws IOException {
@@ -195,7 +196,7 @@ public final class FluidSettingsChecks {
 
     private static void verifyPreservation(Path file) throws IOException {
         var backup = file.resolveSibling(file.getFileName() + ".bak");
-        String custom = "# Configuración local\n! keep this\ncustom\\ key : multi\\\n  line\nother=42\n";
+        String custom = "# Configuración local\n! keep this\n";
         String original = custom + "boats-on-land=false\nland-speed-level=50\n";
         Files.writeString(file, original);
         var settings = new BoatPhysicsSettings(file);
@@ -203,7 +204,7 @@ public final class FluidSettingsChecks {
         settings.saveChanges(settings.state(), settings.state());
         if (!Files.readString(backup).equals(original) || !Files.readString(file).startsWith(custom)
                 || !Files.readAllLines(file).contains("land-speed-percent=0")) {
-            throw new AssertionError("Migration lost custom properties, comments or the original backup");
+            throw new AssertionError("Migration lost comments or the original backup");
         }
         custom = custom.replace("\n", "\r\n");
         Files.writeString(file, custom + "ice-max-speed-level=50\r\n");
@@ -212,14 +213,225 @@ public final class FluidSettingsChecks {
         settings.saveChanges(settings.state(), withMud(settings.state(), 30));
         if (!Files.readString(backup).equals(original) || !Files.readString(file).startsWith(custom)
                 || !Files.readAllLines(file).contains("mud-speed-percent=30")) {
-            throw new AssertionError("Later saves must preserve custom entries and the first backup");
+            throw new AssertionError("Later saves must preserve comments and the first backup");
+        }
+    }
+
+    private static void verifyInvalidProperties(Path file) throws IOException {
+        var settings = new BoatPhysicsSettings(file);
+        var backup = file.resolveSibling(file.getFileName() + ".bak");
+        var extra = file.resolveSibling(file.getFileName() + ".bak.1");
+        String invalid = """
+                # Configuración\r
+                enhanced-physics=false\r
+                ice-speed-percent=150\r
+                npc-damage=\\uZZZZ\r
+                mud-speed-percent=25\r
+                """;
+        Files.writeString(file, invalid);
+        var messages = settings.load();
+        var state = settings.state();
+        if (settings.loadFailed() || !settings.recoveryPending() || settings.warningCount() != 1
+                || messages.size() != 1 || messages.getFirst().level() != Level.WARNING
+                || !messages.getFirst().message().contains("line 4")
+                || state.enabled() || state.ice().speedPercent() != 150 || state.npc().damage() != 8
+                || state.mudSpeedPercent() != 25 || !Files.readString(file).equals(invalid) || Files.exists(backup)) {
+            throw new AssertionError("Only the damaged entry should be skipped: " + messages);
+        }
+
+        // A failed backup must leave the original, in-memory state and warning intact.
+        Files.createDirectory(backup);
+        try {
+            assertSaveRejected(settings, file, invalid);
+            if (!settings.recoveryPending()) throw new AssertionError("Failed repair cleared the warning");
+        } finally {
+            Files.delete(backup);
+        }
+        settings.saveChanges(state, state);
+        if (!Files.readString(backup).equals(invalid) || settings.recoveryPending() || settings.warningCount() != 0
+                || !Files.readString(file).startsWith("# Configuración\r\n")
+                || !Files.readAllLines(file).contains("npc-damage=8")
+                || !settings.load().isEmpty() || !settings.state().equals(state)) {
+            throw new AssertionError("Saving without changes must repair and back up the file");
+        }
+
+        String custom = "! keep this\ncustom\\ key=one\\\n  two\n";
+        String mixed = custom + "npc-damage=13\nnpc-damage=\\\n  \\uZZZZ\nbad\\u12=foo\nmud-speed-percent=42\n";
+        Files.writeString(file, mixed);
+        try {
+            settings.load();
+            if (settings.warningCount() != 3 || settings.state().npc().damage() != 13
+                    || settings.state().mudSpeedPercent() != 42) {
+                throw new AssertionError("Damaged keys and continuations must not hide valid entries");
+            }
+            settings.saveChanges(settings.state(), withMud(settings.state(), 30));
+            if (!Files.readString(backup).equals(invalid) || !Files.readString(extra).equals(mixed)
+                    || !Files.readString(file).startsWith("! keep this\n") || settings.recoveryPending()
+                    || settings.warningCount() != 0 || !settings.load().isEmpty()
+                    || settings.recoveryPending() || settings.state().mudSpeedPercent() != 30) {
+                throw new AssertionError("Repair must keep earlier backups, comments and user edits");
+            }
+        } finally {
+            Files.deleteIfExists(extra);
+            Files.deleteIfExists(backup);
+        }
+
+        Files.writeString(file, invalid);
+        assertSaveRejected(settings, file, invalid);
+        settings.load();
+        Files.writeString(file, "mud-speed-percent=33\n");
+        assertSaveRejected(settings, file, "mud-speed-percent=33\n");
+
+        var directory = Files.createTempDirectory("boat-unreadable-");
+        try {
+            var unreadable = new BoatPhysicsSettings(directory);
+            try {
+                unreadable.load();
+                throw new AssertionError("A directory cannot be loaded as settings");
+            } catch (IOException expected) {
+                if (!unreadable.loadFailed() || unreadable.recoveryPending()) throw new AssertionError(expected);
+            }
+            try {
+                unreadable.saveChanges(unreadable.state(), withMud(unreadable.state(), 30));
+                throw new AssertionError("Access failures must still block writes");
+            } catch (IOException expected) {
+                if (!Files.isDirectory(directory)) throw new AssertionError(expected);
+            }
+        } finally {
+            Files.delete(directory);
+        }
+    }
+
+    private static void assertSaveRejected(BoatPhysicsSettings settings, Path file, String original) throws IOException {
+        var before = settings.state();
+        try {
+            settings.saveChanges(before, withMud(before, 31));
+            throw new AssertionError("Unexpected overwrite of unread server settings");
+        } catch (IOException expected) {
+            if (!settings.state().equals(before) || !Files.readString(file).equals(original)) {
+                throw new AssertionError("Failed save changed server settings");
+            }
+        }
+    }
+
+    private static void verifyMudBackup(Path file) throws IOException {
+        var backup = file.resolveSibling(file.getFileName() + ".bak");
+        for (int speed : new int[]{100, 101, 150, 200}) {
+            String original = "mud-speed-percent=" + speed + "\n";
+            Files.writeString(file, original);
+            var settings = new BoatPhysicsSettings(file);
+            settings.load();
+            settings.saveChanges(settings.state(), settings.state());
+            if (speed == 100 ? Files.exists(backup) : !Files.readString(backup).equals(original)) {
+                throw new AssertionError("Incorrect mud migration backup for " + speed);
+            }
+            if (!Files.readAllLines(file).contains("mud-speed-percent=100")) {
+                throw new AssertionError("Mud speed was not normalized on disk");
+            }
+            Files.deleteIfExists(backup);
+        }
+    }
+
+    private static void verifyMixedSwitches(Path file) throws IOException {
+        for (boolean enabled : new boolean[]{false, true}) {
+            Files.writeString(file, "boats-on-ice=" + enabled + "\nice-speed-percent=150\n"
+                    + "boats-on-land=" + enabled + "\nland-speed-percent=50\n"
+                    + "boats-on-mud=" + enabled + "\nmud-speed-percent=75\n"
+                    + "npc-damage-enabled=" + enabled + "\nnpc-damage=12\n");
+            var settings = new BoatPhysicsSettings(file);
+            settings.load();
+            var state = settings.state();
+            if (state.ice().speedPercent() != (enabled ? 150 : 0)
+                    || state.land().speedPercent() != (enabled ? 50 : 0)
+                    || state.mudSpeedPercent() != (enabled ? 75 : 0)
+                    || state.npc().damage() != (enabled ? 12 : 0)) {
+                throw new AssertionError("Legacy switches must take precedence when disabled");
+            }
+            settings.saveChanges(state, state);
+            settings.load();
+            String saved = Files.readString(file);
+            if (!settings.state().equals(state) || saved.contains("boats-on-") || saved.contains("npc-damage-enabled")) {
+                throw new AssertionError("Mixed settings did not migrate permanently");
+            }
+        }
+    }
+
+    private static void verifyDiagnostics(Path file) throws IOException {
+        var settings = new BoatPhysicsSettings(file);
+        var backup = file.resolveSibling(file.getFileName() + ".bak");
+        Files.writeString(file, "enhanced-physics= FaLsE  \nice-speed-percent=126\n");
+        if (!settings.load().isEmpty() || settings.state().enabled() || settings.warningCount() != 0) {
+            throw new AssertionError("Missing settings and valid mixed-case booleans should be silent");
+        }
+
+        String original = "npc-damage=B\nland-speed-percent=200\ninvented-property=true\nice-speed-percent=126\n";
+        Files.writeString(file, original);
+        var messages = settings.load();
+        var state = settings.state();
+        if (settings.warningCount() != 2 || messages.size() != 3 || state.npc().damage() != 8
+                || state.land().speedPercent() != 100 || state.ice().speedPercent() != 126
+                || messages.stream().noneMatch(m -> m.level() == Level.WARNING && m.message().contains("npc-damage")
+                        && m.message().contains("'B'") && m.message().contains("0..40") && m.message().contains("8"))
+                || messages.stream().noneMatch(m -> m.level() == Level.WARNING && m.message().contains("invented-property"))
+                || messages.stream().noneMatch(m -> m.level() == Level.INFO && m.message().contains("200 to 100"))
+                || !Files.readString(file).equals(original) || Files.exists(backup)) {
+            throw new AssertionError("Expected two warnings and a separate migration notice: " + messages);
+        }
+        settings.saveChanges(state, state);
+        if (settings.warningCount() != 0 || !Files.readString(backup).equals(original)
+                || !Files.readAllLines(file).contains("npc-damage=8")
+                || Files.readString(file).contains("invented-property")
+                || !settings.load().isEmpty() || settings.warningCount() != 0 || !settings.state().equals(state)) {
+            throw new AssertionError("Saving should repair invalid values and remove unknown keys");
+        }
+        var extra = file.resolveSibling(file.getFileName() + ".bak.1");
+        String unknownOnly = "# keep\ncustom\\ key : multi\\\n  line\nother=42\nother=43\n";
+        Files.writeString(file, unknownOnly);
+        try {
+            if (settings.load().size() != 2 || !Files.readString(file).equals(unknownOnly)) {
+                throw new AssertionError("Loading must warn once per unknown key without editing the file");
+            }
+            settings.saveChanges(settings.state(), settings.state());
+            String cleaned = Files.readString(file);
+            if (!Files.readString(backup).equals(original) || !Files.readString(extra).equals(unknownOnly)
+                    || !cleaned.startsWith("# keep\n") || cleaned.contains("custom") || cleaned.contains("  line")
+                    || cleaned.contains("other=") || settings.warningCount() != 0 || !settings.load().isEmpty()) {
+                throw new AssertionError("Unknown keys alone must trigger backup and cleanup without edits");
+            }
+        } finally {
+            Files.deleteIfExists(extra);
+            Files.deleteIfExists(backup);
+        }
+        settings.saveChanges(settings.state(), settings.state());
+        if (Files.exists(backup)) throw new AssertionError("A clean file should not trigger another backup");
+
+        original = "enhanced-physics=potato\nnpc-damage=-500\nice-inertia=999999\nlava-speed-percent=\n";
+        Files.writeString(file, original);
+        if (settings.load().size() != 4 || settings.warningCount() != 4
+                || !settings.state().equals(BoatPhysicsSettings.DEFAULTS)) {
+            throw new AssertionError("Invalid booleans, ranges and empty values must warn and use defaults");
+        }
+        settings.saveChanges(settings.state(), settings.state());
+        if (settings.warningCount() != 0 || !Files.readString(backup).equals(original)
+                || !settings.load().isEmpty() || !settings.state().equals(BoatPhysicsSettings.DEFAULTS)) {
+            throw new AssertionError("Saving without edits must back up and repair invalid settings");
+        }
+        Files.delete(backup);
+        Files.writeString(file, "boats-on-ice=false\nice-speed-percent=150\n");
+        var legacy = settings.load();
+        if (legacy.size() != 1 || legacy.getFirst().level() != Level.INFO || settings.warningCount() != 0) {
+            throw new AssertionError("Obsolete switches should produce information only");
         }
     }
 
     public static void verify() throws IOException {
         var file = Files.createTempFile("boat-settings-", ".properties");
         try {
+            verifyInvalidProperties(file);
+            verifyDiagnostics(file);
+            verifyMudBackup(file);
             verifyPreservation(file);
+            verifyMixedSwitches(file);
             Files.writeString(file, "");
             verifyLandSpeed(file);
             verifyMovementMigration(file);

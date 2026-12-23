@@ -5,53 +5,88 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.TreeSet;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
-import java.util.Set;
+import java.util.TreeSet;
 
-/** Update the mod's numeric and boolean settings without rewriting unrelated entries. */
-final class ServerProperties {
-    private ServerProperties() {}
+/** Parse logical entries once so loading and rewriting agree on continuation lines. */
+record ServerProperties(String original, Properties values, List<Entry> entries, List<Integer> damagedLines) {
+    private record Entry(String key, List<String> lines) {}
 
-    static void write(Path source, Path target, Properties settings, Set<String> obsolete) throws IOException {
-        // Match Properties.load(InputStream) and round-trip any non-ASCII bytes in comments.
-        var encoding = StandardCharsets.ISO_8859_1;
+    static ServerProperties read(Path source) throws IOException {
+        var values = new Properties();
+        var entries = new ArrayList<Entry>();
+        var damaged = new ArrayList<Integer>();
+        if (Files.notExists(source)) return new ServerProperties(null, values, entries, damaged);
+        // Match Properties.load(InputStream) and round-trip non-ASCII bytes in comments.
+        String original = Files.readString(source, StandardCharsets.ISO_8859_1);
+        var lines = original.lines().toList();
+        for (int i = 0; i < lines.size(); i++) {
+            int start = i;
+            String first = lines.get(i).stripLeading();
+            if (!first.startsWith("#") && !first.startsWith("!")) {
+                while (i + 1 < lines.size() && continues(lines.get(i))) i++;
+            }
+            var block = lines.subList(start, i + 1);
+            var parsed = new Properties();
+            try {
+                parsed.load(new StringReader(String.join("\n", block)));
+            } catch (IllegalArgumentException malformedEscape) {
+                damaged.add(start + 1);
+                continue;
+            }
+            values.putAll(parsed);
+            entries.add(new Entry(parsed.stringPropertyNames().stream().findFirst().orElse(null), block));
+        }
+        return new ServerProperties(original, values, entries, damaged);
+    }
+
+    void backup(Path source, boolean removesUnknown) throws IOException {
+        if (original == null) return;
+        // A previous migration backup may predate the damage. Keep both versions.
+        for (int index = 0; ; index++) {
+            String suffix = index == 0 ? ".bak" : ".bak." + index;
+            Path backup = source.resolveSibling(source.getFileName() + suffix);
+            try {
+                Files.writeString(backup, original, StandardCharsets.ISO_8859_1, StandardOpenOption.CREATE_NEW);
+                return;
+            } catch (FileAlreadyExistsException exists) {
+                if (!Files.isRegularFile(backup)) throw exists;
+                if (!removesUnknown && damagedLines.isEmpty()) return;
+                if (original.equals(Files.readString(backup, StandardCharsets.ISO_8859_1))) return;
+            }
+        }
+    }
+
+    void write(Path target, Properties settings) throws IOException {
         var missing = new TreeSet<>(settings.stringPropertyNames());
         String newline = System.lineSeparator();
-        try (var out = Files.newBufferedWriter(target, encoding)) {
-            if (Files.exists(source)) {
-                String original = Files.readString(source, encoding);
-                if (original.contains("\r\n")) newline = "\r\n";
-                else if (original.contains("\n")) newline = "\n";
-                else if (original.contains("\r")) newline = "\r";
-                var lines = original.lines().toList();
-                for (int i = 0; i < lines.size(); i++) {
-                    int start = i;
-                    String first = lines.get(i).stripLeading();
-                    if (!first.startsWith("#") && !first.startsWith("!")) {
-                        while (i + 1 < lines.size() && continues(lines.get(i))) i++;
-                    }
-                    var entry = lines.subList(start, i + 1);
-                    var parsed = new Properties();
-                    parsed.load(new StringReader(String.join("\n", entry)));
-                    String key = parsed.stringPropertyNames().stream().findFirst().orElse(null);
-                    if (key != null && obsolete.contains(key)) continue;
-                    if (key != null && settings.containsKey(key)) {
-                        if (!missing.remove(key)) continue;
-                        out.write(key + "=" + settings.getProperty(key));
-                        out.write(newline);
-                    } else {
-                        for (var line : entry) {
-                            out.write(line);
-                            out.write(newline);
-                        }
-                        // A trailing continuation at EOF must not consume the first appended setting.
-                        if (continues(entry.getLast()) && key != null) out.write(newline);
-                    }
-                }
-            } else {
+        if (original != null) {
+            if (original.contains("\r\n")) newline = "\r\n";
+            else if (original.contains("\n")) newline = "\n";
+            else if (original.contains("\r")) newline = "\r";
+        }
+        try (var out = Files.newBufferedWriter(target, StandardCharsets.ISO_8859_1)) {
+            if (original == null) {
                 out.write("# Immersive Boats server settings");
                 out.newLine();
+            }
+            for (var entry : entries) {
+                String key = entry.key();
+                if (key != null) {
+                    // Only emit supported settings, once per key.
+                    if (!missing.remove(key)) continue;
+                    out.write(key + "=" + settings.getProperty(key));
+                    out.write(newline);
+                } else {
+                    for (var line : entry.lines()) {
+                        out.write(line);
+                        out.write(newline);
+                    }
+                }
             }
             for (var key : missing) {
                 out.write(key + "=" + settings.getProperty(key));

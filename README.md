@@ -182,9 +182,21 @@ The mod stores world settings in `server.properties` and individual preferences 
 
 On a local save, look under `Saves/<world>/mods/T0mR4nD0m_Immersive Boats/`.
 
-#### Upgrading to 1.0.4
+#### Checking server settings
 
-The mod reads existing settings automatically. The next time you save server settings, it backs up the original file as `server.properties.bak`, writes the converted values and removes obsolete keys. It preserves comments and custom properties and never overwrites an existing backup.
+The mod reads `server.properties` when the world starts. Restart the world after editing it by hand. Administrators can see the warning count under Server Settings. The server log lists each problem and reports migrations separately.
+
+- Missing settings use their defaults silently. Booleans accept only `true` or `false`, ignoring case and surrounding whitespace.
+- Invalid values use defaults. Select **Save Changes** to write the corrected values even if you haven't moved any sliders. The mod creates `server.properties.bak` first unless a backup already exists.
+- Malformed Unicode escapes such as `npc-damage=\uZZZZ` affect only the damaged entry. The log identifies its starting line. The settings page shows a recovery notice and keeps valid settings available. **Save Changes** backs up the original, removes damaged entries and writes the recovered settings. If a different backup exists, the mod keeps it and uses `.bak.1`, `.bak.2`, and so on.
+- If the backup fails, the original stays intact. If you edit the file outside the game during recovery, restart the world to load your edits before saving.
+- Unknown keys trigger warnings at startup. **Save Changes** removes them even if you haven't edited any settings. The original is backed up first, using a numbered backup if needed.
+
+If the mod cannot read `server.properties` at startup, it uses defaults and blocks changes to the file. Check the server log, repair the file and restart the server before saving server settings. Personal preferences can still be saved separately.
+
+#### Upgrading to 1.0.5
+
+The mod reads existing settings automatically. The next time you save server settings, it backs up the original file as `server.properties.bak`, writes the converted values and removes obsolete and unknown keys. It preserves comments and never overwrites an existing backup.
 
 | Previous setting | Equivalent setting |
 | --- | --- |
@@ -193,7 +205,7 @@ The mod reads existing settings automatically. The next time you save server set
 | `boats-on-ice=false` | `ice-speed-percent=0` |
 | `npc-damage-enabled=false` | `npc-damage=0` |
 
-If a switch was on or absent, the mod keeps the configured speed or damage. Existing servers without a poison setting use 100%.
+An old switch set to `false` takes precedence even if the corresponding speed or damage is present. If the switch was on or absent, the mod keeps the configured value within the supported range. Legacy mud speeds from 101% to 200% migrate to 100% and trigger a backup. Existing servers without a poison setting use 100%.
 
 - **Ice** — The mod converts `ice-max-speed-level` to the nearest whole percentage. Levels 0, 1, 67 and 100 become 0%, 100%, 167% and 200%. It also reads the older `ice-max-speed` format. An explicit `ice-speed-percent` takes precedence over all older ice speed settings.
 - **Land** — The mod converts `land-speed-level` to `land-speed-percent` once. It approximates the old sustained speed at 20 ticks per second, rounds to a whole percentage and caps it at 100%. Levels 0, 1, 50 and 100 become 9%, 33%, 83% and 100%. Acceleration and braking now follow the same rules for all boats. Use `land-speed-percent=0` to disable land movement completely.
