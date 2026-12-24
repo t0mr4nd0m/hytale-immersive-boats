@@ -150,15 +150,12 @@ To ram an NPC, enable **NPC collisions**, set damage above zero and sprint at 3 
 
 Each speed ranges from **0% to 100%** of water speed. Set a speed to **0%** to disable rowing on that surface while fluid speed control is active.
 
-With enhanced physics on and fluid speed control off, Hytale controls movement on wet mud. You can board a boat resting on mud even if its saved speed is 0%. Turning fluid speed control back on restores the saved speed and the usual stranded boat interaction.
-
 | Surface | Default speed | Server property |
 | --- | ---: | --- |
 | Lava | 20% | `lava-speed-percent` |
 | Red and green slime | 10% | `slime-speed-percent` |
 | Tar and void tar | 25% | `tar-speed-percent` |
 | Poison | 100% | `poison-speed-percent` |
-| Wet mud | 10% | `mud-speed-percent` |
 
 At 100%, poison handles like water when turning at a bank or gliding off ice. Lower settings still limit rowing speed. If a boat rests on navigable ice at the edge of a disabled fluid, you can board it and move on the ice.
 
@@ -169,6 +166,14 @@ At 100%, poison handles like water when turning at a bank or gliding off ice. Lo
 **Ice speed** (`ice-speed-percent`) sets the top speed from **0% to 200%** of water speed. The default is **167%**. The screenshot shows **100%**, which matches water speed. At 50% the boat travels at half water speed, and at 200% it travels twice as fast.
 
 Set ice speed to 0% to disable movement. The menu dims acceleration (`ice-acceleration`), inertia (`ice-inertia`), rebound strength (`ice-rebound`) and spin from glancing impacts (`ice-impact-spin`). Their saved values apply again when you raise the speed.
+
+#### MUD MOVEMENT
+
+<img src="assets/config-server-mud-movement.png" alt="Mud movement settings"/>
+
+**Wet mud speed** (`mud-speed-percent`) ranges from **0% to 100%** of water speed and defaults to **10%**. With enhanced physics enabled, you can row on wet mud without sprinting or spending stamina. Fluid speed control and land speed have no effect on mud.
+
+Set the speed to **0%** to disable rowing on mud. A boat resting entirely on mud then follows your stranded boat interaction preference. The same applies when enhanced physics is off.
 
 #### LAND MOVEMENT
 

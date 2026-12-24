@@ -456,8 +456,8 @@ public final class FluidSettingsChecks {
             settings.saveChanges(initial, vanilla);
             settings.load();
             if (!settings.state().equals(vanilla) || settings.state().controlsFluidSpeed()
-                    || settings.state().canDriveOnMud() || !settings.state().canBurnOnLava()) {
-                throw new AssertionError("Vanilla control must preserve speeds and leave ignition independent.");
+                    || !settings.state().canDriveOnMud() || !settings.state().canBurnOnLava()) {
+                throw new AssertionError("Native fluid control must preserve speeds, mud movement and lava ignition.");
             }
             settings.saveChanges(vanilla, initial);
             settings.load();

@@ -367,14 +367,8 @@ public final class BoatPhysicsSettings {
             return enabled && burnOnLava;
         }
 
-        // With all mod physics off, pickup uses the vanilla shoreline checks instead.
-        public boolean usesNativeMudControl() {
-            return enabled && !fluidSpeedControl;
-        }
-
-        /** Whether the mod can apply its own rowing thrust on mud. */
         public boolean canDriveOnMud() {
-            return controlsFluidSpeed() && mudSpeedPercent > 0;
+            return enabled && mudSpeedPercent > 0;
         }
 
         public boolean canDriveOnIce() {

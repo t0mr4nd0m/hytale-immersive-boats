@@ -98,6 +98,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         commands.set("#IceReboundLabel.Text", Message.translation(TRANSLATIONS + "iceRebound"));
         commands.set("#IceImpactSpinLabel.Text", Message.translation(TRANSLATIONS + "iceImpactSpin"));
         commands.set("#IceImpactSpinLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.iceImpactSpin"));
+        commands.set("#MudHeading.Text", Message.translation(TRANSLATIONS + "mudHeading"));
         commands.set("#LandHeading.Text", Message.translation(TRANSLATIONS + "landHeading"));
         commands.set("#MudSpeedLabel.Text", Message.translation(TRANSLATIONS + "mudSpeed"));
         commands.set("#LavaSpeedLabel.Text", Message.translation(TRANSLATIONS + "lavaSpeed"));
@@ -200,7 +201,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         status(commands, "NpcCollisions", collisions);
         zeroDisabledStatus(commands, "NpcDamage", collisions, state.npc().damage());
         status(commands, "FluidSpeedControl", state.controlsFluidSpeed());
-        zeroDisabledStatus(commands, "MudSpeed", state.controlsFluidSpeed(), state.mudSpeedPercent());
+        zeroDisabledStatus(commands, "MudSpeed", state.enabled(), state.mudSpeedPercent());
         zeroDisabledStatus(commands, "LavaSpeed", state.controlsFluidSpeed(), state.lavaSpeedPercent());
         zeroDisabledStatus(commands, "SlimeSpeed", state.controlsFluidSpeed(), state.slimeSpeedPercent());
         zeroDisabledStatus(commands, "TarSpeed", state.controlsFluidSpeed(), state.tarSpeedPercent());
@@ -214,8 +215,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         status(commands, "LandStamina", land, LAND_STAMINA.toPercent(state.land().staminaPercent()));
     }
 
-    private static void updateFluidLabels(UICommandBuilder commands, Integer mud, Integer lava, Integer slime, Integer tar, Integer poison) {
-        zeroDisabledLabel(commands, "MudSpeed", mud);
+    private static void updateFluidLabels(UICommandBuilder commands, Integer lava, Integer slime, Integer tar, Integer poison) {
         zeroDisabledLabel(commands, "LavaSpeed", lava);
         zeroDisabledLabel(commands, "SlimeSpeed", slime);
         zeroDisabledLabel(commands, "TarSpeed", tar);
@@ -260,8 +260,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         zeroDisabledLabel(commands, "IceSpeed", iceSpeed);
         zeroDisabledLabel(commands, "LandSpeed", landSpeed);
         setActive(commands, physics, "DismountOnFall", "BurnOnLava", "EntityPushing", "BoatCollisions", "NpcCollisions", "FluidSpeedControl",
-                "IceSpeed", "LandSpeed");
-        setActive(commands, physics && fluids, "LavaSpeed", "SlimeSpeed", "TarSpeed", "PoisonSpeed", "MudSpeed");
+                "IceSpeed", "MudSpeed", "LandSpeed");
+        setActive(commands, physics && fluids, "LavaSpeed", "SlimeSpeed", "TarSpeed", "PoisonSpeed");
         setActive(commands, physics && fall, "FallHeight");
         setActive(commands, physics && collisions, "NpcDamage");
         setActive(commands, physics && iceSpeed > 0, "IceAcceleration", "IceInertia", "IceRebound", "IceImpactSpin");
@@ -303,7 +303,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
             commands.set("#DismountOnFall.Value", physicsValues.fall().enabled());
             commands.set("#FallHeight.Value", physicsValues.fall().height());
             commands.set("#FluidSpeedControl.Value", physicsValues.fluidSpeedControl());
-            updateFluidLabels(commands, physicsValues.mudSpeedPercent(), physicsValues.lavaSpeedPercent(),
+            zeroDisabledLabel(commands, "MudSpeed", physicsValues.mudSpeedPercent());
+            updateFluidLabels(commands, physicsValues.lavaSpeedPercent(),
                     physicsValues.slimeSpeedPercent(), physicsValues.tarSpeedPercent(), physicsValues.poisonSpeedPercent());
             commands.set("#MudSpeed.Value", physicsValues.mudSpeedPercent());
             commands.set("#LavaSpeed.Value", physicsValues.lavaSpeedPercent());
@@ -321,7 +322,8 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         if ("zeroDisabledLabel".equals(input.action) && editingPhysics) {
             var commands = new UICommandBuilder();
             zeroDisabledLabel(commands, "NpcDamage", input.npcDamage);
-            updateFluidLabels(commands, input.mudSpeed, input.lavaSpeed, input.slimeSpeed, input.tarSpeed, input.poisonSpeed);
+            zeroDisabledLabel(commands, "MudSpeed", input.mudSpeed);
+            updateFluidLabels(commands, input.lavaSpeed, input.slimeSpeed, input.tarSpeed, input.poisonSpeed);
             sendUpdate(commands);
             return;
         }

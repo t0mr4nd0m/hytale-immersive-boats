@@ -5,7 +5,7 @@
 ### Fixes
 
 - The boat camera now releases on the first tick after dismounting, removing the 1.5-second delay.
-- With enhanced physics on and fluid speed control off, boats resting on wet mud now allow boarding.
+- Wet mud now has its own **Mud Movement** section. With enhanced physics on, rowing and stranded boat pickup.
 
 ### Technical
 

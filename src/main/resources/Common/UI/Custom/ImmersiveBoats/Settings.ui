@@ -321,18 +321,6 @@ $C.@PageOverlay {
           @InactiveShade #PoisonSpeedShade {}
         }
 
-        @DependentRow {
-          @SettingRow {
-            Anchor: (Height: 42);
-            @SettingLabel #MudSpeedLabel {
-              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
-            }
-            @Percentage #MudSpeed {}
-            @SettingStatus #MudSpeedStatus { Visible: false; }
-          }
-          @InactiveShade #MudSpeedShade {}
-        }
-
         @SectionHeading #IceHeading {}
 
         @DependentRow {
@@ -391,6 +379,20 @@ $C.@PageOverlay {
             @SettingStatus #IceImpactSpinStatus { Visible: false; }
           }
           @InactiveShade #IceImpactSpinShade {}
+        }
+
+        @SectionHeading #MudHeading {}
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #MudSpeedLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #MudSpeed {}
+            @SettingStatus #MudSpeedStatus { Visible: false; }
+          }
+          @InactiveShade #MudSpeedShade {}
         }
 
         @SectionHeading #LandHeading {}

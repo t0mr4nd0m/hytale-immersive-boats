@@ -202,7 +202,7 @@ public final class BoatShorelineChecks {
         check("wet tip next to ice", landSide, BOW_TOWARD_WATER, BoatHull.Support.ICE, false);
         check("dry hull, no support", landSide, BOW_TOWARD_LAND, BoatHull.Support.NONE, true);
         check("wet bow, no support", landSide, BOW_TOWARD_WATER, BoatHull.Support.NONE, false);
-        checkNativeMudPickup();
+        checkMudMovement();
         for (boolean ice : new boolean[]{false, true}) {
             for (boolean land : new boolean[]{false, true}) {
                 checkSurfaceSettings(ice, land, false);
@@ -643,22 +643,28 @@ public final class BoatShorelineChecks {
                 mud ? 80 : 0, 50, 50, 100, 100, fluidControl);
     }
 
-    private static void checkNativeMudPickup() {
-        for (boolean savedSpeed : new boolean[]{false, true}) {
-            var nativeControl = surfaceSettings(true, false, false, savedSpeed, false);
-            expectPickup("Hytale controls mud, saved speed enabled=" + savedSpeed,
-                    nativeControl, BoatHull.Support.MUD, false, false, false);
-            var reason = BoatPickupSystem.surfaceDecision(false, nativeControl, () -> BoatHull.Support.MUD,
-                    () -> false, () -> BoatHull.WetEnd.NONE);
-            if (reason != BoatPickupSystem.Reason.MUD_NATIVE || nativeControl.canDriveOnMud()) {
-                throw new AssertionError("Native mud must allow boarding without applying mod thrust");
+    private static void checkMudMovement() {
+        boolean[] flags = {false, true};
+        for (boolean physics : flags) {
+            for (boolean fluids : flags) {
+                for (boolean land : flags) {
+                    for (boolean mud : flags) {
+                        var settings = surfaceSettings(physics, false, land, mud, fluids);
+                        boolean navigable = physics && mud;
+                        var reason = BoatPickupSystem.surfaceDecision(false, settings, () -> BoatHull.Support.MUD,
+                                () -> false, () -> BoatHull.WetEnd.NONE);
+                        var expected = navigable ? BoatPickupSystem.Reason.MUD : BoatPickupSystem.Reason.MUD_DISABLED;
+                        if (settings.canDriveOnMud() != navigable || reason != expected || reason.collectible == navigable) {
+                            throw new AssertionError("Mud navigation and pickup disagree for " + settings);
+                        }
+                        expectPickup("Land independent of mud", settings, BoatHull.Support.SOLID,
+                                false, false, !(physics && land));
+                        if (physics) {
+                            expectPickup("Wet hull on mud", settings, BoatHull.Support.MUD, false, true, false);
+                        }
+                    }
+                }
             }
-            expectPickup("Native mud with a wet tip", nativeControl, BoatHull.Support.MUD, false, true, false);
-            expectPickup("Native mud does not enable land", nativeControl, BoatHull.Support.SOLID, false, false, true);
-            expectPickup("Re-enabling fluid control restores saved mud speed",
-                    surfaceSettings(true, false, false, savedSpeed, true), BoatHull.Support.MUD, false, false, !savedSpeed);
-            expectPickup("Physics off retains stranded pickup on dry support",
-                    surfaceSettings(false, false, false, savedSpeed, false), BoatHull.Support.MUD, false, false, true);
         }
     }
 
