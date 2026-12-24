@@ -52,7 +52,7 @@ public final class BoatCameraSystem extends EntityTickingSystem<EntityStore> {
             if (!aboard || cameraLocked(chunk, index)) return;
             commands.addComponent(rider, camera, new State());
             player.getPacketHandler().writeNoCache(new SetServerCamera(ClientCameraView.ThirdPerson, true, null));
-        } else if (state.shouldRelease(enabled, aboard, System.nanoTime())) {
+        } else if (shouldRelease(enabled, aboard)) {
             commands.removeComponent(rider, camera);
             if (!cameraLocked(chunk, index)) {
                 // Use Hytale's camera reset so the client resumes its own perspective.
@@ -68,32 +68,16 @@ public final class BoatCameraSystem extends EntityTickingSystem<EntityStore> {
         return type != null && type.getLockedCameraView() != null;
     }
 
-    // Only present while this player owns a boat camera override, including the dismount delay.
+    static boolean shouldRelease(boolean enabled, boolean aboard) {
+        return !enabled || !aboard;
+    }
+
+    // Marks riders whose camera was overridden by this system.
     public static final class State implements Component<EntityStore> {
-        private static final long RESTORE_DELAY_NANOS = 1_500_000_000L;
-        private boolean waiting;
-        private long dismountedAt;
-
-        boolean shouldRelease(boolean enabled, boolean aboard, long now) {
-            if (!enabled) return true;
-            if (aboard) {
-                waiting = false;
-                return false;
-            }
-            if (!waiting) {
-                waiting = true;
-                dismountedAt = now;
-            }
-            return now - dismountedAt >= RESTORE_DELAY_NANOS;
-        }
-
         @Override
         @SuppressWarnings("MethodDoesntCallSuperMethod")
         public State clone() {
-            var copy = new State();
-            copy.waiting = waiting;
-            copy.dismountedAt = dismountedAt;
-            return copy;
+            return new State();
         }
     }
 }

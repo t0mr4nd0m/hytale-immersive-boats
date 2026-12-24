@@ -28,7 +28,7 @@ public final class BoatCameraSettingsChecks {
                     || !other.groundOarEffects() || other.trailOpacity() != 50 || other.opacity() != 100) {
                 throw new AssertionError("Camera and trail preferences must persist independently per player.");
             }
-            System.out.println("Passed boat camera timing and preference scenarios.");
+            System.out.println("Passed boat camera release and preference scenarios.");
         } finally {
             Files.deleteIfExists(file);
             Files.deleteIfExists(directory);

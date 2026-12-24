@@ -13,6 +13,7 @@
 
 ### Fixes
 
+- Release the boat camera on the first tick after dismounting.
 - Fixed boats on wet mud being picked up or dropped instead of boarded when fluid speed control is off and enhanced physics is on.
 - Recover valid server settings around malformed Unicode escapes. Administrators can repair the file in game after an automatic backup. File access errors still block writes.
 - Added backups when migrating legacy mud speeds above 100%.

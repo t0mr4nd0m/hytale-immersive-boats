@@ -191,24 +191,12 @@ public final class BoatControllerChecks {
     }
 
     private static void checkBoatCamera() {
-        var pilot = new BoatCameraSystem.State();
-        var passenger = new BoatCameraSystem.State();
-        if (pilot.shouldRelease(true, true, 0)
-                || pilot.shouldRelease(true, false, 100)
-                || pilot.shouldRelease(true, false, 1_500_000_099L)
-                || !pilot.shouldRelease(true, false, 1_500_000_100L)
-                || passenger.shouldRelease(true, false, 1_500_000_100L)) {
-            throw new AssertionError("Each rider needs a separate 1.5 second dismount delay.");
-        }
-        var copy = passenger.clone();
-        if (passenger.shouldRelease(true, true, 2_000_000_000L)
-                || passenger.shouldRelease(true, false, 3_000_000_100L)
-                || !copy.shouldRelease(true, false, 3_000_000_100L)
-                || !passenger.shouldRelease(true, false, 4_500_000_100L)) {
-            throw new AssertionError("Remounting must cancel the previous camera delay.");
-        }
+        expect("Keep the camera while aboard", false, BoatCameraSystem.shouldRelease(true, true));
+        expect("Release on the first tick off the boat", true, BoatCameraSystem.shouldRelease(true, false));
         expect("Disabling the camera while aboard releases it immediately", true,
-                new BoatCameraSystem.State().shouldRelease(false, true, 0));
+                BoatCameraSystem.shouldRelease(false, true));
+        expect("Disabling and dismounting together releases the camera", true,
+                BoatCameraSystem.shouldRelease(false, false));
     }
 
     static void main() throws java.io.IOException {
