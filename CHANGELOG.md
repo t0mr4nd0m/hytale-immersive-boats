@@ -4,21 +4,20 @@
 
 ### Features
 
-- Wet mud now has its own **Mud Movement** section. With enhanced physics on, rowing and stranded boat pickup.
-- Added independent snow movement with a short glide when rowing stops. Snow speed defaults to 50% of water speed and requires no sprinting or stamina. Set `snow-speed-percent` to 0 to disable rowing on snow.
-- Boats can now clear the one-eighth-block lip from snow or wet mud onto land or ice in either direction of travel.
-- The boat camera now releases on the first tick after dismounting, removing the 1.5-second delay.
+- Boat movement on snow now has its own settings, independent of land movement.
+- Boat movement on wet mud now has its own settings, independent of fluid and land movement.
+- Boats can now move smoothly from snow or wet mud onto land or ice without getting stuck.
+- The camera now resets immediately when you dismount a boat to prevent potential conflicts.
+
+### UI & Translations
+
+- Improved the settings UI and translation consistency.
 
 ### Technical
 
-- Added checks for invalid booleans, non-numeric values and out-of-range numbers. Affected settings use their defaults. The server log lists warnings and reports migrations separately.
-- Added English and Spanish notices on the settings page so administrators can see the warning count and whether recovery is possible.
-- Malformed Unicode escapes now affect only the damaged entries. Valid settings still load, and administrators can repair the file in game.
-- **Save Changes** now repairs invalid entries and removes unknown keys even without slider or toggle changes. Comments are preserved.
-- Repairs and migrations preserve existing backups. When removing unknown keys or repairing malformed escapes, the mod creates a numbered backup if the existing copy differs. File access or backup failures prevent overwriting the original.
-- Legacy mud speeds from 101% to 200% now trigger a backup when converted to 100%. The legacy `boats-on-ice=false` switch now takes precedence over `ice-speed-percent`, consistent with land, mud and NPC damage switches.
-- The `pre-release` Maven profile now selects JDK 27 for asset generation, compilation and tests against Hytale 0.9.0-pre.2. Stable builds still target Java 25.
-
+- Improved server settings validation, recovery and migration. Invalid settings can now be repaired in game while preserving valid settings, comments and backups.
+- Added Java 27 support for Hytale pre-release builds while maintaining Java 25 compatibility for stable builds.
+- 
 ## 1.0.4
 
 ### Features

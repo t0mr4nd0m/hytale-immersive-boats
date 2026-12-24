@@ -166,15 +166,11 @@ $C.@PageOverlay {
 
         @SettingRow {
           @SettingLabel #PhysicsLabel {
+            TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             Style: (...$C.@DefaultLabelStyle, FontSize: 16, RenderBold: true, VerticalAlignment: Center);
           }
           $C.@CheckBox #EnhancedPhysics { Anchor: (Width: 22, Height: 22, Right: 12); }
           @SettingStatus #EnhancedPhysicsStatus { Visible: false; }
-        }
-
-        Label #PhysicsDescription {
-          Anchor: (Height: 88, Left: 12, Right: 12, Bottom: 8);
-          Style: (...$C.@DefaultLabelStyle, FontSize: 15, Wrap: true);
         }
 
         @SectionHeading #PhysicsHeading {}

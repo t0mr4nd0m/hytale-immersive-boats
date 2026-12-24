@@ -72,7 +72,7 @@ final class BoatSettingsPage extends InteractiveCustomUIPage<BoatSettingsPage.In
         editingPhysics = canEditPhysics();
         commands.set("#PhysicsHeading.Text", Message.translation(TRANSLATIONS + "physicsHeading"));
         commands.set("#PhysicsLabel.Text", Message.translation(TRANSLATIONS + "physics"));
-        commands.set("#PhysicsDescription.Text", Message.translation(TRANSLATIONS + "physicsDescription"));
+        commands.set("#PhysicsLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.physics"));
         commands.set("#DismountOnFallLabel.Text", Message.translation(TRANSLATIONS + "dismountOnFall"));
         commands.set("#DismountOnFallLabel.TooltipTextSpans", Message.translation(TRANSLATIONS + "tip.dismountOnFall"));
         commands.set("#FallHeightLabel.Text", Message.translation(TRANSLATIONS + "fallHeight"));
