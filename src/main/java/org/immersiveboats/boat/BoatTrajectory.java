@@ -43,7 +43,7 @@ final class BoatTrajectory {
             CollisionModule.findCollisions(box, position, travel, true, result, commands);
             var hit = result.getFirstBlockCollision();
             if (hit != null && hit.blockType != null && hit.collisionStart < contact) {
-                targetSupport = "Ice".equals(hit.blockType.getGroup()) ? BoatHull.Support.ICE : BoatHull.Support.SOLID;
+                targetSupport = BoatHull.Support.NONE.withBlock(hit.blockType.getGroup());
                 contact = hit.collisionStart;
                 blockTop = hit.y + 1.0;
             }
@@ -57,7 +57,7 @@ final class BoatTrajectory {
         }
         double distance = travel.length();
         double lipFraction = Math.min(1, Math.max(0, contact) + BoatHull.ICE_CONTACT_TOLERANCE / distance);
-        double distanceLimit = targetSupport == BoatHull.Support.SOLID ? SHORE_COAST_SPEED * SURFACE_STEP_TIME : distance;
+        double distanceLimit = targetSupport.isBank() ? SHORE_COAST_SPEED * SURFACE_STEP_TIME : distance;
         if (lipFraction * distance > distanceLimit) {
             return null;
         }
@@ -81,7 +81,7 @@ final class BoatTrajectory {
                                boolean hasMomentum, int throttle) {
         return switch (support) {
             case ICE -> !piloted && iceEnabled;
-            case SOLID -> !piloted && hasMomentum && throttle >= 0;
+            case SOLID, SNOW -> !piloted && hasMomentum && throttle >= 0;
             default -> false;
         };
     }

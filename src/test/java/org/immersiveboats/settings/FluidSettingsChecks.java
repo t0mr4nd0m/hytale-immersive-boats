@@ -424,6 +424,25 @@ public final class FluidSettingsChecks {
         }
     }
 
+    private static void verifySnowSpeed(Path file) throws IOException {
+        var settings = new BoatPhysicsSettings(file);
+        Files.writeString(file, "fluid-speed-control=false\nland-speed-percent=0\nmud-speed-percent=0\n");
+        if (!settings.load().isEmpty() || settings.state().snowSpeedPercent() != 50 || !settings.state().canDriveOnSnow()) {
+            throw new AssertionError("Older files must default to independent 50% snow movement");
+        }
+        for (int speed : new int[]{-1, 0, 1, 50, 100, 101}) {
+            Files.writeString(file, "snow-speed-percent=" + speed + "\n");
+            boolean valid = speed >= 0 && speed <= 100;
+            if (settings.load().size() != (valid ? 0 : 1)) throw new AssertionError("Unexpected snow warning");
+            var before = settings.state();
+            settings.saveChanges(before, withMud(before, 20));
+            if (!settings.load().isEmpty() || settings.state().snowSpeedPercent() != (valid ? speed : 50)
+                    || settings.state().canDriveOnSnow() == (speed == 0)) {
+                throw new AssertionError("Incorrect snow speed after saving " + speed);
+            }
+        }
+    }
+
     public static void verify() throws IOException {
         var file = Files.createTempFile("boat-settings-", ".properties");
         try {
@@ -439,6 +458,7 @@ public final class FluidSettingsChecks {
             verifyIgnitionSettings(file);
             verifyFluidMigration(file);
             verifyNpcDamage(file);
+            verifySnowSpeed(file);
             Files.writeString(file, "boats-on-slime=false\nslime-speed-percent=35\nlava-speed-percent=45\nboats-on-land=false\nmud-speed-percent=75\n");
             var settings = new BoatPhysicsSettings(file);
             settings.load();
@@ -451,7 +471,7 @@ public final class FluidSettingsChecks {
                 throw new AssertionError("Existing servers should keep custom fluid speed control by default.");
             }
             var vanilla = new State(initial.enabled(), initial.entityPushing(), initial.boatCollisions(), initial.ice(), initial.npc(), initial.fall(), initial.land(),
-                    initial.burnOnLava(), initial.mudSpeedPercent(), initial.slimeSpeedPercent(), initial.lavaSpeedPercent(),
+                    initial.burnOnLava(), initial.snowSpeedPercent(), initial.mudSpeedPercent(), initial.slimeSpeedPercent(), initial.lavaSpeedPercent(),
                     initial.tarSpeedPercent(), initial.poisonSpeedPercent(), false);
             settings.saveChanges(initial, vanilla);
             settings.load();
@@ -465,7 +485,7 @@ public final class FluidSettingsChecks {
                 throw new AssertionError("Re-enabling speed control should restore all saved speeds.");
             }
             var fluidsChanged = new State(initial.enabled(), initial.entityPushing(), initial.boatCollisions(), initial.ice(), initial.npc(), initial.fall(), initial.land(),
-                    initial.burnOnLava(), initial.mudSpeedPercent(), initial.slimeSpeedPercent(), initial.lavaSpeedPercent(), 37, 62, initial.fluidSpeedControl());
+                    initial.burnOnLava(), initial.snowSpeedPercent(), initial.mudSpeedPercent(), initial.slimeSpeedPercent(), initial.lavaSpeedPercent(), 37, 62, initial.fluidSpeedControl());
             settings.saveChanges(initial, fluidsChanged);
             // Two admins open the same settings, then edit different fields.
             settings.saveChanges(initial, withMud(initial, 0));
@@ -489,13 +509,13 @@ public final class FluidSettingsChecks {
 
     private static State withCollisionSettings(State state, boolean pushing, boolean collisions, int lavaSpeed) {
         return new State(state.enabled(), pushing, collisions, state.ice(), state.npc(), state.fall(), state.land(),
-                state.burnOnLava(), state.mudSpeedPercent(), state.slimeSpeedPercent(), lavaSpeed, state.tarSpeedPercent(),
+                state.burnOnLava(), state.snowSpeedPercent(), state.mudSpeedPercent(), state.slimeSpeedPercent(), lavaSpeed, state.tarSpeedPercent(),
                 state.poisonSpeedPercent(), state.fluidSpeedControl());
     }
 
     private static State withMud(State state, int mud) {
         return new State(state.enabled(), state.entityPushing(), state.boatCollisions(), state.ice(), state.npc(), state.fall(), state.land(),
-                state.burnOnLava(), mud, state.slimeSpeedPercent(), state.lavaSpeedPercent(), state.tarSpeedPercent(),
+                state.burnOnLava(), state.snowSpeedPercent(), mud, state.slimeSpeedPercent(), state.lavaSpeedPercent(), state.tarSpeedPercent(),
                 state.poisonSpeedPercent(), state.fluidSpeedControl());
     }
 }

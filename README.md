@@ -21,6 +21,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ### Multi-Surface Movement
 - Ice: Slide across frozen surfaces at high speeds, trading grip for much more demanding handling.
+- Snow: Row without sprinting or spending stamina and glide briefly when you stop rowing.
 - Land: Boats can be dragged across solid ground, though high friction makes movement slow and heavy.
 - Mud: Push through thick mud, where heavy resistance slows your boat and makes steering sluggish.
 - Tar: Struggle through thick, sticky tar that slows your boat to a crawl and makes every stroke feel heavy.
@@ -166,6 +167,12 @@ At 100%, poison handles like water when turning at a bank or gliding off ice. Lo
 **Ice speed** (`ice-speed-percent`) sets the top speed from **0% to 200%** of water speed. The default is **167%**. The screenshot shows **100%**, which matches water speed. At 50% the boat travels at half water speed, and at 200% it travels twice as fast.
 
 Set ice speed to 0% to disable movement. The menu dims acceleration (`ice-acceleration`), inertia (`ice-inertia`), rebound strength (`ice-rebound`) and spin from glancing impacts (`ice-impact-spin`). Their saved values apply again when you raise the speed.
+
+#### SNOW MOVEMENT
+
+**Snow speed** (`snow-speed-percent`) ranges from **0% to 100%** of water speed. The default is **50%**, including in worlds without an existing snow setting. With enhanced physics enabled, boats glide farther on snow than on land but stop sooner than on ice. Land speed, mud speed and fluid speed control do not affect snow.
+
+Set the speed to **0%** to disable rowing. An empty boat resting entirely on snow then follows your stranded boat interaction preference.
 
 #### MUD MOVEMENT
 

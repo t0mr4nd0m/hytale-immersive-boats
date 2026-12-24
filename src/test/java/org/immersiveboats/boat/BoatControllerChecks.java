@@ -229,7 +229,7 @@ public final class BoatControllerChecks {
                     || BoatControllerHandoff.hasServerControl(firstPilot, firstPilot, boat, nativeMount)) {
                 throw new AssertionError("Land drive must wait for the Passenger controller.");
             }
-            for (var support : List.of(BoatHull.Support.ICE, BoatHull.Support.MUD)) {
+            for (var support : List.of(BoatHull.Support.ICE, BoatHull.Support.MUD, BoatHull.Support.SNOW)) {
                 for (boolean alreadyDriven : new boolean[]{false, true}) {
                     for (boolean wet : new boolean[]{false, true}) {
                         if (BoatInertiaSystem.keepsServerControl(alreadyDriven, wet, support, false) == wet) {

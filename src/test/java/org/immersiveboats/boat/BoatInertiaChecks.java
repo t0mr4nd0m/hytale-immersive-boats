@@ -407,7 +407,33 @@ public final class BoatInertiaChecks {
         land.applyDrag(shorelineSpeed, 0.1, false, defaults);
         expect("shore entry loses momentum to land friction", new Vector3d(0, 0, -1.5 * Math.exp(-0.3)),
                 shorelineSpeed);
-        var mud = BoatInertiaSystem.GlideSurface.forContact(false, true, false);
+        var snow = BoatInertiaSystem.GlideSurface.forContact(false, false, true, false);
+        var mud = BoatInertiaSystem.GlideSurface.forContact(false, true, false, false);
+        if (snow != BoatInertiaSystem.GlideSurface.SNOW) throw new AssertionError("Missing snow contact");
+        for (int ticks : new int[]{20, 30, 60}) {
+            double dt = 1.0 / ticks;
+            var snowVelocity = new Vector3d();
+            var reference = new Vector3d();
+            for (int tick = 0; tick < ticks; tick++) {
+                BoatInertiaSystem.GlideSurface.accelerateOnFluid(snowVelocity, 0, 1, dt, 50);
+                snow.applyDrag(snowVelocity, dt, true, defaults);
+                water.accelerate(reference, 0, 1, dt, defaults);
+                water.applyDrag(reference, dt, true, defaults);
+            }
+            expect("Snow at 50% without sprint", reference.mul(0.5), snowVelocity);
+            var sliding = new Vector3d(snowVelocity);
+            var dirt = new Vector3d(snowVelocity);
+            var frozen = new Vector3d(snowVelocity);
+            for (int tick = 0; tick < ticks; tick++) {
+                snow.applyDrag(sliding, dt, false, defaults);
+                land.applyDrag(dirt, dt, false, defaults);
+                ice.applyDrag(frozen, dt, false, defaults);
+            }
+            expect("Snow coasting is independent of tick rate", snowVelocity.mul(Math.exp(-1.5)), sliding);
+            if (!(dirt.length() < sliding.length() && sliding.length() < frozen.length())) {
+                throw new AssertionError("Snow must glide farther than land and less than ice");
+            }
+        }
         for (double dt : new double[]{1.0 / 20, 1.0 / 30, 1.0 / 60}) {
             var onLand = new Vector3d();
             var inMud = new Vector3d();

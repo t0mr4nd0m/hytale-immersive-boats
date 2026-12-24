@@ -86,7 +86,7 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
 
     enum Reason {
         BURNING, MOUNTED, PREFERENCE, OCCUPIED, UNKNOWN, LAVA, CENTER, STERN, STERN_EDGE, BOW, BOW_SIDE_WATER, HULL, FLOATING,
-        ICE, MUD, LAND, GROUNDED(true), ICE_DISABLED(true), MUD_DISABLED(true), FLUID_DISABLED(true), LAND_DISABLED(true), DRY(true);
+        ICE, SNOW, MUD, LAND, GROUNDED(true), ICE_DISABLED(true), SNOW_DISABLED(true), MUD_DISABLED(true), FLUID_DISABLED(true), LAND_DISABLED(true), DRY(true);
 
         final boolean collectible;
         Reason() { this(false); }
@@ -213,6 +213,7 @@ public final class BoatPickupSystem extends EntityEventSystem<EntityStore, UseEn
         }
         return switch (support.get()) {
             case ICE -> settings.canDriveOnIce() ? Reason.ICE : Reason.ICE_DISABLED;
+            case SNOW -> settings.canDriveOnSnow() ? Reason.SNOW : Reason.SNOW_DISABLED;
             case MUD -> settings.canDriveOnMud() ? Reason.MUD : Reason.MUD_DISABLED;
             case SOLID -> settings.canDriveOnLand() ? Reason.LAND : Reason.LAND_DISABLED;
             case NONE -> Reason.DRY;

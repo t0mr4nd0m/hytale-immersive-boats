@@ -2,6 +2,10 @@
 
 ## 1.0.5
 
+### Features
+
+- Added independent snow movement with a short glide when rowing stops. Snow speed defaults to 50% of water speed and requires no sprinting or stamina. Set `snow-speed-percent` to 0 to disable rowing on snow.
+
 ### Fixes
 
 - The boat camera now releases on the first tick after dismounting, removing the 1.5-second delay.

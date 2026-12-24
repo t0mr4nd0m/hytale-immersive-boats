@@ -37,6 +37,7 @@ public final class BoatPhysicsSettings {
 
     private static final String FLUID_SPEED_CONTROL = "fluid-speed-control";
     private static final String LEGACY_MUD_ENABLED = "boats-on-mud";
+    private static final String SNOW_SPEED = "snow-speed-percent";
     private static final String MUD_SPEED = "mud-speed-percent";
     private static final String SLIME_SPEED = "slime-speed-percent";
     private static final String TAR_SPEED = "tar-speed-percent";
@@ -48,7 +49,7 @@ public final class BoatPhysicsSettings {
             LEGACY_LAND_LEVEL, LEGACY_LAND_PREVIEW, "boats-on-slime");
 
     static final State DEFAULTS = new State(true, true, true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
-            LandTuning.DEFAULT, true, 10, 10, 20, 25, 100, true);
+            LandTuning.DEFAULT, true, 50, 10, 10, 20, 25, 100, true);
 
     private final Path file;
     private volatile State state = DEFAULTS;
@@ -110,6 +111,7 @@ public final class BoatPhysicsSettings {
                 new LandTuning(readLandSpeed(input, land),
                         input.number(LAND_STAMINA, LandTuning.DEFAULT.staminaPercent(), LandTuning.MIN_PERCENT, LandTuning.MAX_PERCENT)),
                 input.flag(BURN_ON_LAVA),
+                input.number(SNOW_SPEED, DEFAULTS.snowSpeedPercent(), 0, 100),
                 input.flag(LEGACY_MUD_ENABLED) ? Math.min(100, mud) : 0,
                 input.number(SLIME_SPEED, DEFAULTS.slimeSpeedPercent(), 0, 100),
                 input.number(LAVA_SPEED, DEFAULTS.lavaSpeedPercent(), 0, 100),
@@ -162,6 +164,7 @@ public final class BoatPhysicsSettings {
         properties.setProperty(LAND_SPEED, Integer.toString(updated.land().speedPercent()));
         properties.setProperty(LAND_STAMINA, Integer.toString(updated.land().staminaPercent()));
         properties.setProperty(FLUID_SPEED_CONTROL, Boolean.toString(updated.fluidSpeedControl()));
+        properties.setProperty(SNOW_SPEED, Integer.toString(updated.snowSpeedPercent()));
         properties.setProperty(MUD_SPEED, Integer.toString(updated.mudSpeedPercent()));
         properties.setProperty(SLIME_SPEED, Integer.toString(updated.slimeSpeedPercent()));
         properties.setProperty(TAR_SPEED, Integer.toString(updated.tarSpeedPercent()));
@@ -221,6 +224,8 @@ public final class BoatPhysicsSettings {
                         oldLand.speedPercent() == newLand.speedPercent() ? currentLand.speedPercent() : newLand.speedPercent(),
                         oldLand.staminaPercent() == newLand.staminaPercent() ? currentLand.staminaPercent() : newLand.staminaPercent()),
                 initial.burnOnLava() == submitted.burnOnLava() ? currentState.burnOnLava() : submitted.burnOnLava(),
+                initial.snowSpeedPercent() == submitted.snowSpeedPercent()
+                        ? currentState.snowSpeedPercent() : submitted.snowSpeedPercent(),
                 initial.mudSpeedPercent() == submitted.mudSpeedPercent()
                         ? currentState.mudSpeedPercent() : submitted.mudSpeedPercent(),
                 initial.slimeSpeedPercent() == submitted.slimeSpeedPercent()
@@ -357,7 +362,7 @@ public final class BoatPhysicsSettings {
     }
 
     public record State(boolean enabled, boolean entityPushing, boolean boatCollisions, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,
-                        boolean burnOnLava, int mudSpeedPercent, int slimeSpeedPercent, int lavaSpeedPercent, int tarSpeedPercent,
+                        boolean burnOnLava, int snowSpeedPercent, int mudSpeedPercent, int slimeSpeedPercent, int lavaSpeedPercent, int tarSpeedPercent,
                         int poisonSpeedPercent, boolean fluidSpeedControl) {
         public boolean controlsFluidSpeed() {
             return enabled && fluidSpeedControl;
@@ -365,6 +370,10 @@ public final class BoatPhysicsSettings {
 
         public boolean canBurnOnLava() {
             return enabled && burnOnLava;
+        }
+
+        public boolean canDriveOnSnow() {
+            return enabled && snowSpeedPercent > 0;
         }
 
         public boolean canDriveOnMud() {

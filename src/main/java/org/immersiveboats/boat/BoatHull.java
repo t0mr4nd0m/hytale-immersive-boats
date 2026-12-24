@@ -36,12 +36,8 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
             CollisionModule.findCollisions(box, probe.start, probe.down, false, probe.result, accessor);
             var support = probe.result.getFirstBlockCollision();
             if (support != null && support.blockType != null) {
-                if ("Ice".equals(support.blockType.getGroup())) {
-                    return Support.ICE;
-                }
-                if (surface != Support.SOLID) {
-                    surface = "Mud".equals(support.blockType.getGroup()) ? Support.MUD : Support.SOLID;
-                }
+                surface = surface.withBlock(support.blockType.getGroup());
+                if (surface == Support.ICE) return surface;
             }
         }
         return surface;
@@ -71,7 +67,19 @@ record BoatHull(double x, double z, double halfWidth, double halfLength,
     }
 
     enum Support {
-        NONE, ICE, MUD, SOLID
+        NONE, ICE, MUD, SNOW, SOLID;
+
+        // Mixed contacts favour ice, then solid ground, mud and finally snow.
+        Support withBlock(String group) {
+            if (this == ICE || "Ice".equals(group)) return ICE;
+            if (this == SOLID) return SOLID;
+            if ("Snow".equals(group)) return this == MUD ? MUD : SNOW;
+            return "Mud".equals(group) ? MUD : SOLID;
+        }
+
+        boolean isBank() {
+            return this == SOLID || this == SNOW;
+        }
     }
 
     @Nullable

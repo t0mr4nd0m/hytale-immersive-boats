@@ -381,6 +381,20 @@ $C.@PageOverlay {
           @InactiveShade #IceImpactSpinShade {}
         }
 
+        @SectionHeading #SnowHeading {}
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #SnowSpeedLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #SnowSpeed {}
+            @SettingStatus #SnowSpeedStatus { Visible: false; }
+          }
+          @InactiveShade #SnowSpeedShade {}
+        }
+
         @SectionHeading #MudHeading {}
 
         @DependentRow {

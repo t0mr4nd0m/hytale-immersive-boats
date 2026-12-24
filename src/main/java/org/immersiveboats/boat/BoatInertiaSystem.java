@@ -257,7 +257,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         var contact = environment.observe(fluid, sameServerDriver,
                 piloted || state.animations.hasBoatAnimation() || state.serverDriver != null, iceEnabled,
                 checkBankTurn || (piloted && throttle < 0) || state.shore.shoreMomentum,
-                piloted || iceEnabled || state.shore.waterApproachTime > 0);
+                piloted || iceEnabled || state.velocity.lengthSquared() > 0 || state.shore.waterApproachTime > 0);
         boolean afloat = contact.afloat();
         var support = contact.support();
         boolean limitedFluid = piloted && afloat && fluidSpeed < 100;
@@ -299,7 +299,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         boolean turningOnBank = checkBankTurn && support == BoatHull.Support.SOLID;
         if (turningOnBank) afloat = false;
         boolean onMud = !afloat && support == BoatHull.Support.MUD;
-        boolean onLand = !onMud && (!afloat || state.shore.shoreMomentum)
+        boolean onSnow = !afloat && support == BoatHull.Support.SNOW;
+        boolean onSoftGround = onMud || onSnow;
+        boolean onLand = !onSoftGround && (!afloat || state.shore.shoreMomentum)
                 && !onIce && support != BoatHull.Support.NONE;
         // Keep the rider and boat animations in sync even when propulsion is disabled.
         boolean rowingInPlace = piloted && !afloat && allowsStationaryRowing(support, settings);
@@ -307,7 +309,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         boolean landStart = settings.canDriveOnLand() && nativeDriver && landInput && onLand
                 && (turningOnBank || stoppedOnLand(state.previous, position));
         boolean landControl = landStart || (settings.canDriveOnLand() && sameServerDriver);
-        boolean fluidContact = piloted && allowsNativeFluid(onIce, onMud)
+        boolean fluidContact = piloted && allowsNativeFluid(onIce, onSoftGround)
                 && touchesNavigableFluid(afloat, environment::hullTouchesWater, environment::touchesCurrent);
         // A wet corner can stop vanilla propulsion while the hull is still resting on the bank.
         // Only override a stalled start, never a normal approach from dry land.
@@ -318,7 +320,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         // A wet hull edge can trigger native control before the center is buoyant.
         boolean iceExit = iceEnabled && sameServerDriver && nativeFluid && !onLand
                 && carriesIceSpeed(state.iceMomentum, afloat, fluid.fluid(), state.velocity);
-        boolean canDrive = limitedFluid || onIce || onMud || onLand || (iceExit && afloat);
+        boolean canDrive = limitedFluid || onIce || onSoftGround || onLand || (iceExit && afloat);
         boolean steppingOntoLand = steppingAshore && state.shore.surfaceStep.support() == BoatHull.Support.SOLID;
         if (piloted || nativeNpcHit || throttle < 0 || (!onLand && !steppingOntoLand)) {
             state.shore.shoreMomentum = false;
@@ -338,12 +340,12 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 && (steppingAshore || iceExit || limitedFluid || (nativeNpcHit && !nativeFluid)
                 || keepsServerControl(sameServerDriver, nativeFluid, support, landControl || rowingInPlace));
         boolean serverDriven = wantsServerControl && sameServerDriver;
-        boolean mudBlocked = onMud && !settings.canDriveOnMud();
+        boolean softGroundBlocked = (onMud && !settings.canDriveOnMud()) || (onSnow && !settings.canDriveOnSnow());
         boolean landDriveBlocked = !steppingAshore && onLand && !coastingOnLand
                 && !(serverDriven && support == BoatHull.Support.SOLID && settings.canDriveOnLand()
                 && !nativeNpcHit && landInput
                 && spendLandStamina(commands, driver, dt, settings.land().staminaPercent()));
-        boolean driveBlocked = landDriveBlocked || mudBlocked || fluidBlocked;
+        boolean driveBlocked = landDriveBlocked || softGroundBlocked || fluidBlocked;
         if ((serverDriven && driveBlocked) || (nativeDriver && wantsServerControl && onLand)) {
             state.velocity.zero();
         } else if (wantsServerControl && !sameServerDriver && !onLand && !state.shore.shoreMomentum) {
@@ -396,7 +398,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             var motion = BoatMovement.piloted(serverDriven, nativeNpcHit,
                     driveBlocked, canDrive, support);
             boolean groundDrive = motion == BoatMovement.DRIVE && !limitedFluid
-                    && (onIce || onMud || (onLand && landInput));
+                    && (onIce || onSoftGround || (onLand && landInput));
             if (stroke && serverDriven && !steppingAshore && (rowingInPlace || groundDrive)) {
                 wake.emitOarEffects(commands, fluids, hull, position, throttle, turn);
             }
@@ -404,11 +406,11 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, fluids, position, collisionBoxes, dt, npcTuning).remaining();
             } else if (motion == BoatMovement.DRIVE) {
                 boolean accelerating = throttle != 0;
-                var surface = GlideSurface.forContact(onIce, onMud, onLand);
-                if (limitedFluid || onMud) {
+                var surface = GlideSurface.forContact(onIce, onMud, onSnow, onLand);
+                if (limitedFluid || onSoftGround) {
                     double thrust = state.sprinting ? throttle * SPRINT_THRUST_MULTIPLIER : throttle;
-                    GlideSurface.accelerateOnFluid(state.velocity, yaw, thrust, dt,
-                            onMud ? settings.mudSpeedPercent() : fluidSpeed);
+                    int speed = onSnow ? settings.snowSpeedPercent() : onMud ? settings.mudSpeedPercent() : fluidSpeed;
+                    GlideSurface.accelerateOnFluid(state.velocity, yaw, thrust, dt, speed);
                 } else if (surface == GlideSurface.LAND) {
                     GlideSurface.accelerateOnLand(state.velocity, yaw, throttle, dt, settings.land().speedPercent());
                 } else if (accelerating) {
@@ -437,7 +439,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 state.velocity.zero();
                 state.impacts.clearHistory();
             }
-            var motion = BoatMovement.unpiloted(steppingAshore, coastingOnLand, afloat || onIce || onMud, state.iceMomentum);
+            var motion = BoatMovement.unpiloted(steppingAshore, coastingOnLand, afloat || onIce || onSoftGround, state.iceMomentum);
             if (motion == BoatMovement.STEP) {
                 state.impacts.clearHistory();
                 state.shore.surfaceStep = advanceSurfaceStep(commands, boat, state, fluids, position, collisionBoxes, dt, npcTuning).remaining();
@@ -460,7 +462,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                     state.impacts.clearHistory();
                 }
                 drift(commands, boat, state, fluids, position, collisionBoxes, dt,
-                        GlideSurface.forContact(onIce, onMud, false), false, settings);
+                        GlideSurface.forContact(onIce, onMud, onSnow, false), false, settings);
             } else if (motion == BoatMovement.AIR) {
                 state.impacts.clearHistory();
                 drift(commands, boat, state, fluids, position, collisionBoxes, dt, GlideSurface.AIR, false, settings);
@@ -533,7 +535,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         return switch (support) {
             case SOLID -> !settings.land().enabled();
             case ICE -> !settings.ice().enabled();
-            case MUD, NONE -> false;
+            case MUD, SNOW, NONE -> false;
         };
     }
 
@@ -542,13 +544,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         return !touchesFluid && switch (support) {
             case SOLID -> landControl;
             case NONE -> alreadyServerDriven;
-            case ICE, MUD -> true;
+            case ICE, MUD, SNOW -> true;
         };
     }
 
-    // At a muddy bank the hull can overlap fluid while the boat is still grounded.
-    static boolean allowsNativeFluid(boolean onIce, boolean onMud) {
-        return !onIce && !onMud;
+    // At a muddy or snowy bank the hull can overlap fluid while the boat is still grounded.
+    static boolean allowsNativeFluid(boolean onIce, boolean onSoftGround) {
+        return !onIce && !onSoftGround;
     }
 
     static boolean touchesNavigableFluid(boolean afloat, BooleanSupplier hullTouchesWater, BooleanSupplier touchesCurrent) {
@@ -622,7 +624,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         position.fma(allowed, travel);
         // A wall can shorten the last horizontal segment after the hull has climbed onto the bank.
-        boolean landed = motion.remaining() == null && allowed < 1 && step.support() == BoatHull.Support.SOLID
+        boolean landed = motion.remaining() == null && allowed < 1 && step.support().isBank()
                 && position.y >= step.destination().y() - BoatHull.ICE_CONTACT_TOLERANCE
                 && BoatHull.supportBelow(commands, position, boxes) == step.support();
         return BoatTrajectory.stepResult(motion, allowed, false, landed);
@@ -755,14 +757,15 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     enum GlideSurface {
         WATER(0.85),
         MUD(WATER.drag),
+        SNOW(1.5),
         ICE(0.22),
         LAND(3.0),
         AIR(0.40);
 
         private final double drag;
 
-        static GlideSurface forContact(boolean onIce, boolean onMud, boolean onLand) {
-            // Mud needs solid support clearance even though its drag matches water.
+        static GlideSurface forContact(boolean onIce, boolean onMud, boolean onSnow, boolean onLand) {
+            if (onSnow) return SNOW;
             return onIce ? ICE : onMud ? MUD : onLand ? LAND : WATER;
         }
 
@@ -815,7 +818,12 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         void applyDrag(Vector3d velocity, double dt, boolean accelerating, BoatPhysicsSettings.IceTuning tuning) {
             // Ice inertia can be tuned independently of powered speed and acceleration.
             if (this != ICE || !accelerating) {
-                double resistance = this == ICE ? drag * 100.0 / tuning.inertia() : drag;
+                // Match water speed while rowing. Snow coasts briefly once thrust stops.
+                double resistance = switch (this) {
+                    case ICE -> drag * 100.0 / tuning.inertia();
+                    case SNOW -> accelerating ? WATER.drag : drag;
+                    default -> drag;
+                };
                 velocity.mul(Math.exp(-resistance * dt));
             }
         }
@@ -875,7 +883,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
 
         private void cancelLandStep() {
-            if (surfaceStep != null && surfaceStep.support() == BoatHull.Support.SOLID) {
+            if (surfaceStep != null && surfaceStep.support().isBank()) {
                 surfaceStep = null;
             }
         }

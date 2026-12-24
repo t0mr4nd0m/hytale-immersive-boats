@@ -122,7 +122,7 @@ public final class BoatShorelineChecks {
         for (boolean physics : new boolean[]{false, true}) {
             var state = new BoatPhysicsSettings.State(physics, true, true, BoatPhysicsSettings.IceTuning.DEFAULT,
                     BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
-                    BoatPhysicsSettings.LandTuning.DEFAULT, true, 100, 50, 50, 100, 100, true);
+                    BoatPhysicsSettings.LandTuning.DEFAULT, true, 50, 100, 50, 50, 100, 100, true);
             boolean slime = BoatFluidReader.contact("Slime", "Slime", 1, 1, 0, 1) == Fluid.SLIME;
             checkDebugDecision(state);
             expectPickup("center on slime", state, BoatHull.Support.SOLID, slime, slime, false);
@@ -202,6 +202,7 @@ public final class BoatShorelineChecks {
         check("wet tip next to ice", landSide, BOW_TOWARD_WATER, BoatHull.Support.ICE, false);
         check("dry hull, no support", landSide, BOW_TOWARD_LAND, BoatHull.Support.NONE, true);
         check("wet bow, no support", landSide, BOW_TOWARD_WATER, BoatHull.Support.NONE, false);
+        checkSnowMovement();
         checkMudMovement();
         for (boolean ice : new boolean[]{false, true}) {
             for (boolean land : new boolean[]{false, true}) {
@@ -367,7 +368,7 @@ public final class BoatShorelineChecks {
         for (var disabled : new Fluid[]{Fluid.SLIME, Fluid.LAVA, Fluid.TAR, Fluid.POISON}) {
             for (boolean control : new boolean[]{true, false}) {
                 var settings = new BoatPhysicsSettings.State(true, true, true, base.ice(), base.npc(), base.fall(),
-                        base.land(), true, 10, disabled == Fluid.SLIME ? 0 : 10,
+                        base.land(), true, base.snowSpeedPercent(), 10, disabled == Fluid.SLIME ? 0 : 10,
                         disabled == Fluid.LAVA ? 0 : 20, disabled == Fluid.TAR ? 0 : 25,
                         disabled == Fluid.POISON ? 0 : 100, control);
                 for (var type : Fluid.values()) {
@@ -486,9 +487,10 @@ public final class BoatShorelineChecks {
             }
         }
 
-        for (var support : new BoatHull.Support[]{BoatHull.Support.MUD, BoatHull.Support.ICE, BoatHull.Support.NONE}) {
+        for (var support : new BoatHull.Support[]{BoatHull.Support.MUD, BoatHull.Support.SNOW, BoatHull.Support.ICE, BoatHull.Support.NONE}) {
             for (boolean contact : new boolean[]{true, false, true}) {
-                boolean allowed = BoatInertiaSystem.allowsNativeFluid(support == BoatHull.Support.ICE, support == BoatHull.Support.MUD);
+                boolean allowed = BoatInertiaSystem.allowsNativeFluid(support == BoatHull.Support.ICE,
+                        support == BoatHull.Support.MUD || support == BoatHull.Support.SNOW);
                 boolean control = BoatInertiaSystem.keepsServerControl(true, allowed && contact, support, false);
                 if (allowed != (support == BoatHull.Support.NONE) || control == (allowed && contact)) {
                     throw new AssertionError("Unexpected control on " + support + " with fluid contact " + contact);
@@ -634,13 +636,42 @@ public final class BoatShorelineChecks {
 
     private static BoatPhysicsSettings.State surfaceSettings(boolean physics, boolean ice, boolean land, boolean mud,
                                                              boolean fluidControl) {
+        return surfaceSettings(physics, ice, land, mud, fluidControl, 50);
+    }
+
+    private static BoatPhysicsSettings.State surfaceSettings(boolean physics, boolean ice, boolean land, boolean mud,
+                                                             boolean fluidControl, int snowSpeed) {
         var defaults = BoatPhysicsSettings.IceTuning.DEFAULT;
         return new BoatPhysicsSettings.State(physics, true, true,
                 new BoatPhysicsSettings.IceTuning(defaults.acceleration(), ice ? defaults.speedPercent() : 0,
                         defaults.inertia(), defaults.rebound(), defaults.impactSpin()),
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 new BoatPhysicsSettings.LandTuning(land ? 100 : 0, 100), true,
-                mud ? 80 : 0, 50, 50, 100, 100, fluidControl);
+                snowSpeed, mud ? 80 : 0, 50, 50, 100, 100, fluidControl);
+    }
+
+    private static void checkSnowMovement() {
+        var snow = BoatHull.Support.NONE.withBlock("Snow");
+        if (snow != BoatHull.Support.SNOW || snow.withBlock("Ice") != BoatHull.Support.ICE
+                || snow.withBlock("Dirt") != BoatHull.Support.SOLID || BoatHull.Support.SOLID.withBlock("Snow") != BoatHull.Support.SOLID
+                || !BoatTrajectory.canStepOnto(snow, false, false, true, 1)) {
+            throw new AssertionError("Snow must support shoreline entry and respect mixed terrain");
+        }
+        for (boolean physics : new boolean[]{true, false}) {
+            for (boolean others : new boolean[]{true, false}) {
+                for (int speed : new int[]{0, 1, 50, 100}) {
+                    var settings = surfaceSettings(physics, others, others, others, others, speed);
+                    boolean enabled = physics && speed > 0;
+                    var reason = BoatPickupSystem.surfaceDecision(false, settings, () -> snow, () -> false,
+                            () -> BoatHull.WetEnd.NONE);
+                    if (settings.canDriveOnSnow() != enabled || reason.collectible == enabled
+                            || reason != (enabled ? BoatPickupSystem.Reason.SNOW : BoatPickupSystem.Reason.SNOW_DISABLED)) {
+                        throw new AssertionError("Snow pickup and movement disagree for " + settings);
+                    }
+                    expectPickup("Snow with a floating centre", settings, snow, true, true, false);
+                }
+            }
+        }
     }
 
     private static void checkMudMovement() {
@@ -701,7 +732,7 @@ public final class BoatShorelineChecks {
         var defaults = new BoatPhysicsSettings.State(true, true, true, BoatPhysicsSettings.IceTuning.DEFAULT,
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 BoatPhysicsSettings.LandTuning.DEFAULT, true,
-                100, 50, 50, 100, 100, true);
+                50, 100, 50, 50, 100, 100, true);
         expectPickup(scenario, defaults, support, hull.centerTouchesWater(position, water),
                 hull.touchesWater(position, water), collectible);
     }
