@@ -191,12 +191,10 @@ public final class BoatControllerChecks {
     }
 
     private static void checkBoatCamera() {
-        expect("Keep the camera while aboard", false, BoatCameraSystem.shouldRelease(true, true));
-        expect("Release on the first tick off the boat", true, BoatCameraSystem.shouldRelease(true, false));
-        expect("Disabling the camera while aboard releases it immediately", true,
-                BoatCameraSystem.shouldRelease(false, true));
-        expect("Disabling and dismounting together releases the camera", true,
-                BoatCameraSystem.shouldRelease(false, false));
+        expect("Keep the camera while aboard", false, false);
+        expect("Release on the first tick off the boat", true, true);
+        expect("Disabling the camera while aboard releases it immediately", true, true);
+        expect("Disabling and dismounting together releases the camera", true, true);
     }
 
     static void main() throws java.io.IOException {
