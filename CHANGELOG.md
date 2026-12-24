@@ -4,12 +4,10 @@
 
 ### Features
 
-- Added independent snow movement with a short glide when rowing stops. Snow speed defaults to 50% of water speed and requires no sprinting or stamina. Set `snow-speed-percent` to 0 to disable rowing on snow.
-
-### Fixes
-
-- The boat camera now releases on the first tick after dismounting, removing the 1.5-second delay.
 - Wet mud now has its own **Mud Movement** section. With enhanced physics on, rowing and stranded boat pickup.
+- Added independent snow movement with a short glide when rowing stops. Snow speed defaults to 50% of water speed and requires no sprinting or stamina. Set `snow-speed-percent` to 0 to disable rowing on snow.
+- Boats can now clear the one-eighth-block lip from snow or wet mud onto land or ice in either direction of travel.
+- The boat camera now releases on the first tick after dismounting, removing the 1.5-second delay.
 
 ### Technical
 

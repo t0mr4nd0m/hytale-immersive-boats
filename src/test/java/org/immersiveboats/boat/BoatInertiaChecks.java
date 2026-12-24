@@ -97,24 +97,26 @@ public final class BoatInertiaChecks {
         var hit = result.newCollision();
         hit.collisionStart = 0.4;
         hit.x = 7;
+        hit.y = 4;
         hit.z = -3;
         hit.collisionNormal.set(-1, 0, 0);
         var first = BoatTrajectory.DriftHit.nearest(null, hit, bow);
         result.reset();
         var next = result.newCollision();
         next.x = 9;
+        next.y = 5;
         next.z = 2;
         next.collisionNormal.set(0, 0, 1);
         for (double start : new double[]{0.8, 0.4}) {
             next.collisionStart = start;
             var nearest = BoatTrajectory.DriftHit.nearest(first, next, stern);
-            if (!new BoatTrajectory.DriftHit(0.4, 7, -3, -1, 0, false, bow).equals(nearest)) {
+            if (!new BoatTrajectory.DriftHit(0.4, 7, 4, -3, -1, 0, BoatHull.Support.NONE, bow).equals(nearest)) {
                 throw new AssertionError("Reusing the collision result must preserve the earliest hull contact");
             }
         }
         next.collisionStart = 0.2;
         var closer = BoatTrajectory.DriftHit.nearest(first, next, stern);
-        if (!new BoatTrajectory.DriftHit(0.2, 9, 2, 0, 1, false, stern).equals(closer)) {
+        if (!new BoatTrajectory.DriftHit(0.2, 9, 5, 2, 0, 1, BoatHull.Support.NONE, stern).equals(closer)) {
             throw new AssertionError("An earlier hit must replace the contact and its hull box");
         }
     }

@@ -203,6 +203,7 @@ public final class BoatShorelineChecks {
         check("dry hull, no support", landSide, BOW_TOWARD_LAND, BoatHull.Support.NONE, true);
         check("wet bow, no support", landSide, BOW_TOWARD_WATER, BoatHull.Support.NONE, false);
         checkSnowMovement();
+        checkSoftGroundSteps();
         checkMudMovement();
         for (boolean ice : new boolean[]{false, true}) {
             for (boolean land : new boolean[]{false, true}) {
@@ -648,6 +649,29 @@ public final class BoatShorelineChecks {
                 BoatPhysicsSettings.NpcTuning.DEFAULT, BoatPhysicsSettings.FallTuning.DEFAULT,
                 new BoatPhysicsSettings.LandTuning(land ? 100 : 0, 100), true,
                 snowSpeed, mud ? 80 : 0, 50, 50, 100, 100, fluidControl);
+    }
+
+    private static void checkSoftGroundSteps() {
+        for (var target : new BoatHull.Support[]{BoatHull.Support.SOLID, BoatHull.Support.ICE}) {
+            boolean ice = target == BoatHull.Support.ICE;
+            var enabled = surfaceSettings(ice, !ice, true);
+            var disabled = surfaceSettings(!ice, ice, true);
+            for (int direction : new int[]{-1, 1}) {
+                var hit = new BoatTrajectory.DriftHit(0.5, direction, 4, 0, -direction, 0, target, BOUNDS);
+                for (double keel : new double[]{4.875, 4.885}) {
+                    double lift = BoatInertiaSystem.softGroundLift(keel, hit, enabled);
+                    if (Math.abs(keel + lift - 5 - BoatHull.ICE_CONTACT_TOLERANCE) > 1e-9) {
+                        throw new AssertionError("Expected clearance over the lip onto " + target);
+                    }
+                }
+                if (BoatInertiaSystem.softGroundLift(4.875, hit, disabled) != 0
+                        || BoatInertiaSystem.softGroundLift(4.5, hit, enabled) != 0
+                        || BoatInertiaSystem.softGroundLift(4, hit, enabled) != 0
+                        || BoatInertiaSystem.softGroundLift(5, hit, enabled) != 0) {
+                    throw new AssertionError("Only a small rise onto enabled terrain should lift the hull");
+                }
+            }
+        }
     }
 
     private static void checkSnowMovement() {

@@ -221,12 +221,14 @@ final class BoatTrajectory {
     }
 
     // findCollisions resets the result and recycles its block data, including the normal.
-    record DriftHit(double start, int x, int z, double nx, double nz, boolean hasBlock, Box box) {
+    record DriftHit(double start, int x, int y, int z, double nx, double nz, BoatHull.Support support, Box box) {
         @Nullable
         static DriftHit nearest(@Nullable DriftHit current, @Nullable BlockCollisionData hit, Box box) {
             if (hit != null && (current == null || hit.collisionStart < current.start)) {
-                return new DriftHit(hit.collisionStart, hit.x, hit.z, hit.collisionNormal.x,
-                        hit.collisionNormal.z, hit.blockType != null, box);
+                var support = hit.blockType == null ? BoatHull.Support.NONE
+                        : BoatHull.Support.NONE.withBlock(hit.blockType.getGroup());
+                return new DriftHit(hit.collisionStart, hit.x, hit.y, hit.z, hit.collisionNormal.x,
+                        hit.collisionNormal.z, support, box);
             }
             return current;
         }
@@ -235,7 +237,7 @@ final class BoatTrajectory {
     record DriftPath(Box[] boxes, Vector3d travel, double fraction, double npcTravelLimit, @Nullable DriftHit firstHit) {
         @Nullable
         BlockContact contactAt(Vector3d position) {
-            if (firstHit == null || !firstHit.hasBlock) {
+            if (firstHit == null || firstHit.support == BoatHull.Support.NONE) {
                 return null;
             }
             var box = firstHit.box;

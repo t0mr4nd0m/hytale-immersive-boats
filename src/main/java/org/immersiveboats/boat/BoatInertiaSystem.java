@@ -700,6 +700,11 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
             }
             return;
         }
+        if (path.fraction() < 1 && (surface == GlideSurface.SNOW || surface == GlideSurface.MUD)
+                && trySoftGroundStep(commands, boat, storage, position, collisionBoxes, path, settings)) {
+            surface.applyDrag(velocity, dt, accelerating, tuning);
+            return;
+        }
         position.fma(path.fraction(), travel);
         var contact = surface == GlideSurface.ICE ? path.contactAt(position) : null;
         if (contact != null) {
@@ -713,6 +718,45 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 surface.applyDrag(velocity, dt, accelerating, tuning);
             }
         }
+    }
+
+    // Snow and mud can support the keel at 7/8 of a block. Only clear that small lip.
+    static double softGroundLift(double keel, BoatTrajectory.DriftHit hit, BoatPhysicsSettings.State settings) {
+        boolean enabled = switch (hit.support()) {
+            case SOLID -> settings.canDriveOnLand();
+            case ICE -> settings.canDriveOnIce();
+            default -> false;
+        };
+        double rise = hit.y() + 1.0 - keel;
+        if (!enabled || rise <= 0 || rise > 0.125 + BoatHull.ICE_CONTACT_TOLERANCE) return 0;
+        return rise + BoatHull.ICE_CONTACT_TOLERANCE;
+    }
+
+    private static boolean trySoftGroundStep(CommandBuffer<EntityStore> commands, Ref<EntityStore> boat,
+                                             BoatTrajectory.Storage storage, Vector3d position, BoatCollisionBoxes boxes,
+                                             BoatTrajectory.DriftPath path, BoatPhysicsSettings.State settings) {
+        var hit = path.firstHit();
+        if (hit == null) return false;
+        double height = softGroundLift(position.y + boxes.hull.bottom(), hit, settings);
+        if (height == 0) return false;
+
+        // Retry only this tick's displacement, in either direction. Commit both sweeps together.
+        var lift = new Vector3d(0, height, 0);
+        var lifted = position.add(lift, new Vector3d());
+        var travel = path.travel();
+        var full = boxes.full();
+        if (!BoatTrajectory.pathLoaded(storage, full, position, lift)
+                || !BoatTrajectory.pathLoaded(storage, full, lifted, travel)) return false;
+        var result = BoatTrajectory.surfaceStepCollisions();
+        if (BoatTrajectory.isLiftBlocked(commands, full, position, lift, result)
+                || BoatTrajectory.surfaceStepTravelFraction(commands, full, lifted, travel, result) < 1) return false;
+        if (settings.npc().collisions()
+                && (BoatNpcCollisions.firstHit(commands, boat, full, position, lift) != null
+                || BoatNpcCollisions.firstHit(commands, boat, full, lifted, travel) != null)) return false;
+        var destination = lifted.add(travel);
+        if (BoatHull.supportBelow(commands, destination, full) != hit.support()) return false;
+        position.set(destination);
+        return true;
     }
 
     private static void applyIceRebound(Inertia state, BoatHull hull, double nx, double nz,
