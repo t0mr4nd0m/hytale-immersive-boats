@@ -334,7 +334,7 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         state.iceMomentum = iceExit || (iceEnabled && !afloat
                 && (onIce || state.iceMomentum && support == BoatHull.Support.NONE));
-        boolean nativeMud = onMud && !settings.controlsFluidSpeed();
+        boolean nativeMud = onMud && settings.usesNativeMudControl();
         boolean wantsServerControl = piloted && !dismountDriver && (!nativeMud || steppingAshore)
                 && (steppingAshore || iceExit || limitedFluid || (nativeNpcHit && !nativeFluid)
                 || keepsServerControl(sameServerDriver, nativeFluid, support, landControl || rowingInPlace));

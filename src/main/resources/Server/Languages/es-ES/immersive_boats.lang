@@ -21,6 +21,7 @@ debug.reason.FLOATING = Líquido sin apoyo sólido
 debug.reason.GROUNDED = Varado, solo roza el líquido
 debug.reason.ICE = Movimiento en hielo activo
 debug.reason.MUD = Movimiento en barro activo
+debug.reason.MUD_NATIVE = Hytale controla el movimiento en barro
 debug.reason.LAND = Movimiento en tierra activo
 debug.reason.ICE_DISABLED = Movimiento en hielo desactivado
 debug.reason.MUD_DISABLED = Movimiento en barro desactivado

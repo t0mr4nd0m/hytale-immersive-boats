@@ -148,7 +148,9 @@ To ram an NPC, enable **NPC collisions**, set damage above zero and sprint at 3 
 | Boat ignition in lava | Lava can set boats on fire regardless of their rowing speed. | `boats-burn-on-lava` |
 | Fluid speed control | Apply the speeds below. Turn it off to let Hytale handle movement and keep the saved speeds. | `fluid-speed-control` |
 
-Each speed ranges from **0% to 100%** of water speed. Set a speed to **0%** to disable rowing on that surface.
+Each speed ranges from **0% to 100%** of water speed. Set a speed to **0%** to disable rowing on that surface while fluid speed control is active.
+
+With enhanced physics on and fluid speed control off, Hytale controls movement on wet mud. You can board a boat resting on mud even if its saved speed is 0%. Turning fluid speed control back on restores the saved speed and the usual stranded boat interaction.
 
 | Surface | Default speed | Server property |
 | --- | ---: | --- |

@@ -21,6 +21,7 @@ debug.reason.FLOATING = Fluid without solid support
 debug.reason.GROUNDED = Grounded, edge contact only
 debug.reason.ICE = Ice movement enabled
 debug.reason.MUD = Mud movement enabled
+debug.reason.MUD_NATIVE = Hytale controls movement on mud
 debug.reason.LAND = Land movement enabled
 debug.reason.ICE_DISABLED = Ice movement off
 debug.reason.MUD_DISABLED = Mud movement off
