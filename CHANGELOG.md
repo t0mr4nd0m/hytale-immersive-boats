@@ -2,22 +2,20 @@
 
 ## 1.0.5
 
-### Build
-
-- The pre-release profile now selects JDK 27 for Hytale 0.9.0-pre.2. Stable builds still target Java 25.
-
-### Configuration
-
-- Added server log diagnostics for invalid values, unknown properties and legacy migrations. Administrators can see the warning count in the settings page.
-- Saving settings now backs up the original, repairs invalid values and removes unknown properties even when no controls have changed.
-
 ### Fixes
 
-- Release the boat camera on the first tick after dismounting.
-- Fixed boats on wet mud being picked up or dropped instead of boarded when fluid speed control is off and enhanced physics is on.
-- Recover valid server settings around malformed Unicode escapes. Administrators can repair the file in game after an automatic backup. File access errors still block writes.
-- Added backups when migrating legacy mud speeds above 100%.
-- Fixed ice movement being enabled when an older configuration explicitly disabled it alongside a newer speed setting.
+- The boat camera now releases on the first tick after dismounting, removing the 1.5-second delay.
+- With enhanced physics on and fluid speed control off, boats resting on wet mud now allow boarding.
+
+### Technical
+
+- Added checks for invalid booleans, non-numeric values and out-of-range numbers. Affected settings use their defaults. The server log lists warnings and reports migrations separately.
+- Added English and Spanish notices on the settings page so administrators can see the warning count and whether recovery is possible.
+- Malformed Unicode escapes now affect only the damaged entries. Valid settings still load, and administrators can repair the file in game.
+- **Save Changes** now repairs invalid entries and removes unknown keys even without slider or toggle changes. Comments are preserved.
+- Repairs and migrations preserve existing backups. When removing unknown keys or repairing malformed escapes, the mod creates a numbered backup if the existing copy differs. File access or backup failures prevent overwriting the original.
+- Legacy mud speeds from 101% to 200% now trigger a backup when converted to 100%. The legacy `boats-on-ice=false` switch now takes precedence over `ice-speed-percent`, consistent with land, mud and NPC damage switches.
+- The `pre-release` Maven profile now selects JDK 27 for asset generation, compilation and tests against Hytale 0.9.0-pre.2. Stable builds still target Java 25.
 
 ## 1.0.4
 
