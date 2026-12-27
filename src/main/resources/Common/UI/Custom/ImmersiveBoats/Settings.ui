@@ -250,16 +250,6 @@ $C.@PageOverlay {
         @DependentRow {
           @SettingRow {
             Anchor: (Height: 42);
-            @SettingLabel #BurnOnLavaLabel {}
-            $C.@CheckBox #BurnOnLava { Anchor: (Width: 22, Height: 22, Right: 12); }
-            @SettingStatus #BurnOnLavaStatus { Visible: false; }
-          }
-          @InactiveShade #BurnOnLavaShade {}
-        }
-
-        @DependentRow {
-          @SettingRow {
-            Anchor: (Height: 42);
             @SettingLabel #FluidSpeedControlLabel {
               TextTooltipStyle: $C.@DefaultTextTooltipStyle;
             }
@@ -279,6 +269,16 @@ $C.@PageOverlay {
             @SettingStatus #LavaSpeedStatus { Visible: false; }
           }
           @InactiveShade #LavaSpeedShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #BurnOnLavaLabel {}
+            $C.@CheckBox #BurnOnLava { Anchor: (Width: 22, Height: 22, Right: 12); }
+            @SettingStatus #BurnOnLavaStatus { Visible: false; }
+          }
+          @InactiveShade #BurnOnLavaShade {}
         }
 
         @DependentRow {
@@ -391,6 +391,18 @@ $C.@PageOverlay {
           @InactiveShade #SnowSpeedShade {}
         }
 
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #SnowStaminaLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #SnowStamina {}
+            @SettingStatus #SnowStaminaStatus { Visible: false; }
+          }
+          @InactiveShade #SnowStaminaShade {}
+        }
+
         @SectionHeading #MudHeading {}
 
         @DependentRow {
@@ -403,6 +415,18 @@ $C.@PageOverlay {
             @SettingStatus #MudSpeedStatus { Visible: false; }
           }
           @InactiveShade #MudSpeedShade {}
+        }
+
+        @DependentRow {
+          @SettingRow {
+            Anchor: (Height: 42);
+            @SettingLabel #MudStaminaLabel {
+              TextTooltipStyle: $C.@DefaultTextTooltipStyle;
+            }
+            @Percentage #MudStamina {}
+            @SettingStatus #MudStaminaStatus { Visible: false; }
+          }
+          @InactiveShade #MudStaminaShade {}
         }
 
         @SectionHeading #LandHeading {}

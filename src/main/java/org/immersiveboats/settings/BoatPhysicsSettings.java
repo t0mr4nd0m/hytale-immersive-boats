@@ -33,6 +33,8 @@ public final class BoatPhysicsSettings {
     private static final String LEGACY_LAND_ENABLED = "boats-on-land";
     private static final String LAND_SPEED = "land-speed-percent";
     private static final String LEGACY_LAND_LEVEL = "land-speed-level";
+    private static final String SNOW_STAMINA = "snow-stamina-percent";
+    private static final String MUD_STAMINA = "mud-stamina-percent";
     private static final String LAND_STAMINA = "land-stamina-percent";
 
     private static final String FLUID_SPEED_CONTROL = "fluid-speed-control";
@@ -49,7 +51,7 @@ public final class BoatPhysicsSettings {
             LEGACY_LAND_LEVEL, LEGACY_LAND_PREVIEW, "boats-on-slime");
 
     static final State DEFAULTS = new State(true, true, true, IceTuning.DEFAULT, NpcTuning.DEFAULT, FallTuning.DEFAULT,
-            LandTuning.DEFAULT, true, 50, 10, 10, 20, 25, 100, true);
+            LandTuning.DEFAULT, true, 50, 10, 0, 0, 10, 20, 25, 100, true);
 
     private final Path file;
     private volatile State state = DEFAULTS;
@@ -113,6 +115,8 @@ public final class BoatPhysicsSettings {
                 input.flag(BURN_ON_LAVA),
                 input.number(SNOW_SPEED, DEFAULTS.snowSpeedPercent(), 0, 100),
                 input.flag(LEGACY_MUD_ENABLED) ? Math.min(100, mud) : 0,
+                input.number(SNOW_STAMINA, DEFAULTS.snowStaminaPercent(), 0, LandTuning.MAX_PERCENT),
+                input.number(MUD_STAMINA, DEFAULTS.mudStaminaPercent(), 0, LandTuning.MAX_PERCENT),
                 input.number(SLIME_SPEED, DEFAULTS.slimeSpeedPercent(), 0, 100),
                 input.number(LAVA_SPEED, DEFAULTS.lavaSpeedPercent(), 0, 100),
                 input.number(TAR_SPEED, DEFAULTS.tarSpeedPercent(), 0, 100),
@@ -162,6 +166,8 @@ public final class BoatPhysicsSettings {
         properties.setProperty(DISMOUNT_ON_FALL, Boolean.toString(updated.fall().enabled()));
         properties.setProperty(FALL_HEIGHT, Integer.toString(updated.fall().height()));
         properties.setProperty(LAND_SPEED, Integer.toString(updated.land().speedPercent()));
+        properties.setProperty(SNOW_STAMINA, Integer.toString(updated.snowStaminaPercent()));
+        properties.setProperty(MUD_STAMINA, Integer.toString(updated.mudStaminaPercent()));
         properties.setProperty(LAND_STAMINA, Integer.toString(updated.land().staminaPercent()));
         properties.setProperty(FLUID_SPEED_CONTROL, Boolean.toString(updated.fluidSpeedControl()));
         properties.setProperty(SNOW_SPEED, Integer.toString(updated.snowSpeedPercent()));
@@ -228,6 +234,10 @@ public final class BoatPhysicsSettings {
                         ? currentState.snowSpeedPercent() : submitted.snowSpeedPercent(),
                 initial.mudSpeedPercent() == submitted.mudSpeedPercent()
                         ? currentState.mudSpeedPercent() : submitted.mudSpeedPercent(),
+                initial.snowStaminaPercent() == submitted.snowStaminaPercent()
+                        ? currentState.snowStaminaPercent() : submitted.snowStaminaPercent(),
+                initial.mudStaminaPercent() == submitted.mudStaminaPercent()
+                        ? currentState.mudStaminaPercent() : submitted.mudStaminaPercent(),
                 initial.slimeSpeedPercent() == submitted.slimeSpeedPercent()
                         ? currentState.slimeSpeedPercent() : submitted.slimeSpeedPercent(),
                 initial.lavaSpeedPercent() == submitted.lavaSpeedPercent()
@@ -308,7 +318,7 @@ public final class BoatPhysicsSettings {
 
     public record IceTuning(int acceleration, int speedPercent, int inertia, int rebound, int impactSpin) {
         static final int MAX_SPEED_PERCENT = 200;
-        public static final IceTuning DEFAULT = new IceTuning(4, 167, 200, 25, 75);
+        public static final IceTuning DEFAULT = new IceTuning(4, 150, 200, 25, 75);
 
         public boolean enabled() {
             return speedPercent > 0;
@@ -351,7 +361,7 @@ public final class BoatPhysicsSettings {
     }
 
     public record LandTuning(int speedPercent, int staminaPercent) {
-        static final int MIN_PERCENT = 10;
+        static final int MIN_PERCENT = 0;
         static final int MAX_PERCENT = 200;
         static final int DEFAULT_PERCENT = 100;
         public static final LandTuning DEFAULT = new LandTuning(5, DEFAULT_PERCENT);
@@ -362,7 +372,8 @@ public final class BoatPhysicsSettings {
     }
 
     public record State(boolean enabled, boolean entityPushing, boolean boatCollisions, IceTuning ice, NpcTuning npc, FallTuning fall, LandTuning land,
-                        boolean burnOnLava, int snowSpeedPercent, int mudSpeedPercent, int slimeSpeedPercent, int lavaSpeedPercent, int tarSpeedPercent,
+                        boolean burnOnLava, int snowSpeedPercent, int mudSpeedPercent,
+                        int snowStaminaPercent, int mudStaminaPercent, int slimeSpeedPercent, int lavaSpeedPercent, int tarSpeedPercent,
                         int poisonSpeedPercent, boolean fluidSpeedControl) {
         public boolean controlsFluidSpeed() {
             return enabled && fluidSpeedControl;

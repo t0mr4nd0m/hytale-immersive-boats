@@ -200,6 +200,17 @@ public final class BoatControllerChecks {
     static void main() throws java.io.IOException {
         checkHiddenHeldItems();
         checkBoatCamera();
+        for (int throttle : new int[]{-1, 0, 1}) {
+            for (int turn : new int[]{-1, 0, 1}) {
+                boolean moving = throttle != 0 || turn != 0;
+                for (boolean sprint : new boolean[]{true, false}) {
+                    expect("Zero stamina cost makes sprint optional", moving,
+                            BoatInertiaSystem.hasGroundInput(0, sprint, throttle, turn));
+                    expect("Any positive cost requires sprint", moving && sprint,
+                            BoatInertiaSystem.hasGroundInput(1, sprint, throttle, turn));
+                }
+            }
+        }
         org.immersiveboats.settings.BoatCameraSettingsChecks.run();
         checkLavaHeights();
         checkSectionReuse();
@@ -508,7 +519,7 @@ public final class BoatControllerChecks {
                 for (int turn : new int[]{-1, 1}) {
                     var state = new BoatInertiaSystem.Inertia();
                     var fluid = BoatWaterSurface.Surface.NONE;
-                    if (!BoatInertiaSystem.hasLandInput(true, throttle, turn) ||
+                    if (!BoatInertiaSystem.hasGroundInput(100, true, throttle, turn) ||
                             BoatInertiaSystem.canStartBankTurn(turn, false, start, corrected, fluid, 117) ||
                             !BoatInertiaSystem.canStartBankTurn(turn, false, start, start, fluid, 117) ||
                             state.readyForPassenger(pilot)) {

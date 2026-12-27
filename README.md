@@ -17,16 +17,16 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 ## ⭐ Key features
 
 ### One-Click Pickup
-- Forget hitting your boat until it breaks — Interact with an empty, stranded boat to put it in your inventory. If your inventory is full, the boat drops as an item. You can change this behaviour in `/boat_settings`.
+- Interact with an empty, stranded boat to pick it up. If your inventory is full, the boat drops as an item. You can change this behaviour in `/boat_settings`.
 
 ### Multi-Surface Movement
+- Land: By default, hold sprint to row or turn on solid ground. Both actions consume stamina.
+- Snow: Boats glide smoothly over snow, retaining a little momentum after you stop rowing.
+- Mud: Wet mud slows the boat down. Rowing costs no stamina by default.
 - Ice: Slide across frozen surfaces at high speeds, trading grip for much more demanding handling.
-- Snow: Row without sprinting or spending stamina and glide briefly when you stop rowing.
-- Land: Boats can be dragged across solid ground, though high friction makes movement slow and heavy.
-- Mud: Push through thick mud, where heavy resistance slows your boat and makes steering sluggish.
 - Tar: Struggle through thick, sticky tar that slows your boat to a crawl and makes every stroke feel heavy.
-- Poison: Row at water speed by default.
 - Slime: Paddle through dense, gooey slime that resists every stroke and makes steering a sluggish challenge.
+- Poison: Row across poison as usual plus speed is adjustable.
 
 ### Enhanced Physics
 - Collisions: Players, creatures and moving boats can push empty boats.
@@ -37,7 +37,7 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ### VFX & Animations
 - Dynamic Wake: Boats moving across water leave a foamy wake, even when drifting without a driver.
-- Two-Handed Rowing: Rowing takes both hands, so whatever you’re holding gets tucked away in your pockets.
+- Two-handed Rowing: Rowing takes both hands, so whatever you’re holding gets tucked away in your pockets.
 - Stranded Rowing: The rowing animation now plays even when your boat is stranded. At least everyone can now see how hard you’re trying!
 - Ground trails: Boats leave two shallow tracks on grass, dirt, sand, snow and mud. They fade over two seconds without changing the terrain.
 - Oar strokes kick up dirt, grass, sand, snow, mud or ice particles beneath the blades.
@@ -80,113 +80,127 @@ By T0m.R4nD0m / [t0mr4nd0m@gmail.com](mailto:t0mr4nd0m@gmail.com)
 
 ### 3. Play
 
-- Start your world.
+Start your world and use `/boat_settings` to adjust the mod.
 
 ---
 
 ## ⚙️ Configuration
 
+Open `/boat_settings` to change your preferences.
+
+### Player settings
+
 <img src="assets/config-player.png" alt="Player settings"/>
 
-Open `/boat_settings` to change your preferences. Each player has their own settings.
+| Setting | Effect | Default | Values | Player property |
+| --- | --- | ---: | --- | --- |
+| Interaction with stranded boats | Choose what happens when you interact with an empty boat that cannot move. | pick-up | `[pick-up/drop/board]` | `land-interaction` |
+| Hide items in your hands while driving | Hide held items while you steer, leaving both hands free for the oars. | true | `true/false` | `hide-driver-held-items` |
+| Switch to third person when boarding | Switch to third person on boarding and release camera control as soon as you dismount. | true | `true/false` | `auto-boat-camera` |
+| Foam opacity | Adjust the visibility of the foamy wake behind boats. | 100 | `[0..100]` | `foam-opacity` |
+| Ground trail opacity | Adjust the visibility of the tracks boats leave on soft ground. | 50 | `[0..100]` | `ground-trail-opacity` |
+| Show oar effects on land | Show particles where the oars strike the ground or ice. | true | `true/false` | `ground-oar-effects` |
 
-| Player setting | Default | Property |
+If the boat can move on its current surface, interacting with it attempts to board it. For stranded boats, choose one of these actions:
+
+| Action | What happens when you interact | File value |
 | --- | --- | --- |
-| Interaction with stranded boats | PICK UP | `land-interaction` |
-| Hide held items while driving | On | `hide-driver-held-items` |
-| Third-person camera on boats | On | `auto-boat-camera` |
-| Foam opacity | 100% | `foam-opacity` |
-| Ground trail opacity | 50% | `ground-trail-opacity` |
-| Show oar effects on land | On | `ground-oar-effects` |
+| **PICK UP** | Add the boat to your inventory. If your inventory is full, the boat drops as an item. | `pick-up` |
+| **DROP AS AN ITEM** | Drop the boat into the world as an item. | `drop` |
+| **BOARD** | Try to board the boat even if it cannot move. | `board` |
 
-**Interaction with stranded boats** applies to empty boats when the mod detects no way to move from the current surface.
-
-| Player setting | What happens when you interact |
-| --- | --- |
-| **PICK UP**  | Collect the boat, or drop it if your inventory is full. |
-| **DROP AS AN ITEM** | Drop the boat as an item in the world. |
-| **BOARD** | Leave boarding to Hytale, even when stranded. |
-
->When land movement or ice movement are enabled, this setting will be ignored and player will board in each case. 
-
-- **Restore defaults** resets the editable controls.
-- **Save changes** applies them and closes the menu.
-- Close the menu without saving to discard pending edits.
+- **Restore Defaults** resets the controls you can edit. 
+- **Save Changes** to apply your changes and close the menu. 
+- Close it without saving to discard your edits.
 
 ### Server settings
 
-<img src="assets/config-server.png" alt="Server settings"/>
-
 Editing server settings requires the `immersiveboats.settings.admin` permission. 
 
-**Enable Immersive Boats physics** (`enhanced-physics`) is on by default. Turn it off to restore Hytale’s boat physics while keeping player preferences active.
+<img src="assets/config-server.png" alt="Server settings"/>
+
+| Setting | Effect | Default | Values | Server property |
+| --- | --- | ---: | ---: | --- |
+| Enable Immersive Boats physics | Enable the movement, collisions, falls and lava behaviour described below. Turn it off to use Hytale’s boat physics. | true | `true/false` | `enhanced-physics` |
 
 #### FALLS
 
 <img src="assets/config-server-falls.png" alt="Fall settings"/>
 
-**Dismount on fall** (`dismount-on-fall`) ejects the driver and passengers after the boat falls the configured distance (`dismount-fall-height`, 0–8 blocks, default 8). A height of 0 ejects riders as soon as the fall begins. Turn off the switch to stay aboard.
+| Setting | Effect | Default | Values | Server property |
+| --- | --- | ---: | ---: | --- |
+| Dismount on fall | Eject the driver and passengers when the boat falls the specified distance. | true | `true/false` | `dismount-on-fall` |
+| Minimum fall height | Set how many blocks the boat must fall before riders are ejected. At 0, riders are ejected as soon as the fall begins. | 8 | `[0..8]` | `dismount-fall-height` |
 
 #### COLLISIONS
 
-<img src="assets/config-server-collisions.png" alt="Collisions settings"/>
+<img src="assets/config-server-collisions.png" alt="Collision settings"/>
 
-| Setting | Effect | Server property |
-| --- | --- | --- |
-| Allow pushing boats | Players and other entities can push empty boats. NPCs also need NPC collisions enabled. | `entity-pushing` |
-| Boat-to-boat collisions | A moving boat can push an empty boat on impact. | `boat-collisions` |
-| NPC collisions | Boats collide with creatures. Turn this off to pass through them. | `npc-collisions` |
-| Damage per impact | Set damage from 0 to 40 (default 8). At 0, collisions remain possible without damage or knockdown. | `npc-damage` |
+| Setting | Effect | Default | Values | Server property |
+| --- | --- | ---: | ---: | --- |
+| Allow pushing boats | Let players and other entities push empty boats. | true | `true/false` | `entity-pushing` |
+| Boat-to-boat collisions | Let a moving boat push an empty boat on impact. | true | `true/false` | `boat-collisions` |
+| NPC collisions | Make boats collide with creatures. Turn this off to pass through them. | true | `true/false` | `npc-collisions` |
+| Damage per impact | Set the damage dealt when ramming an NPC. At 0, collisions still occur but cause no damage or knockdown. | 8 | `[0..40]` | `npc-damage` |
 
-To ram an NPC, enable **NPC collisions**, set damage above zero and sprint at 3 blocks per second or faster. Turning off NPC collisions preserves the configured damage.
+> To ram an NPC, enable **NPC collisions**, set damage above zero and sprint at 3 blocks per second or faster.
 
 #### FLUIDS
 
-<img src="assets/config-server-fluids.png" alt="Fluids Settings"/>
+<img src="assets/config-server-fluids.png" alt="Fluid settings"/>
 
-| Setting | Effect | Server property |
-| --- | --- | --- |
-| Boat ignition in lava | Lava can set boats on fire regardless of their rowing speed. | `boats-burn-on-lava` |
-| Fluid speed control | Apply the speeds below. Turn it off to let Hytale handle movement and keep the saved speeds. | `fluid-speed-control` |
+> Speeds are percentages of rowing speed on water. With fluid speed control enabled, **0%** prevents rowing on that fluid and **100%** matches water speed.
 
-Each speed ranges from **0% to 100%** of water speed. Set a speed to **0%** to disable rowing on that surface while fluid speed control is active.
-
-| Surface | Default speed | Server property |
-| --- | ---: | --- |
-| Lava | 20% | `lava-speed-percent` |
-| Red and green slime | 10% | `slime-speed-percent` |
-| Tar and void tar | 25% | `tar-speed-percent` |
-| Poison | 100% | `poison-speed-percent` |
-
-At 100%, poison handles like water when turning at a bank or gliding off ice. Lower settings still limit rowing speed. If a boat rests on navigable ice at the edge of a disabled fluid, you can board it and move on the ice.
-
-#### ICE MOVEMENT
-
-<img src="assets/config-server-ice-movement.png" alt="Ice movement settings"/>
-
-**Ice speed** (`ice-speed-percent`) sets the top speed from **0% to 200%** of water speed. The default is **167%**. The screenshot shows **100%**, which matches water speed. At 50% the boat travels at half water speed, and at 200% it travels twice as fast.
-
-Set ice speed to 0% to disable movement. The menu dims acceleration (`ice-acceleration`), inertia (`ice-inertia`), rebound strength (`ice-rebound`) and spin from glancing impacts (`ice-impact-spin`). Their saved values apply again when you raise the speed.
-
-#### SNOW MOVEMENT
-
-**Snow speed** (`snow-speed-percent`) ranges from **0% to 100%** of water speed. The default is **50%**, including in worlds without an existing snow setting. With enhanced physics enabled, boats glide farther on snow than on land but stop sooner than on ice. Land speed, mud speed and fluid speed control do not affect snow.
-
-Set the speed to **0%** to disable rowing. An empty boat resting entirely on snow then follows your stranded boat interaction preference.
-
-#### MUD MOVEMENT
-
-<img src="assets/config-server-mud-movement.png" alt="Mud movement settings"/>
-
-**Wet mud speed** (`mud-speed-percent`) ranges from **0% to 100%** of water speed and defaults to **10%**. With enhanced physics enabled, you can row on wet mud without sprinting or spending stamina. Fluid speed control and land speed have no effect on mud.
-
-Set the speed to **0%** to disable rowing on mud. A boat resting entirely on mud then follows your stranded boat interaction preference. The same applies when enhanced physics is off.
+| Setting | Effect | Default | Values | Server property |
+| --- | --- | ---: | ---: | --- |
+| Boats burn on lava | Let lava ignite boats regardless of their rowing speed. | true | `true/false` | `boats-burn-on-lava` |
+| Fluid speed control | Apply the four speeds below. Turn it off to let Hytale handle movement on these fluids without changing your saved speeds. | true | `true/false` | `fluid-speed-control` |
+| Lava speed | Set how fast you can row on lava. This does not affect ignition. | 20 | `[0..100]` | `lava-speed-percent` |
+| Slime speed | Set one rowing speed for both red and green slime. | 10 | `[0..100]` | `slime-speed-percent` |
+| Tar speed | Set one rowing speed for both regular tar and void tar. | 25 | `[0..100]` | `tar-speed-percent` |
+| Poison speed | Set how fast you can row on poison. | 100 | `[0..100]` | `poison-speed-percent` |
 
 #### LAND MOVEMENT
 
 <img src="assets/config-server-land-movement.png" alt="Land movement settings"/>
 
-**Land speed** (`land-speed-percent`) ranges from **0% to 100%** of sprint speed on water and defaults to **5%**. Hold sprint to move on land. Set the speed to **0%** to disable movement and keep the saved stamina cost (`land-stamina-percent`) for later.
+| Setting | Effect | Default | Values | Server property |
+| --- | --- | ---: | ---: | --- |
+| Land speed | Set speed on solid ground relative to sprinting on water. | 5 | `[0..100]` | `land-speed-percent` |
+| Stamina consumption | Set the stamina cost of rowing and turning on land. | 50 | `[0..100]` | `land-stamina-percent` |
+
+> - **Speed 0%** disables rowing on that surface.
+> - **Stamina consumption 0** lets you row and turn without sprinting or spending stamina. At any positive cost, hold sprint to move or turn. Coasting costs no stamina.
+
+#### ICE MOVEMENT
+
+<img src="assets/config-server-ice-movement.png" alt="Ice movement settings with ice speed set to 100%"/>
+
+| Setting | Effect | Default | Values | Server property |
+| --- | --- | ---: | ---: | --- |
+| Ice speed | Set the maximum speed relative to water. | 150 | `[0..200]` | `ice-speed-percent` |
+| Acceleration | Control how quickly the boat gains speed as you row. | 50 | `[0..100]` | `ice-acceleration` |
+| Inertia | Increase this to glide farther after you stop rowing. | 50 | `[0..100]` | `ice-inertia` |
+| Rebound strength | Control how strongly the boat bounces off obstacles. | 50 | `[0..100]` | `ice-rebound` |
+| Impact spin | Control how much the boat turns after a glancing collision. | 50 | `[0..100]` | `ice-impact-spin` |
+
+#### SNOW MOVEMENT
+
+<img src="assets/config-server-snow-movement.png" alt="Snow movement settings"/>
+
+| Setting | Effect | Default | Values | Server property |
+| --- | --- | ---: | ---: | --- |
+| Snow speed | Set rowing speed on snow relative to water. The boat glides briefly when you stop rowing. | 50 | `[0..100]` | `snow-speed-percent` |
+| Stamina consumption | Set the stamina cost of rowing and turning on snow. | 0 | `[0..100]` | `snow-stamina-percent` |
+
+#### MUD MOVEMENT
+
+<img src="assets/config-server-mud-movement.png" alt="Mud movement settings"/>
+
+| Setting | Effect | Default | Values | Server property |
+| --- | --- | ---: | ---: | --- |
+| Wet mud speed | Set rowing speed on wet mud relative to water, independently of land speed and fluid speed control. | 10 | `[0..100]` | `mud-speed-percent` |
+| Stamina consumption | Set the stamina cost of rowing and turning on wet mud. | 0 | `[0..100]` | `mud-stamina-percent` |
 
 ---
 
@@ -195,6 +209,18 @@ Set the speed to **0%** to disable rowing on mud. A boat resting entirely on mud
 The mod stores world settings in `server.properties` and individual preferences in `players/<UUID>.properties` under its data directory.
 
 On a local save, look under `Saves/<world>/mods/T0mR4nD0m_Immersive Boats/`.
+
+Enter percentages as whole numbers without the per cent sign. Use the ranges below when editing `server.properties` directly. For all three stamina sliders, 50 in the menu corresponds to 100 in the file.
+
+| Property | File default | File range |
+| --- | ---: | ---: |
+| `ice-acceleration` | 4 | `[1..15]` |
+| `ice-inertia` | 200 | `[25..400]` |
+| `ice-rebound` | 25 | `[0..100]` |
+| `ice-impact-spin` | 75 | `[0..300]` |
+| `snow-stamina-percent` | 0 | `[0..200]` |
+| `mud-stamina-percent` | 0 | `[0..200]` |
+| `land-stamina-percent` | 100 | `[0..200]` |
 
 #### Checking server settings
 
@@ -210,7 +236,9 @@ If the mod cannot read `server.properties` at startup, it uses defaults and bloc
 
 #### Upgrading to 1.0.5
 
-The mod reads existing settings automatically. The next time you save server settings, it backs up the original file as `server.properties.bak`, writes the converted values and removes obsolete and unknown keys. It preserves comments and never overwrites an existing backup.
+The mod reads existing settings automatically. If a migration is needed, the next save backs up the file, writes the converted values and removes obsolete and unknown keys. Comments and existing backups are preserved.
+
+The new ice speed default of 150% applies to worlds without a saved ice speed. If your world already uses 167%, it keeps that value. Snow and wet mud start with zero stamina cost unless configured otherwise.
 
 | Previous setting | Equivalent setting |
 | --- | --- |
@@ -219,9 +247,11 @@ The mod reads existing settings automatically. The next time you save server set
 | `boats-on-ice=false` | `ice-speed-percent=0` |
 | `npc-damage-enabled=false` | `npc-damage=0` |
 
-An old switch set to `false` takes precedence even if the corresponding speed or damage is present. If the switch was on or absent, the mod keeps the configured value within the supported range. Legacy mud speeds from 101% to 200% migrate to 100% and trigger a backup. Existing servers without a poison setting use 100%.
-
-- **Ice** — The mod converts `ice-max-speed-level` to the nearest whole percentage. Levels 0, 1, 67 and 100 become 0%, 100%, 167% and 200%. It also reads the older `ice-max-speed` format. An explicit `ice-speed-percent` takes precedence over all older ice speed settings.
+- An old switch set to `false` takes precedence even if the corresponding speed or damage is present.
+- If the switch was on or absent, the mod keeps the configured value within the supported range.
+- Legacy mud speeds from 101% to 200% migrate to 100% and trigger a backup.
+- Existing servers without a poison setting use 100%.
+- **Ice** — The mod converts `ice-max-speed-level` to the nearest whole percentage. Levels 0, 1, 67 and 100 become 0%, 100%, 167% and 200%. It also reads the older `ice-max-speed` format. If `boats-on-ice` is not set to `false`, `ice-speed-percent` takes precedence over older speed values.
 - **Land** — The mod converts `land-speed-level` to `land-speed-percent` once. It approximates the old sustained speed at 20 ticks per second, rounds to a whole percentage and caps it at 100%. Levels 0, 1, 50 and 100 become 9%, 33%, 83% and 100%. Acceleration and braking now follow the same rules for all boats. Use `land-speed-percent=0` to disable land movement completely.
 
 ---
@@ -298,7 +328,7 @@ The profile writes to `target/pre-release/`. Build the stable version first if y
 
 If Maven cannot find JDK 27, run `mvn org.apache.maven.plugins:maven-toolchains-plugin:3.2.0:display-discovered-jdk-toolchains` to check the detected installations. Install the JDK under `~/.jdks/` or set `JAVA27_HOME` to its root directory and restart your terminal or IDE.
 
-Maven resolves the API from the Hytale release repository. The server provides the API when it loads the plugin.
+Maven resolves the API from the Hytale repository for the selected build. The server provides the API when it loads the plugin.
 
 ---
 

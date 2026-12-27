@@ -532,7 +532,7 @@ public final class BoatInertiaChecks {
         iceSpeed.zero();
         ice.accelerate(iceSpeed, 0, 1, 0.1, custom);
         expect("the ice acceleration uses the slider value", new Vector3d(0, 0, -1.2), iceSpeed);
-        for (int percent : new int[]{1, 50, 100, 149, 167, 200}) {
+        for (int percent : new int[]{1, 50, 100, 149, 150, 167, 200}) {
             iceSpeed.set(0, 0, -30);
             ice.accelerate(iceSpeed, 0, 1, 0.1, new IceTuning(12, percent, 400, 55, 100));
             double expected = BoatInertiaSystem.MAX_SPEED * percent / 100.0;

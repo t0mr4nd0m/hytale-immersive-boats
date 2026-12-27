@@ -4,6 +4,8 @@
 
 ### Features
 
+- Added stamina consumption settings for snow and wet mud.
+- On land, snow and mud, set stamina consumption to 0 to row and steer without holding sprint.
 - Boat movement on snow now has its own settings, independent of land movement.
 - Boat movement on wet mud now has its own settings, independent of fluid and land movement.
 - Boats can now move smoothly from snow or wet mud onto land or ice without getting stuck.
@@ -17,7 +19,7 @@
 
 - Improved server settings validation, recovery and migration. Invalid settings can now be repaired in game while preserving valid settings, comments and backups.
 - Added Java 27 support for Hytale pre-release builds while maintaining Java 25 compatibility for stable builds.
-- 
+
 ## 1.0.4
 
 ### Features

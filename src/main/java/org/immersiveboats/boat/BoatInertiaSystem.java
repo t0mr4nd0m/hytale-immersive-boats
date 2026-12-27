@@ -51,8 +51,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
     private static final double BANK_TURN_CORRECTION = 0.003;
     private static final double WATER_APPROACH_TIME = 0.15;
     static final double MAX_SPEED = 12.0;
-    private static final float LAND_STAMINA_PER_SECOND = 1.0f;
-    private static final float LAND_STAMINA_REGEN_DELAY = -0.5f;
+    private static final float GROUND_STAMINA_PER_SECOND = 1.0f;
+    private static final float GROUND_STAMINA_REGEN_DELAY = -0.5f;
     private static final double MAX_SAMPLE_DISTANCE = 1.5;
     private static final double IMPACT_SPLASH_INTERVAL = 0.10;
     private static final double ICE_WALL_FRICTION = 0.10;
@@ -248,7 +248,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         var fluid = environment.sampleSurface(sameServerDriver);
         int turn = (state.controls.contains(BoatControl.LEFT) ? 1 : 0)
                 - (state.controls.contains(BoatControl.RIGHT) ? 1 : 0);
-        boolean landInput = hasLandInput(state.controls.contains(BoatControl.SPRINT), throttle, turn);
+        boolean sprintHeld = state.controls.contains(BoatControl.SPRINT);
+        boolean landInput = hasGroundInput(settings.land().staminaPercent(), sprintHeld, throttle, turn);
         int fluidSpeed = effectiveFluidSpeed(fluid, position.y + hull.bottom(), settings);
         boolean checkBankTurn = piloted && settings.canDriveOnLand() && landInput
                 && fluidSpeed == 100
@@ -341,10 +342,20 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
                 || keepsServerControl(sameServerDriver, nativeFluid, support, landControl || rowingInPlace));
         boolean serverDriven = wantsServerControl && sameServerDriver;
         boolean softGroundBlocked = (onMud && !settings.canDriveOnMud()) || (onSnow && !settings.canDriveOnSnow());
+        if (serverDriven && onSoftGround && !softGroundBlocked && !steppingAshore) {
+            int cost = onSnow ? settings.snowStaminaPercent() : settings.mudStaminaPercent();
+            if (nativeNpcHit || !hasGroundInput(cost, sprintHeld, throttle, turn)
+                    || !spendGroundStamina(commands, driver, dt, cost)) {
+                // Stop active input, but allow existing momentum to decay naturally.
+                throttle = 0;
+                turn = 0;
+                state.sprinting = false;
+            }
+        }
         boolean landDriveBlocked = !steppingAshore && onLand && !coastingOnLand
                 && !(serverDriven && support == BoatHull.Support.SOLID && settings.canDriveOnLand()
                 && !nativeNpcHit && landInput
-                && spendLandStamina(commands, driver, dt, settings.land().staminaPercent()));
+                && spendGroundStamina(commands, driver, dt, settings.land().staminaPercent()));
         boolean driveBlocked = landDriveBlocked || softGroundBlocked || fluidBlocked;
         if ((serverDriven && driveBlocked) || (nativeDriver && wantsServerControl && onLand)) {
             state.velocity.zero();
@@ -490,8 +501,9 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         state.previous.set(position);
     }
 
-    private static boolean spendLandStamina(CommandBuffer<EntityStore> commands, Ref<EntityStore> driver, float dt,
+    private static boolean spendGroundStamina(CommandBuffer<EntityStore> commands, Ref<EntityStore> driver, float dt,
                                             int staminaPercent) {
+        if (staminaPercent == 0) return true;
         var stats = commands.getComponent(driver, EntityStatMap.getComponentType());
         int staminaIndex = DefaultEntityStatTypes.getStamina();
         var stamina = stats == null ? null : stats.get(staminaIndex);
@@ -500,13 +512,13 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         }
         var regenDelay = stats.get(EntityStatType.getAssetMap().getIndex("StaminaRegenDelay"));
         if (regenDelay != null) {
-            stats.minStatValue(regenDelay.getIndex(), LAND_STAMINA_REGEN_DELAY);
+            stats.minStatValue(regenDelay.getIndex(), GROUND_STAMINA_REGEN_DELAY);
         }
         float current = stamina.get();
         if (current <= 0) {
             return false;
         }
-        float cost = LAND_STAMINA_PER_SECOND * (staminaPercent / 100.0f) * dt;
+        float cost = GROUND_STAMINA_PER_SECOND * (staminaPercent / 100.0f) * dt;
         stats.setStatValue(staminaIndex, Math.max(0, current - cost));
         return stamina.get() < current;
     }
@@ -891,8 +903,8 @@ public final class BoatInertiaSystem extends EntityTickingSystem<EntityStore> {
         return previous.distanceSquared(position) <= 1e-10;
     }
 
-    static boolean hasLandInput(boolean sprint, int throttle, int turn) {
-        return sprint && (throttle != 0 || turn != 0);
+    static boolean hasGroundInput(int staminaPercent, boolean sprint, int throttle, int turn) {
+        return (staminaPercent == 0 || sprint) && (throttle != 0 || turn != 0);
     }
 
     static boolean canStartBankTurn(int turn, boolean pendingRefresh, Vector3d previous, Vector3d position,
